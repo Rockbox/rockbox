@@ -60,10 +60,28 @@ typedef uint8_t jpeg_pix_t;
    image at 1/8 scale for the resizer. PROG_STREAM: the first scan holds the
    DC of every component needed, and is decoded as a baseline image is.
    PROG_PLANES: the DC arrives in several scans, so each needed component's
-   DC is kept in a plane (one byte per block) until all have arrived. */
-#define PROG_NONE   0
-#define PROG_STREAM 1
-#define PROG_PLANES 2
+   DC is kept in a plane (one byte per block) until all have arrived.
+   PROG_QUARTER: images up to JPEG_PROG_QUARTER_MAX on each side are decoded
+   at 1/4 scale instead, when the resizer can use it and memory allows. The
+   lowest coefficients of each block are kept from every scan to the end of
+   the image, then decoded as a baseline image is: 2x2 for luma (and RGB),
+   and for chroma only those that give one sample per 8x8 pixels (the DC
+   for 4:4:4, 2x1 for 4:2:2, 2x2 for 4:2:0), so that every YCbCr layout
+   takes 12 bytes per 64 pixels. AC refinement scans are skipped, as they
+   can only be read with a record of every coefficient in their band. */
+#define PROG_NONE    0
+#define PROG_STREAM  1
+#define PROG_PLANES  2
+#define PROG_QUARTER 3
+#ifndef JPEG_PROG_QUARTER_MAX
+#define JPEG_PROG_QUARTER_MAX 600
+#endif
+#define PROG_QUARTER_OK(p_jpeg) (JPEG_PROG_QUARTER_MAX \
+    && (p_jpeg)->x_size <= JPEG_PROG_QUARTER_MAX \
+    && (p_jpeg)->y_size <= JPEG_PROG_QUARTER_MAX)
+/* coefficients kept per block for a coef_keep value: 1, 2 or 4 */
+#define COEF_N(keep) ((1 + ((keep) & 1)) << ((keep) >> 1))
+#define EOI_SEEN 0x0100 /* process_markers: End of Image (progressive) */
 /* index into the per-scale arrays: luma or chroma in colour builds; a
    greyscale build only decodes chroma for RGB, which is at the luma scale */
 #ifdef HAVE_LCD_COLOR
@@ -125,12 +143,15 @@ struct jpeg
     unsigned char adobe; /* Adobe APP14 transform flag + 1, 0 if none */
     bool rgb; /* the components are R, G, B rather than Y, Cb, Cr */
     unsigned char ncomp; /* components in the frame */
-    unsigned char progressive; /* PROG_NONE, PROG_STREAM or PROG_PLANES */
+    unsigned char progressive; /* PROG_NONE, PROG_STREAM, ... */
     bool marker_pending; /* the bit reader stopped at a marker, FF read */
     unsigned char scan_ns; /* components in the current scan */
     unsigned char scan_ci[3]; /* their component indices */
     unsigned char scan_ss, scan_se, scan_ah, scan_al; /* spectral, approx. */
     unsigned char *dc_plane[3]; /* progressive: DC of each block, as pixels */
+    int16_t *coef[3]; /* PROG_QUARTER: kept coefficients of each block */
+    unsigned char coef_keep[3]; /* their AC: 1 = zig-zag 1, 2 = 2, 3 = 1/2/4 */
+    int eobrun; /* progressive AC scan: blocks left in an end-of-band run */
     int last_dc_val[3];
 #ifdef HAVE_LCD_COLOR
     int h_scale[2]; /* horizontal scalefactor = (2**N) / 8 */
@@ -1169,8 +1190,9 @@ static int process_markers(struct jpeg* p_jpeg)
                     marker_size--;
                     int sum = 0;
                     i = c & 0x0F; /* table index */
-                    if (p_jpeg->progressive && (c & 0xF0))
-                    {   /* AC table: only DC is decoded, skip it */
+                    if (p_jpeg->progressive && (c & 0xF0)
+                     && (i > 1 || !PROG_QUARTER_OK(p_jpeg)))
+                    {   /* AC table: not decoded at 1/8 scale, skip it */
                         for (j=0; j<16; j++)
                             sum += e_getc(p_jpeg, -1);
                         e_skip_bytes(p_jpeg, sum);
@@ -1238,6 +1260,8 @@ static int process_markers(struct jpeg* p_jpeg)
             break;
         case 0xD9: /* End of Image */
             JDEBUGF("EOI\n");
+            if (p_jpeg->progressive)
+                return ret | EOI_SEEN; /* no more scans */
             break;
         case 0xD0: /* RSTm: met while skipping entropy data */
         case 0xD1:
@@ -1943,6 +1967,20 @@ static int decode_dc_diff(struct jpeg *p_jpeg, struct derived_tbl *tbl)
     return HUFF_EXTEND(r, s);
 }
 
+/* PROG_QUARTER: where zig-zag coefficient k (0, 1, 2 or 4) is kept in a
+   block's coefficients, -1 if it is not; keep is a coef_keep value */
+static int coef_slot(int keep, int k)
+{
+    switch (k)
+    {
+    case 0: return 0;
+    case 1: return keep & 1 ? 1 : -1;
+    case 2: return keep & 2 ? 1 + (keep & 1) : -1;
+    case 4: return keep == 3 ? 3 : -1;
+    default: return -1;
+    }
+}
+
 static struct img_part *store_row_jpeg(void *jpeg_args)
 {
     struct jpeg *p_jpeg = (struct jpeg*) jpeg_args;
@@ -1990,6 +2028,33 @@ static struct img_part *store_row_jpeg(void *jpeg_args)
                 const int16_t *qt = p_jpeg->quanttable[
                     p_jpeg->frameheader[ci].quanttable_select];
 
+                if (p_jpeg->progressive == PROG_QUARTER)
+                {   /* the coefficients kept from the scans */
+                    const int16_t *cf = p_jpeg->coef[ci];
+                    if (!cf)
+                        continue; /* greyscale: chroma is not needed */
+                    int keep = p_jpeg->coef_keep[ci];
+                    int hc = p_jpeg->frameheader[ci].horizontal_sampling;
+                    int i = p_jpeg->mcu_pos[blkn];
+                    cf += COEF_N(keep) * (((p_jpeg->cur_row
+                                 * p_jpeg->frameheader[ci].vertical_sampling
+                                 + i / hc) * p_jpeg->x_mbl + x) * hc + i % hc);
+                    MEMSET(block+1, 0,
+                           p_jpeg->zero_need[SCALE_IDX(ci)] * sizeof(int));
+                    block[0] = MULTIPLY16(cf[0], qt[0]);
+                    for (k = 1; k <= 4; k++)
+                    {
+                        i = coef_slot(keep, k);
+                        if (i > 0)
+#ifdef JPEG_IDCT_TRANSPOSE
+                            block[zag[transpose ? k : k + 64]] =
+#else
+                            block[zag[k]] =
+#endif
+                                MULTIPLY16(cf[i], qt[k]);
+                    }
+                    goto block_end;
+                }
                 s = decode_dc_diff(p_jpeg, dctbl);
 
 #ifndef HAVE_LCD_COLOR
@@ -2137,6 +2202,7 @@ block_end:
                                  p_jpeg->last_dc_val[2] = 0; /* reset decoder */
             }
         }
+        p_jpeg->cur_row++; /* PROG_QUARTER: next row of MCUs */
     } /* if !p_jpeg->mcu_row */
     p_jpeg->mcu_row = (p_jpeg->mcu_row + 1) & (height - 1);
     p_jpeg->part.len = width;
@@ -2145,10 +2211,53 @@ block_end:
     return &(p_jpeg->part);
 }
 
-/* PROG_PLANES: decode a DC scan (Ss = 0, Ah = 0) into the planes of its
-   components. At 1/8 scale the DC coefficient alone is the pixel: the 1x1
-   IDCT is DC * q / 8 + 128 (as libjpeg's jpeg_idct_1x1). */
-static void dc_scan_to_planes(struct jpeg *p_jpeg)
+/* PROG_QUARTER: decode the first pass of a block's AC band (T.81 G.1.2.2),
+   keeping the coefficients that keep selects in cf (if not NULL) */
+static void decode_ac_first(struct jpeg *p_jpeg, int16_t *cf, int keep,
+                            struct derived_tbl *tbl)
+{
+    int k, s, r;
+
+    if (p_jpeg->eobrun)
+    {
+        p_jpeg->eobrun--;
+        return;
+    }
+    for (k = p_jpeg->scan_ss; k <= p_jpeg->scan_se; k++)
+    {
+        huff_decode_ac(p_jpeg, tbl, s);
+        r = s >> 4;
+        s &= 15;
+        if (s)
+        {
+            k += r;
+            check_bit_buffer(p_jpeg, s);
+            r = get_bits(p_jpeg, s);
+            int slot = coef_slot(keep, k);
+            if (cf && slot >= 0)
+                cf[slot] = HUFF_EXTEND(r, s) * BIT_N(p_jpeg->scan_al);
+        }
+        else if (r == 15)
+            k += 15; /* run of 16 zeros */
+        else
+        {   /* end of band in this block and the next EOBRUN - 1 */
+            p_jpeg->eobrun = BIT_N(r) - 1;
+            if (r)
+            {
+                check_bit_buffer(p_jpeg, r);
+                p_jpeg->eobrun += get_bits(p_jpeg, r);
+            }
+            break;
+        }
+    }
+}
+
+/* Decode a progressive scan into the planes (PROG_PLANES: DC first pass
+   only) or the coefficients (PROG_QUARTER: DC first pass and refinement, AC
+   first pass) of its components. At 1/8 scale the DC coefficient alone is
+   the pixel: the 1x1 IDCT is DC * q / 8 + 128 (as libjpeg's jpeg_idct_1x1).
+   */
+static void decode_scan(struct jpeg *p_jpeg)
 {
     int h0 = p_jpeg->frameheader[0].horizontal_sampling;
     int v0 = p_jpeg->frameheader[0].vertical_sampling;
@@ -2170,6 +2279,7 @@ static void dc_scan_to_planes(struct jpeg *p_jpeg)
     p_jpeg->marker_val = p_jpeg->marker_ind = 0;
     p_jpeg->last_dc_val[0] = p_jpeg->last_dc_val[1] =
         p_jpeg->last_dc_val[2] = 0;
+    p_jpeg->eobrun = 0;
 
     for (my = 0; my < mcus_y; my++)
     {
@@ -2183,6 +2293,7 @@ static void dc_scan_to_planes(struct jpeg *p_jpeg)
                     search_restart(p_jpeg);
                     p_jpeg->last_dc_val[0] = p_jpeg->last_dc_val[1] =
                         p_jpeg->last_dc_val[2] = 0;
+                    p_jpeg->eobrun = 0;
                 }
                 restart--;
             }
@@ -2201,12 +2312,32 @@ static void dc_scan_to_planes(struct jpeg *p_jpeg)
                 for (by = 0; by < vc; by++)
                     for (bx = 0; bx < hc; bx++)
                     {
-                        p_jpeg->last_dc_val[c] += decode_dc_diff(p_jpeg,
-                                                                 dctbl);
-                        if (plane)
-                            plane[(my * vc + by) * stride + mx * hc + bx] =
-                                range_limit((((p_jpeg->last_dc_val[c]
-                                    << p_jpeg->scan_al) * q + 4) >> 3) + 128);
+                        int idx = (my * vc + by) * stride + mx * hc + bx;
+                        int keep = p_jpeg->coef_keep[c];
+                        int16_t *cf = p_jpeg->coef[c] ? p_jpeg->coef[c]
+                            + COEF_N(keep) * idx : NULL;
+                        if (p_jpeg->scan_ss)
+                            decode_ac_first(p_jpeg, cf, keep,
+                                &p_jpeg->ac_derived_tbls[
+                                    p_jpeg->scanheader[c].AC_select]);
+                        else if (p_jpeg->scan_ah)
+                        {   /* DC refinement: the next bit */
+                            check_bit_buffer(p_jpeg, 1);
+                            if (get_bits(p_jpeg, 1) && cf)
+                                cf[0] |= BIT_N(p_jpeg->scan_al);
+                        }
+                        else
+                        {
+                            p_jpeg->last_dc_val[c] += decode_dc_diff(p_jpeg,
+                                                                     dctbl);
+                            if (plane)
+                                plane[idx] = range_limit((((p_jpeg->
+                                    last_dc_val[c] << p_jpeg->scan_al) * q
+                                    + 4) >> 3) + 128);
+                            else if (cf)
+                                cf[0] = p_jpeg->last_dc_val[c]
+                                        * BIT_N(p_jpeg->scan_al);
+                        }
                     }
             }
         }
@@ -2214,27 +2345,38 @@ static void dc_scan_to_planes(struct jpeg *p_jpeg)
     }
 }
 
-/* PROG_PLANES: decode the DC scans of the components in need (a bit mask),
-   skipping all other scans, until each of them has arrived. */
-static int decode_dc_planes(struct jpeg *p_jpeg, int need)
+/* Decode the scans of the components in need (a bit mask), skipping the
+   others. PROG_PLANES: until the DC of each has arrived. PROG_QUARTER: to
+   the end of the image, or of the file if the DC of each has arrived. */
+static int decode_prog_scans(struct jpeg *p_jpeg, int need)
 {
-    int done = 0;
+    bool quarter = p_jpeg->progressive == PROG_QUARTER;
+    int done = 0; /* components whose DC first pass is decoded */
     while (true)
     {
         int i, have = 0, status;
         for (i = 0; i < p_jpeg->scan_ns; i++)
             have |= BIT_N(p_jpeg->scan_ci[i]);
-        if (p_jpeg->scan_ss == 0 && p_jpeg->scan_ah == 0 && (have & ~done))
+        if (p_jpeg->scan_ss == 0)
         {
-            dc_scan_to_planes(p_jpeg);
-            done |= have;
+            if (p_jpeg->scan_ah == 0 ? (have & ~done) != 0
+                                     : quarter && (have & done) == have)
+                decode_scan(p_jpeg);
+            if (p_jpeg->scan_ah == 0)
+                done |= have;
         }
-        if ((done & need) == need)
+        else if (quarter && p_jpeg->scan_ah == 0 && p_jpeg->scan_ss <= 4
+              && (have & need & done)
+              && p_jpeg->coef_keep[p_jpeg->scan_ci[0]]
+              && p_jpeg->scanheader[p_jpeg->scan_ci[0]].AC_select <= 1)
+            decode_scan(p_jpeg); /* AC first pass, one component */
+        if (!quarter && (done & need) == need)
             return 0;
         status = process_markers(p_jpeg); /* skips to the next scan */
-        if (status < 0)
-            return status;
-        if (status & DHT) /* a DC table may have been redefined */
+        if (status < 0 || (status & EOI_SEEN))
+            return quarter && (done & need) == need ? 0
+                 : status < 0 ? status : -7;
+        if (status & DHT) /* a table may have been redefined */
             fix_huff_tables(p_jpeg);
     }
 }
@@ -2433,33 +2575,10 @@ int clip_jpeg_fd(int fd, int flags,
         return status;
     if ((status & (DQT | SOF0)) != (DQT | SOF0))
         return -(status * 16);
+    if (status & EOI_SEEN)
+        return -7; /* progressive image without a scan */
     if (!(status & DHT)) /* if no Huffman table present: */
         default_huff_tbl(p_jpeg); /* use default */
-    int c, dc_need = 0; /* PROG_PLANES: components whose DC is kept */
-    if (p_jpeg->progressive)
-    {   /* only of use to the resizer: the image is decoded at 1/8 scale.
-           The first scan must be DC (T.81 G.1.1.1.1: DC precedes AC). */
-        if (!(format & FORMAT_RESIZE) || p_jpeg->scan_ss || p_jpeg->scan_ah)
-            return -4;
-#ifdef HAVE_LCD_COLOR
-        dc_need = BIT_N(p_jpeg->ncomp) - 1;
-#else
-        dc_need = p_jpeg->rgb ? 7 : 1; /* luma, unless it is RGB */
-#endif
-        if (p_jpeg->scan_ns == p_jpeg->ncomp)
-            dc_need = 0; /* PROG_STREAM: all in the first scan */
-        else if (dc_need == 1 && p_jpeg->scan_ns == 1 && !p_jpeg->scan_ci[0])
-        {   /* greyscale from a luma DC scan: one block per MCU */
-            p_jpeg->blocks = 1;
-            p_jpeg->frameheader[0].horizontal_sampling = 1;
-            p_jpeg->frameheader[0].vertical_sampling = 1;
-            dc_need = 0;
-        }
-        else
-            p_jpeg->progressive = PROG_PLANES;
-    }
-    fix_headers(p_jpeg); /* derive Huffman and other lookup-tables */
-
     /*the dim array in rockbox is limited to 2^15-1 pixels, so we cannot resize
       images larger than this without overflowing */
     if(p_jpeg->x_size > 32767 || p_jpeg->y_size > 32767)
@@ -2490,10 +2609,81 @@ int clip_jpeg_fd(int fd, int flags,
         bm->width = p_jpeg->x_size;
         bm->height = p_jpeg->y_size;
     }
+
+    if (cformat)
+        bm_size = cformat->get_size(bm);
+    else
+        bm_size = BM_SIZE(bm->width,bm->height,FORMAT_NATIVE,false);
+
+    int c, dc_need = 0; /* PROG_PLANES, PROG_QUARTER: components kept */
+    int resize_size = /* resize_on_load: buffer for 1 line + 2 spare lines */
+#ifdef HAVE_LCD_COLOR
+        sizeof(struct uint32_argb)
+#else
+        sizeof(uint32_t)
+#endif
+        * 3 * bm->width;
+    if (p_jpeg->progressive)
+    {   /* only of use to the resizer: the image is decoded at 1/8 scale,
+           or 1/4. The first scan must be DC (T.81 G.1.1.1.1: DC precedes
+           AC). */
+        if (!(format & FORMAT_RESIZE) || p_jpeg->scan_ss || p_jpeg->scan_ah)
+            return -4;
+#ifdef HAVE_LCD_COLOR
+        dc_need = BIT_N(p_jpeg->ncomp) - 1;
+#else
+        dc_need = p_jpeg->rgb ? 7 : 1; /* luma, unless it is RGB */
+#endif
+        if (PROG_QUARTER_OK(p_jpeg)
+         && (calc_scale(p_jpeg->x_size, bm->width)
+          || calc_scale(p_jpeg->y_size, bm->height)))
+        {   /* 1/8 scale would be scaled up: 1/4 if the coefficients, the
+               row of MCUs and the resizer's lines fit */
+            int h0 = p_jpeg->frameheader[0].horizontal_sampling;
+            int v0 = p_jpeg->frameheader[0].vertical_sampling;
+            int mx = (p_jpeg->x_size + 8 * h0 - 1) / (8 * h0);
+            int my = (p_jpeg->y_size + 8 * v0 - 1) / (8 * v0);
+            int size = (mx << (h0 + v0)) * JPEG_PIX_SZ + resize_size;
+            for (c = 0; c < 3; c++)
+                if (dc_need & BIT_N(c))
+                {
+                    struct frame_component *fc = &p_jpeg->frameheader[c];
+                    /* chroma: the AC that subsampling scales up to 1/4 */
+                    int keep = c && !p_jpeg->rgb
+                        ? (h0 > fc->horizontal_sampling)
+                          | (v0 > fc->vertical_sampling) << 1
+                        : 3;
+                    p_jpeg->coef_keep[c] = keep;
+                    size += mx * my * 2 * COEF_N(keep)
+                        * fc->horizontal_sampling * fc->vertical_sampling;
+                }
+#ifndef JPEG_FROM_MEM
+            size += sizeof(struct jpeg); /* moved after the bitmap */
+#endif
+            if (size <= maxsize - bm_size - (int)sizeof(long))
+                p_jpeg->progressive = PROG_QUARTER;
+        }
+        if (p_jpeg->progressive == PROG_QUARTER)
+            ; /* every scan is decoded into the coefficients */
+        else if (p_jpeg->scan_ns == p_jpeg->ncomp)
+            dc_need = 0; /* PROG_STREAM: all in the first scan */
+        else if (dc_need == 1 && p_jpeg->scan_ns == 1 && !p_jpeg->scan_ci[0])
+        {   /* greyscale from a luma DC scan: one block per MCU */
+            p_jpeg->blocks = 1;
+            p_jpeg->frameheader[0].horizontal_sampling = 1;
+            p_jpeg->frameheader[0].vertical_sampling = 1;
+            dc_need = 0;
+        }
+        else
+            p_jpeg->progressive = PROG_PLANES;
+    }
+    fix_headers(p_jpeg); /* derive Huffman and other lookup-tables */
+
     p_jpeg->h_scale[0] = calc_scale(p_jpeg->x_size, bm->width);
     p_jpeg->v_scale[0] = calc_scale(p_jpeg->y_size, bm->height);
-    if (p_jpeg->progressive)
-        p_jpeg->h_scale[0] = p_jpeg->v_scale[0] = 0; /* DC only */
+    if (p_jpeg->progressive) /* 1/4 or 1/8 */
+        p_jpeg->h_scale[0] = p_jpeg->v_scale[0] =
+            p_jpeg->progressive == PROG_QUARTER;
     JDEBUGF("luma IDCT size: %dx%d\n", BIT_N(p_jpeg->h_scale[0]),
         BIT_N(p_jpeg->v_scale[0]));
     if ((p_jpeg->x_size << p_jpeg->h_scale[0]) >> 3 == bm->width &&
@@ -2543,16 +2733,11 @@ int clip_jpeg_fd(int fd, int flags,
     p_jpeg->k_need[1] = zig[(decode_h << 3) + decode_w];
     JDEBUGF("need chroma components to %d\n", p_jpeg->k_need[1]);
 #endif
-    if (cformat)
-        bm_size = cformat->get_size(bm);
-    else
-        bm_size = BM_SIZE(bm->width,bm->height,FORMAT_NATIVE,false);
-
     char *buf_start = (char *)bm->data + bm_size;
     char *buf_end = (char *)bm->data + maxsize;
     bool return_size = format & FORMAT_RETURN_SIZE;
+    ALIGN_BUFFER(buf_start, maxsize, sizeof(long)); /* struct jpeg, coef */
 #ifndef JPEG_FROM_MEM
-    ALIGN_BUFFER(buf_start, maxsize, sizeof(long));
     if (!return_size)
     {
         if (maxsize < (int)sizeof(struct jpeg))
@@ -2569,20 +2754,17 @@ int clip_jpeg_fd(int fd, int flags,
         p_jpeg->frameheader[0].vertical_sampling - 2;
     decode_buf_size *= JPEG_PIX_SZ;
     JDEBUGF("decode buffer size: %d\n", decode_buf_size);
+    /* bytes per block: the DC as a pixel, or the kept coefficients */
+#define PLANE_BYTES(c) (p_jpeg->progressive == PROG_QUARTER \
+                        ? 2 * COEF_N(p_jpeg->coef_keep[c]) : 1)
     int plane_size = 0;
     for (c = 0; c < 3; c++)
         if (dc_need & BIT_N(c))
-            plane_size += p_jpeg->x_mbl * p_jpeg->y_mbl
+            plane_size += p_jpeg->x_mbl * p_jpeg->y_mbl * PLANE_BYTES(c)
                 * p_jpeg->frameheader[c].horizontal_sampling
                 * p_jpeg->frameheader[c].vertical_sampling;
-    /* resize_on_load: buffer for 1 line + 2 spare lines */
-    int resize_size = resize ?
-#ifdef HAVE_LCD_COLOR
-        sizeof(struct uint32_argb)
-#else
-        sizeof(uint32_t)
-#endif
-        * 3 * bm->width : 0;
+    if (!resize)
+        resize_size = 0;
     if (return_size)
     {
         return (buf_start - (char *) bm->data) + decode_buf_size
@@ -2597,18 +2779,22 @@ int clip_jpeg_fd(int fd, int flags,
 
     fix_huff_tables(p_jpeg);
 
-    p_jpeg->img_buf = (jpeg_pix_t *)buf_start;
-    buf_start += decode_buf_size;
-    memset(p_jpeg->img_buf, 0, decode_buf_size);
+    /* planes first: buf_start is aligned for the coefficients */
+    memset(buf_start, 0, plane_size);
     for (c = 0; c < 3; c++)
         if (dc_need & BIT_N(c))
         {
-            p_jpeg->dc_plane[c] = (unsigned char *)buf_start;
-            buf_start += p_jpeg->x_mbl * p_jpeg->y_mbl
+            if (p_jpeg->progressive == PROG_QUARTER)
+                p_jpeg->coef[c] = (int16_t *)buf_start;
+            else
+                p_jpeg->dc_plane[c] = (unsigned char *)buf_start;
+            buf_start += p_jpeg->x_mbl * p_jpeg->y_mbl * PLANE_BYTES(c)
                 * p_jpeg->frameheader[c].horizontal_sampling
                 * p_jpeg->frameheader[c].vertical_sampling;
         }
-    memset(p_jpeg->img_buf + decode_buf_size / JPEG_PIX_SZ, 0, plane_size);
+    p_jpeg->img_buf = (jpeg_pix_t *)buf_start;
+    buf_start += decode_buf_size;
+    memset(p_jpeg->img_buf, 0, decode_buf_size);
     maxsize = buf_end - buf_start;
     p_jpeg->mcu_row = 0;
     p_jpeg->restart = p_jpeg->restart_interval;
@@ -2619,10 +2805,13 @@ int clip_jpeg_fd(int fd, int flags,
     struct img_part *(*store_row)(void *) = store_row_jpeg;
     if (dc_need)
     {
-        status = decode_dc_planes(p_jpeg, dc_need);
+        status = decode_prog_scans(p_jpeg, dc_need);
         if (status < 0)
             return status;
-        store_row = store_row_planes;
+        if (p_jpeg->progressive == PROG_QUARTER)
+            p_jpeg->restart_interval = 0; /* the scans are all read */
+        else
+            store_row = store_row_planes;
     }
     if (resize)
     {
@@ -2687,10 +2876,19 @@ int read_jpeg_fd(int fd,
 }
 #endif
 
+/* PROG_QUARTER at JPEG_PROG_QUARTER_MAX for YCbCr: 12 bytes per luma block
+   of B x B, allowing for MCU padding, plus the row of MCUs at 1/4 scale (at
+   most 8 pixels per luma block column, for 4:2:0 and 4:4:0) and alignment.
+   RGB takes 24 bytes per block, so it falls back to 1/8 above about 0.7 x
+   JPEG_PROG_QUARTER_MAX. */
+#define PROG_QUARTER_B ((JPEG_PROG_QUARTER_MAX + 7) / 8 + 1)
+#define PROG_QUARTER_BYTES (12 * PROG_QUARTER_B * PROG_QUARTER_B \
+                            + 8 * JPEG_PIX_SZ * PROG_QUARTER_B + sizeof(long))
+
 const size_t JPEG_DECODE_OVERHEAD =
     /* Reserve an arbitrary amount for the decode buffer
      * FIXME: Somebody who knows what they're doing should look at this */
-    (38 * 1024)
+    MAX(38 * 1024, JPEG_PROG_QUARTER_MAX ? PROG_QUARTER_BYTES : 0)
 #ifndef JPEG_FROM_MEM
     /* Unless the struct jpeg is defined statically, we need to allocate
      * it in the bitmap buffer as well */
