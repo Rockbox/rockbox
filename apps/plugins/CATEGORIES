@@ -33,7 +33,6 @@ dice,games
 dict,apps
 disktidy,apps
 doom,games
-duke3d,games
 eq_optimizer,apps
 euroconverter,apps
 fft,demos
@@ -97,7 +96,6 @@ gif,viewers
 pong,games
 ppm,viewers
 properties,viewers
-quake,games
 random_folder_advance_config,apps
 rb_info,demos
 remote_control,apps
@@ -204,7 +202,6 @@ wav2wv,viewers
 wavplay,viewers
 wavrecord,apps
 wavview,viewers
-wolf3d,games
 wormlet,games
 xobox,games
 xrick,games

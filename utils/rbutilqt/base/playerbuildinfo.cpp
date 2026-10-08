@@ -54,10 +54,10 @@ const static struct {
 
     // other URLs -- those are not directly related to the build either .
     { PlayerBuildInfo::DoomUrl,           "other/doom_url"      },
-    { PlayerBuildInfo::Duke3DUrl,         "other/duke3d_url"    },
+//    { PlayerBuildInfo::Duke3DUrl,         "other/duke3d_url"    },
     { PlayerBuildInfo::PuzzFontsUrl,      "other/puzzfonts_url" },
-    { PlayerBuildInfo::QuakeUrl,          "other/quake_url"     },
-    { PlayerBuildInfo::Wolf3DUrl,         "other/wolf3d_url"    },
+//    { PlayerBuildInfo::QuakeUrl,          "other/quake_url"     },
+//    { PlayerBuildInfo::Wolf3DUrl,         "other/wolf3d_url"    },
     { PlayerBuildInfo::XRickUrl,          "other/xrick_url"     },
     { PlayerBuildInfo::XWorldUrl,         "other/xworld_url"    },
     { PlayerBuildInfo::MidiPatchsetUrl,   "other/patcheset_url" },

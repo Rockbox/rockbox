@@ -655,10 +655,10 @@ static const struct {
     PlayerBuildInfo::BuildInfo zipurl;  // download url
 } PluginDataFiles[] = {
     { "Doom",          "games/doom.rock",         PlayerBuildInfo::DoomUrl      },
-    { "Duke3D",        "games/duke3d.rock",       PlayerBuildInfo::Duke3DUrl    },
-    { "Quake",         "games/quake.rock",        PlayerBuildInfo::QuakeUrl     },
+//    { "Duke3D",        "games/duke3d.rock",       PlayerBuildInfo::Duke3DUrl    },
+//    { "Quake",         "games/quake.rock",        PlayerBuildInfo::QuakeUrl     },
     { "Puzzles fonts", "games/sgt-blackbox.rock", PlayerBuildInfo::PuzzFontsUrl },
-    { "Wolf3D",        "games/wolf3d.rock",       PlayerBuildInfo::Wolf3DUrl    },
+//    { "Wolf3D",        "games/wolf3d.rock",       PlayerBuildInfo::Wolf3DUrl    },
     { "XRick",         "games/xrick.rock",        PlayerBuildInfo::XRickUrl     },
     { "XWorld",        "games/xworld.rock",       PlayerBuildInfo::XWorldUrl    },
     { "MIDI Patchset", "viewers/midi.rock",       PlayerBuildInfo::MidiPatchsetUrl },
