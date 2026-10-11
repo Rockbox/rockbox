@@ -35,6 +35,12 @@
 #define MEMSET(p,v,c) memset(p,v,c)
 #define MEMCPY(d,s,c) memcpy(d,s,c)
 #define INLINE static inline
+/* for the small helpers of the entropy decoder: gcc does not inline them at
+   -Os, and they run for every symbol */
+#ifndef FORCE_INLINE
+#define FORCE_INLINE inline __attribute__((always_inline))
+#endif
+#define INLINE_HOT static FORCE_INLINE
 #define ENDIAN_SWAP16(n) n /* only for poor little endian machines */
 #ifdef ROCKBOX_DEBUG_JPEG
 #define JDEBUGF DEBUGF
@@ -1800,7 +1806,7 @@ INLINE void fix_quant_tables(struct jpeg *p_jpeg)
 /* Add one byte of entropy data to the bit buffer. RSTm is noted for
    search_restart; any other marker ends the scan: its code is put back for
    process_markers, and zeros are read from then on. */
-INLINE void fill_bit_byte(struct jpeg* p_jpeg, int marker_ind)
+INLINE_HOT void fill_bit_byte(struct jpeg* p_jpeg, int marker_ind)
 {
     unsigned char byte = 0, marker;
 
@@ -1830,6 +1836,31 @@ static void fill_bit_buffer(struct jpeg* p_jpeg)
 {
     if (p_jpeg->marker_val)
         p_jpeg->marker_ind += 16;
+    /* Most of the time the next two bytes are plain data already read in:
+       take them as two jpeg_getc() would, without the checks for a marker
+       or stuffing (0xFF) and for the end of the read buffer */
+#ifdef JPEG_FROM_MEM
+    if (LIKELY(p_jpeg->len >= 2 && !p_jpeg->marker_pending))
+    {
+        const unsigned char *b = p_jpeg->data;
+        if (LIKELY(b[0] != 0xFF && b[1] != 0xFF))
+        {
+            p_jpeg->data += 2;
+            p_jpeg->len -= 2;
+#else
+    if (LIKELY(p_jpeg->buf_left >= 2 && !p_jpeg->marker_pending))
+    {
+        const unsigned char *b = p_jpeg->buf + p_jpeg->buf_index;
+        if (LIKELY(b[0] != 0xFF && b[1] != 0xFF))
+        {
+            p_jpeg->buf_index += 2;
+            p_jpeg->buf_left -= 2;
+#endif
+            p_jpeg->bitbuf = (p_jpeg->bitbuf << 16) | (b[0] << 8) | b[1];
+            p_jpeg->bitbuf_bits += 16;
+            return;
+        }
+    }
     fill_bit_byte(p_jpeg, 8);
     fill_bit_byte(p_jpeg, 0);
     p_jpeg->bitbuf_bits += 16;
@@ -1838,13 +1869,13 @@ static void fill_bit_buffer(struct jpeg* p_jpeg)
 #endif
 }
 
-INLINE void check_bit_buffer(struct jpeg *p_jpeg, int nbits)
+INLINE_HOT void check_bit_buffer(struct jpeg *p_jpeg, int nbits)
 {
     if (nbits > p_jpeg->bitbuf_bits)
         fill_bit_buffer(p_jpeg);
 }
 
-INLINE int get_bits(struct jpeg *p_jpeg, int nbits)
+INLINE_HOT int get_bits(struct jpeg *p_jpeg, int nbits)
 {
 #ifdef JPEG_BS_DEBUG
     if (nbits > p_jpeg->bitbuf_bits)
@@ -1860,7 +1891,7 @@ INLINE int get_bits(struct jpeg *p_jpeg, int nbits)
         (BIT_N(nbits)-1);
 }
 
-INLINE int peek_bits(struct jpeg *p_jpeg, int nbits)
+INLINE_HOT int peek_bits(struct jpeg *p_jpeg, int nbits)
 {
 #ifdef JPEG_BS_DEBUG
     int mask = BIT_N(p_jpeg->bitbuf_bits - 1);
@@ -1874,7 +1905,7 @@ INLINE int peek_bits(struct jpeg *p_jpeg, int nbits)
         (BIT_N(nbits)-1);
 }
 
-INLINE void drop_bits(struct jpeg *p_jpeg, int nbits)
+INLINE_HOT void drop_bits(struct jpeg *p_jpeg, int nbits)
 {
 #ifdef JPEG_BS_DEBUG
     int mask = BIT_N(p_jpeg->bitbuf_bits - 1);
