@@ -1,5 +1,5 @@
 
-//SID-tables: combined waveform,etc. (Keep them static because they're included locally inside the wave-generator function.)
+//SID-tables: combined waveform,etc.
 
 
 static const unsigned char ADSR_DAC_6581[] = {
