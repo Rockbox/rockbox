@@ -50,13 +50,11 @@ static char panic_buf[128];
 void panicf_f( const char *fmt, ...) USED_ATTR;
 
 /* we wrap panicf() here with naked function to catch SP value */
-void __attribute__((naked)) panicf( const char *fmt, ...)
+void __attribute__((naked)) panicf( const char *fmt __attribute__((unused)), ...)
 {
-    (void)fmt;
     asm volatile ("mov r4, sp \n"
                   "b panicf_f \n"
                  );
-    while (1);
 }
 
 /*

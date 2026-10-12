@@ -37,8 +37,8 @@ static void __attribute__((naked)) USED_ATTR start_thread(void)
 #endif
         "mov    lr, pc                   \n" /* Call thread function */
         "bx     r4                       \n"
+        "b      thread_exit              \n"
     ); /* No clobber list - new thread doesn't care */
-    thread_exit();
 #if 0
     asm volatile (".ltorg"); /* Dump constant pool */
 #endif
