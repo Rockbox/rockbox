@@ -565,7 +565,11 @@ time-varying noise heard when not performing dithering.
 
 After dithering, noise shaping is performed. This basically just pushes the
 dithering noise to the parts of the frequency spectrum humans cannot hear so
-easily. In Rockbox' case, some of the noise is pushed up to above 10~kHz.
+easily. In Rockbox' case, some of the noise is pushed up to above 10~kHz,
+and the audible noise is about 5~dB lower than when simply discarding the
+surplus bits. \opt{play_frequency}{When the playback \setting{Frequency} is
+88.2~kHz or higher, most of the noise is instead pushed above 20~kHz, where it
+cannot be heard, and the audible noise is about 12~dB lower.}
 
 This setting will be put to its best use when listening to dynamic music with
 frequently occuring quiet parts, classical music being a typical example. It is
@@ -573,7 +577,8 @@ worth noting that the effects of dithering and noise shaping are very subtle,
 and not easily noticable.
 
 Rockbox uses highpass triangular distribution noise as the dithering noise
-source, and a third order noise shaper.
+source, and a second order noise shaper\opt{play_frequency}{, or a fourth
+order one at 88.2~kHz and above}.
 
 \opt{pitchscreen}{%
 \section{Timestretch}

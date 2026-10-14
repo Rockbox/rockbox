@@ -90,17 +90,49 @@ void sample_output_stereo(struct sample_io_data *this,
  * taken from the coolplayer project - coolplayer.sourceforge.net
  *
  * This function handles mono and stereo outputs.
+ *
+ * The quantization error is fed back through a filter chosen by output
+ * samplerate so that the noise is moved to where hearing is least sensitive:
+ *   below 88.2kHz: 1 - z^-1 + 1/2 z^-2
+ *   otherwise:     1 - 33/16 z^-1 + 38/16 z^-2 - 24/16 z^-3 + 7/16 z^-4,
+ *                  which lowers the noise up to 20kHz and raises it above
  */
+#define DITHER_HIRES_HZ     88200
+#define DITHER_SEED_R       0x9e3779b9 /* keeps the channels uncorrelated */
+
 static struct dither_data
 {
     struct dither_state
     {
-        long error[3];  /* 00h: error term history */
-        long random;    /* 0ch: last random value */
-    } state[2];         /* 0=left, 1=right */
-    bool enabled;       /* 20h: dithered output enabled */
-                        /* 24h */
+        int32_t error[4];   /* 00h: error term history */
+        uint32_t random;    /* 10h: last random value */
+    } state[2];             /* 0=left, 1=right */
+    bool enabled;           /* 28h: dithered output enabled */
+                            /* 2ch */
 } dither_data IBSS_ATTR;
+
+/* Dither, quantize to the output range and save the quantization error */
+static inline int32_t dither_quantize(struct dither_state *dither,
+                                      int32_t sample, int scale)
+{
+    /* 1/2 bit of significance for correct rounding */
+    int32_t output = sample + (1L << (scale - 1));
+
+    /* Dither, highpass triangle PDF, from the upper bits since the lower
+       ones repeat after few samples */
+    uint32_t random = dither->random*0x0019660dUL + 0x3c6ef35fUL;
+    output += (int32_t)(random >> (32 - scale)) -
+              (int32_t)(dither->random >> (32 - scale));
+    dither->random = random;
+
+    /* Quantize sample to output range */
+    output >>= scale;
+
+    /* Error feedback of quantization */
+    dither->error[0] = sample - (output << scale);
+
+    return clip_sample_16(output);
+}
 
 void sample_output_dithered(struct sample_io_data *this,
                             struct dsp_buffer *src, struct dsp_buffer *dst)
@@ -108,8 +140,6 @@ void sample_output_dithered(struct sample_io_data *this,
     int count = this->outcount;
     int channels = src->format.num_channels;
     int scale = src->format.output_scale;
-    int32_t dc_bias = 1L << (scale - 1); /* 1/2 bit of significance */
-    int32_t mask = (1L << scale) - 1; /* Mask of bits quantized away */
 
     for (int ch = 0; ch < channels; ch++)
     {
@@ -118,30 +148,34 @@ void sample_output_dithered(struct sample_io_data *this,
         const int32_t *s = src->p32[ch];
         int16_t *d = &dst->p16out[ch];
 
+#if DSP_OUT_MAX_HZ >= DITHER_HIRES_HZ
+        if (this->output_sampr >= DITHER_HIRES_HZ)
+        {
+            for (int i = 0; i < count; i++, s++, d += 2)
+            {
+                /* Noise shape */
+                int32_t sample = *s + ((33*dither->error[0] -
+                                        38*dither->error[1] +
+                                        24*dither->error[2] -
+                                         7*dither->error[3]) >> 4);
+                dither->error[3] = dither->error[2];
+                dither->error[2] = dither->error[1];
+                dither->error[1] = dither->error[0];
+
+                *d = dither_quantize(dither, sample, scale);
+            }
+
+            continue;
+        }
+#endif /* DSP_OUT_MAX_HZ */
+
         for (int i = 0; i < count; i++, s++, d += 2)
         {
-            /* Noise shape and bias (for correct rounding later) */
-            int32_t sample = *s;
-
-            sample += dither->error[0] - dither->error[1] + dither->error[2];
-            dither->error[2] = dither->error[1];
+            /* Noise shape */
+            int32_t sample = *s + dither->error[0] - dither->error[1];
             dither->error[1] = dither->error[0] / 2;
 
-            int32_t output = sample + dc_bias;
-
-            /* Dither, highpass triangle PDF */
-            int32_t random = dither->random*0x0019660dL + 0x3c6ef35fL;
-            output += (random & mask) - (dither->random & mask);
-            dither->random = random;
-
-            /* Quantize sample to output range */
-            output >>= scale;
-
-            /* Error feedback of quantization */
-            dither->error[0] = sample - (output << scale);
-
-            /* Clip and store */
-            *d = clip_sample_16(output);
+            *d = dither_quantize(dither, sample, scale);
         }
     }
 
@@ -192,7 +226,10 @@ void dsp_sample_output_init(struct sample_io_data *this)
 void dsp_sample_output_flush(struct sample_io_data *this)
 {
     if (dsp_get_id((void *)this) == CODEC_IDX_AUDIO)
+    {
         memset(dither_data.state, 0, sizeof (dither_data.state));
+        dither_data.state[1].random = DITHER_SEED_R;
+    }
 }
 
 
