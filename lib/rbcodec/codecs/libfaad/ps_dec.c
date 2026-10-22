@@ -1952,9 +1952,7 @@ uint8_t ps_decode(ps_info *ps,
 {
     static qmf_t X_hybrid_left[32][32];
     static qmf_t X_hybrid_right[32][32];
-
-    memset(&X_hybrid_left , 0, sizeof(X_hybrid_left));
-    memset(&X_hybrid_right, 0, sizeof(X_hybrid_right));
+    uint8_t n;
 
     /* delta decoding of the bitstream data */
     ps_data_decode(ps);
@@ -1975,6 +1973,18 @@ uint8_t ps_decode(ps_info *ps,
         ps->num_hybrid_groups = 10;
         ps->nr_par_bands = 20;
         ps->decay_cutoff = 3;
+
+        /* The hybrid buffers are not cleared for each frame: every value
+         * that is read is written first, except these.  Hybrid subbands
+         * 4 and 5 are merged into 3 and 2 here, so the right channel's
+         * are never written but are summed by hybrid_synthesis(). */
+        for (n = 0; n < 32; n++)
+        {
+            QMF_RE(X_hybrid_right[n][4]) = 0;
+            QMF_IM(X_hybrid_right[n][4]) = 0;
+            QMF_RE(X_hybrid_right[n][5]) = 0;
+            QMF_IM(X_hybrid_right[n][5]) = 0;
+        }
     }
 
     /* Perform further analysis on the lowest subbands to get a higher
