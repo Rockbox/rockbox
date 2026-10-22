@@ -1260,8 +1260,8 @@ static void ps_decorrelate(ps_info *ps,
                             IM(d[0]) = IM(in[0]);
 
                             /* z^(-2) * Phi_Fract[k] */
-                            ComplexMult(&RE(R[k]), &IM(R[k]), re, im,
-                                        RE(Phi_Fract), IM(Phi_Fract));
+                            ComplexMultRS(&RE(R[k]), &IM(R[k]), re, im,
+                                          RE(Phi_Fract), IM(Phi_Fract));
 
                             /* Update delay buffer index */
                             if (++td >= 2)
@@ -1286,8 +1286,9 @@ static void ps_decorrelate(ps_info *ps,
 
                                 /* delay by a fraction */
                                 /* z^(-d(m)) * Q_Fract_allpass[k,m] */
-                                ComplexMult(&t_re, &t_im, RE(sp[0]), IM(sp[0]),
-                                            q_re, q_im);
+                                ComplexMultRS(&t_re, &t_im,
+                                              RE(sp[0]), IM(sp[0]),
+                                              q_re, q_im);
 
                                 /* -a(m) * g_DecaySlope[k] */
                                 t_re += -MUL_F(g, r_re);

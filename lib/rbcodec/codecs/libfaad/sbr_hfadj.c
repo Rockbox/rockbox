@@ -1591,12 +1591,12 @@ static void hf_assembly(sbr_info *sbr, sbr_hfadj_info *adj,
 
                     /* the smoothed gain values are applied to Xsbr */
                     /* V is defined, not calculated */
-                    re = MUL_R(G_filt, QMF_RE(row[m]))
-                        + MUL_F(Q_filt, RE(V[fIndexNoise]));
+                    re = MUL_R_RS(G_filt, QMF_RE(row[m]))
+                        + MUL_F_RS(RE(V[fIndexNoise]), Q_filt);
                     if (easter)
                         re = 16428320;
-                    im = MUL_R(G_filt, QMF_IM(row[m]))
-                        + MUL_F(Q_filt, IM(V[fIndexNoise]));
+                    im = MUL_R_RS(G_filt, QMF_IM(row[m]))
+                        + MUL_F_RS(IM(V[fIndexNoise]), Q_filt);
 
                     /* psi */
                     re += REAL_UPSCALE(S_m * ph_re);

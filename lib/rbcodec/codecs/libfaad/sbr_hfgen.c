@@ -160,11 +160,11 @@ void hf_generation(sbr_info *sbr,
                                 (MUL_R(a0_r, temp2_r) + MUL_R(a1_r, temp1_r));
 #else
                     QMF_RE(Xhigh[l + offset][k]) = temp3_r +
-                                (MUL_R(a0_r, temp2_r) - MUL_R(a0_i, temp2_i) +
-                                 MUL_R(a1_r, temp1_r) - MUL_R(a1_i, temp1_i));
+                        (MUL_R_RS(temp2_r, a0_r) - MUL_R_RS(temp2_i, a0_i) +
+                         MUL_R_RS(temp1_r, a1_r) - MUL_R_RS(temp1_i, a1_i));
                     QMF_IM(Xhigh[l + offset][k]) = temp3_i +
-                                (MUL_R(a0_i, temp2_r) + MUL_R(a0_r, temp2_i) +
-                                 MUL_R(a1_i, temp1_r) + MUL_R(a1_r, temp1_i));
+                        (MUL_R_RS(temp2_r, a0_i) + MUL_R_RS(temp2_i, a0_r) +
+                         MUL_R_RS(temp1_r, a1_i) + MUL_R_RS(temp1_i, a1_r));
 #endif
                 }
             } else {

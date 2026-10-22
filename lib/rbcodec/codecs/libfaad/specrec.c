@@ -612,15 +612,23 @@ static uint8_t quant_to_spec(NeAACDecHandle hDecoder,
                     
                     if (exp>=0)
                     {
-                        spec_data[wb+0] = MUL_C((iquant(quant_data[k+0], tab, &error)<< exp), scf);
-                        spec_data[wb+1] = MUL_C((iquant(quant_data[k+1], tab, &error)<< exp), scf);
-                        spec_data[wb+2] = MUL_C((iquant(quant_data[k+2], tab, &error)<< exp), scf);
-                        spec_data[wb+3] = MUL_C((iquant(quant_data[k+3], tab, &error)<< exp), scf);
+                        spec_data[wb+0] = MUL_C_RS(scf,
+                            iquant(quant_data[k+0], tab, &error)<< exp);
+                        spec_data[wb+1] = MUL_C_RS(scf,
+                            iquant(quant_data[k+1], tab, &error)<< exp);
+                        spec_data[wb+2] = MUL_C_RS(scf,
+                            iquant(quant_data[k+2], tab, &error)<< exp);
+                        spec_data[wb+3] = MUL_C_RS(scf,
+                            iquant(quant_data[k+3], tab, &error)<< exp);
                     } else {
-                        spec_data[wb+0] = MUL_C((iquant(quant_data[k+0], tab, &error)>>-exp), scf);
-                        spec_data[wb+1] = MUL_C((iquant(quant_data[k+1], tab, &error)>>-exp), scf);
-                        spec_data[wb+2] = MUL_C((iquant(quant_data[k+2], tab, &error)>>-exp), scf);
-                        spec_data[wb+3] = MUL_C((iquant(quant_data[k+3], tab, &error)>>-exp), scf);
+                        spec_data[wb+0] = MUL_C_RS(scf,
+                            iquant(quant_data[k+0], tab, &error)>>-exp);
+                        spec_data[wb+1] = MUL_C_RS(scf,
+                            iquant(quant_data[k+1], tab, &error)>>-exp);
+                        spec_data[wb+2] = MUL_C_RS(scf,
+                            iquant(quant_data[k+2], tab, &error)>>-exp);
+                        spec_data[wb+3] = MUL_C_RS(scf,
+                            iquant(quant_data[k+3], tab, &error)>>-exp);
                     }
 //#define SCFS_PRINT
 #ifdef SCFS_PRINT
