@@ -42,6 +42,21 @@
  * slot starts at v[v_index] */
 void sbr_qmf_window_arm(real_t *out, const real_t *v, int v_index,
                         const real_t *c);
+/* sbr_qmf_arm.S: one slot's input to the ring at x and its window, u */
+void sbr_qmf_analysis_window_arm(const real_t *in, real_t *x,
+                                 const real_t *c, real_t *u);
+
+/* qmf_c as the analysis window reads it: five coefficients per output */
+static real_t qmfa_c[64*5] MEM_ALIGN_ATTR;
+
+static void init_qmfa_c(void)
+{
+    int n, j;
+
+    for (n = 0; n < 64; n++)
+        for (j = 0; j < 5; j++)
+            qmfa_c[5*n + j] = qmf_c[(n < 32 ? 20*n : 20*n - 639) + 2*j];
+}
 #endif
 
 #ifdef FIXED_POINT
@@ -71,11 +86,26 @@ void sbr_qmf_analysis_32(sbr_info *sbr, qmfa_info *qmfa, const real_t *input,
     uint32_t in = 0;
     uint32_t l, idx0, idx1;
 
+#ifdef CPU_ARM_CLASSIC
+    static bool qmfa_c_ready = false;
+
+    if (!qmfa_c_ready)
+    {
+        init_qmfa_c();
+        qmfa_c_ready = true;
+    }
+#endif
+
     /* qmf subsample l */
     for (l = 0; l < sbr->numTimeSlotsRate; l++)
     {
         int32_t n;
 
+#ifdef CPU_ARM_CLASSIC
+        sbr_qmf_analysis_window_arm(input + in, qmfa->x + qmfa->x_index,
+                                    qmfa_c, u);
+        in += 32;
+#else
         /* shift input buffer x */
         /* input buffer is not shifted anymore, x is implemented as double ringbuffer */
         //memmove(qmfa->x + 32, qmfa->x, (320-32)*sizeof(real_t));
@@ -111,6 +141,7 @@ void sbr_qmf_analysis_32(sbr_info *sbr, qmfa_info *qmfa, const real_t *input,
                    MUL_F(qmfa->x[idx0 + 192], qmf_c[idx1 + 6]) +
                    MUL_F(qmfa->x[idx0 + 256], qmf_c[idx1 + 8]));
         }
+#endif
 
         /* update ringbuffer index */
         qmfa->x_index -= 32;

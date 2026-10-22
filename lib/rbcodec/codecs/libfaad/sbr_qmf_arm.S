@@ -147,3 +147,60 @@ sbr_qmf_window_arm:
     window_loop 8
     window_loop 9
     .size   sbr_qmf_window_arm, .-sbr_qmf_window_arm
+
+/* The input and window steps of sbr_qmf_analysis_32() in sbr_qmf.c, for
+ * one slot.
+ *
+ * void sbr_qmf_analysis_window_arm(const real_t *in, real_t *x,
+ *                                  const real_t *c, real_t *u);
+ *
+ * x is &qmfa->x[x_index]: the ring, stored twice 320 values apart.
+ * in[0..31] go to x[31..0] and x[351..320], reversed, then for n in 0..63:
+ *
+ *     u[n] = ((sum over j in 0..4 of hi(x[n + 64j] * c[5n + j])) << 1) >> 4
+ *
+ * with hi() the top word of the 64-bit product: FAAD_ANALYSIS_SCALE1()
+ * of a sum of MUL_F()s.  c is the window reordered so that each output's
+ * five coefficients are adjacent. */
+    .global sbr_qmf_analysis_window_arm
+    .type   sbr_qmf_analysis_window_arm, %function
+sbr_qmf_analysis_window_arm:
+    stmfd   sp!, {r4-r11, lr}
+    add     r12, r1, #32*4          @ r12 = &x[32]
+    add     lr, r12, #320*4         @ lr = &x[352]
+    mov     r11, #8
+1:                                  @ four inputs, reversed, to both copies
+    ldr     r7, [r0], #4
+    ldr     r6, [r0], #4
+    ldr     r5, [r0], #4
+    ldr     r4, [r0], #4
+    stmdb   r12!, {r4-r7}
+    stmdb   lr!, {r4-r7}
+    subs    r11, r11, #1
+    bne     1b
+
+    add     r0, r1, #64*4           @ r0 = where x + n stops
+2:
+    ldmia   r2!, {r4-r8}            @ c[5n] .. c[5n+4]
+    ldr     r9, [r1]
+    ldr     r10, [r1, #64*4]
+    smull   r11, r12, r9, r4
+    ldr     r9, [r1, #128*4]
+    smull   r11, lr, r10, r5
+    ldr     r10, [r1, #192*4]
+    add     r12, r12, lr
+    smull   r11, lr, r9, r6
+    ldr     r9, [r1, #256*4]
+    add     r12, r12, lr
+    smull   r11, lr, r10, r7
+    add     r12, r12, lr
+    smull   r11, lr, r9, r8
+    add     r1, r1, #4
+    add     r12, r12, lr
+    mov     r12, r12, lsl #1
+    mov     r12, r12, asr #4
+    str     r12, [r3], #4
+    cmp     r1, r0
+    bne     2b
+    ldmpc   regs=r4-r11
+    .size   sbr_qmf_analysis_window_arm, .-sbr_qmf_analysis_window_arm
