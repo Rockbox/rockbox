@@ -73,6 +73,7 @@ struct skin_draw_info {
 };
 
 extern void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
+extern void sb_unset_info_vp(enum screen_type screen, OFFSETTYPE(char *) label);
 
 /* True during a full refresh. The screen has been cleared, so every
    conditional must draw its branch again, not only the ones whose value
@@ -411,6 +412,10 @@ static void do_tags_in_hidden_conditional(struct skin_element* branch,
             else if (token->type == SKIN_TOKEN_PEAKMETER)
             {
                 data->peak_meter_enabled = false;
+            }
+            else if (token->type == SKIN_TOKEN_UIVIEWPORT_ENABLE)
+            {
+                sb_unset_info_vp(gwps->display->screen_type, token->value.data);
             }
             else if (token->type == SKIN_TOKEN_VIEWPORT_ENABLE)
             {

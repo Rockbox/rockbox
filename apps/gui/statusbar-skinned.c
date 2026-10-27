@@ -54,6 +54,7 @@ static enum themable_icons sbs_icon[NB_SCREENS];
 static bool sbs_loaded[NB_SCREENS] = { false };
 
 void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
+void sb_unset_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
 
 bool sb_set_title_text(const char* title, enum themable_icons icon, enum screen_type screen)
 {
@@ -137,6 +138,17 @@ static OFFSETTYPE(char*) oldinfovp_label[NB_SCREENS];
 void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label)
 {
     infovp_label[screen] = label;
+}
+
+/* Revert to the default UI viewport if label is the one currently selected,
+ * used when the %VI selecting it ends up in a hidden conditional branch */
+void sb_unset_info_vp(enum screen_type screen, OFFSETTYPE(const char *) label)
+{
+    struct wps_data *data = skin_get_gwps(CUSTOM_STATUSBAR, screen)->data;
+    char *cur_label = SKINOFFSETTOPTR(get_skin_buffer(data), infovp_label[screen]);
+
+    if (cur_label && label && !strcmp(cur_label, SKINOFFSETTOPTR(get_skin_buffer(data), label)))
+        infovp_label[screen] = VP_DEFAULT_LABEL;
 }
 
 struct viewport *sb_skin_get_info_vp(enum screen_type screen)
