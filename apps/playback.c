@@ -852,12 +852,7 @@ static void track_list_clear(unsigned int action)
 /* What size is needed for the scratch buffer? */
 static size_t scratch_mem_size(void)
 {
-    size_t size = sizeof (struct audio_scratch_memory);
-
-    if (global_settings.cuesheet)
-        size += sizeof (struct cuesheet);
-
-    return size;
+    return sizeof (struct audio_scratch_memory) + sizeof (struct cuesheet);
 }
 
 /* Initialize the memory area where data is stored that is only used when
@@ -868,14 +863,9 @@ static void scratch_mem_init(void *mem)
     id3_write_locked(UNBUFFERED_ID3, NULL);
     id3_write(CODEC_ID3, NULL);
     ci.id3 = id3_get(CODEC_ID3);
-    audio_scratch_memory->curr_cue = NULL;
-
-    if (global_settings.cuesheet)
-    {
-        audio_scratch_memory->curr_cue =
-            SKIPBYTES((struct cuesheet *)audio_scratch_memory,
-                      sizeof (struct audio_scratch_memory));
-    }
+    audio_scratch_memory->curr_cue =
+        SKIPBYTES((struct cuesheet *)audio_scratch_memory,
+                  sizeof (struct audio_scratch_memory));
 }
 
 static int audiobuf_handle;
@@ -2781,7 +2771,7 @@ static void audio_finalise_track_change(void)
     bool have_info = track_list_current(0, &info);
     int track_id3_hid = ERR_HANDLE_NOT_FOUND;
 
-    /* Update the current cuesheet if any and enabled */
+    /* Update the current cuesheet if any */
     if (have_info)
     {
         buf_read_cuesheet(info.cuesheet_hid);
@@ -4265,17 +4255,6 @@ long audio_filebufused(void)
 
 
 /** -- Settings -- **/
-
-/* Enable or disable cuesheet support and allocate/don't allocate the
-   extra associated resources */
-void audio_set_cuesheet(bool enable)
-{
-    if (play_status == PLAY_STOPPED || !enable != !get_current_cuesheet())
-    {
-        LOGFQUEUE("audio >| audio Q_AUDIO_REMAKE_AUDIO_BUFFER");
-        audio_queue_send(Q_AUDIO_REMAKE_AUDIO_BUFFER, 0);
-    }
-}
 
 #ifdef HAVE_DISK_STORAGE
 /* Set the audio antiskip buffer margin in SECONDS */

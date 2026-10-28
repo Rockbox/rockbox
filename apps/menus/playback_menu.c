@@ -31,7 +31,6 @@
 #include "kernel.h"
 #include "playlist.h"
 #include "audio.h"
-#include "cuesheet.h"
 #include "misc.h"
 #include "playback.h"
 #include "pcm_sampr.h"
@@ -145,21 +144,6 @@ MENUITEM_SETTING(next_folder, &global_settings.next_folder, NULL);
 MENUITEM_SETTING(constrain_next_folder,
                  &global_settings.constrain_next_folder, NULL);
 
-static int cuesheet_callback(int action,
-                             const struct menu_item_ex *this_item,
-                             struct gui_synclist *this_list)
-{
-    (void)this_item;
-    (void)this_list;
-    switch (action)
-    {
-        case ACTION_EXIT_MENUITEM: /* on exit */
-            audio_set_cuesheet(global_settings.cuesheet);
-    }
-    return action;
-}
-MENUITEM_SETTING(cuesheet, &global_settings.cuesheet, cuesheet_callback);
-
 #ifdef HAVE_HEADPHONE_DETECTION
 MENUITEM_SETTING(unplug_mode, &global_settings.unplug_mode, NULL);
 MENUITEM_SETTING(unplug_autoresume, &global_settings.unplug_autoresume, NULL);
@@ -199,7 +183,7 @@ MAKE_MENU(playback_settings,ID2P(LANG_PLAYBACK),0,
 #ifdef HAVE_SPDIF_POWER
           &spdif_enable,
 #endif
-          &next_folder, &constrain_next_folder, &cuesheet
+          &next_folder, &constrain_next_folder
 #ifdef HAVE_HEADPHONE_DETECTION
          ,&unplug_menu
 #endif

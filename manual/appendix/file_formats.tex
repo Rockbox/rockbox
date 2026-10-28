@@ -318,6 +318,7 @@
      Embedded albumart \fname{.jpg}     & x & x &   & x & x \\
      Embedded albumart \fname{.png}     &   & x &   &   &   \\
      Embedded cuesheet                  & x & x & x &   &   \\
+     Chapters                           & x &   &   & x &   \\
      Replaygain information             & x & x & x & x & x \\
      Title (string)                     & x & x & x & x & x \\
      Artist (string)                    & x & x & x & x & x \\
@@ -361,6 +362,27 @@
      Albumartist            & None \\
      Grouping               & None \\
     \end{rbtabular}
+
+    \subsection{\label{ref:Cuesheets}Cuesheets and chapters}\index{Cuesheet}
+    A track can be divided into several parts by a cuesheet or by chapters.
+    The parts are shown as markers on the progressbar, the
+    \ActionWpsSkipPrev{} and \ActionWpsSkipNext{} buttons skip between them,
+    and the title and artist of the current part replace those from the
+    track's own tags.
+
+    A cuesheet file should have the same file name as the audio file it
+    references, except with the extension \fname{.cue}. It can either reside
+    in the same directory as the audio file (checked first), or within the
+    \fname{.rockbox/cue} directory. The contents of a cuesheet can also be
+    embedded in the \emph{CUESHEET} Vorbis comment or APE tag, or in an ID3v2
+    \emph{TXXX CUESHEET} frame.
+
+    Chapters are read from ID3v2 \emph{CHAP} frames in MP3 files, and from
+    Nero chapter lists or Apple chapter tracks in MP4 files such as
+    \fname{.m4b} audiobooks. Chapters or an embedded cuesheet are used
+    instead of a \fname{.cue} file, and an ID3v2 \emph{TXXX CUESHEET} frame
+    is used instead of \emph{CHAP} frames. Up to 99 parts are read from a
+    track.
 
     \subsection{Limitations of metadata handling}
     \begin{enumerate}

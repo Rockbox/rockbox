@@ -1768,16 +1768,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Cuesheet Support"
+    *: ""
   </dest>
   <voice>
-    *: "Cuesheet Support"
+    *: ""
   </voice>
 </phrase>
 <phrase>
