@@ -28,27 +28,37 @@
 
 #define MAX_NAME 80    /* Max length of information strings */
 #define MAX_TRACKS 99  /* Max number of tracks in a cuesheet */
+#define CUE_TEXT_SIZE (6*1024) /* Space shared by all strings of a cuesheet */
 
+/* Titles, performers and songwriters are offsets into cuesheet.text, read
+ * with cue_str(); 0 is the empty string. A cuesheet holds no pointers, so
+ * playback can copy it out of the buffer as plain bytes. */
 struct cue_track_info {
-    char title[MAX_NAME*3+1];
-    char performer[MAX_NAME*3+1];
-    char songwriter[MAX_NAME*3+1];
     unsigned long offset; /* ms from start of track */
+    uint16_t title;
+    uint16_t performer;
+    uint16_t songwriter;
 };
 
 struct cuesheet {
     char path[MAX_PATH];
     char file[MAX_PATH];
-    char title[MAX_NAME*3+1];
-    char performer[MAX_NAME*3+1];
-    char songwriter[MAX_NAME*3+1];
+    uint16_t title;
+    uint16_t performer;
+    uint16_t songwriter;
+    uint16_t text_used;
 
     int track_count;
+    int curr_track_idx;
     struct cue_track_info tracks[MAX_TRACKS];
 
-    int curr_track_idx;
-    struct cue_track_info *curr_track;
+    char text[CUE_TEXT_SIZE];
 };
+
+static inline const char *cue_str(const struct cuesheet *cue, uint16_t str)
+{
+    return cue->text + str;
+}
 
 struct cuesheet_file {
     char path[MAX_PATH];

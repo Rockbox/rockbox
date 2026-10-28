@@ -199,6 +199,63 @@ static enum eCS_SUPPORTED_TAGS cuesheet_tag_get_option(const char *option)
 #undef CS_OPTN
 }
 
+/* Bytes free for the next string at the end of the text pool, at most "max",
+ * leaving room for its terminator */
+static size_t cue_text_room(const struct cuesheet *cue, size_t max)
+{
+    size_t room = CUE_TEXT_SIZE - cue->text_used;
+    return room > 0 ? MIN(room - 1, max) : 0;
+}
+
+/* Keep the "len" bytes written at the end of the text pool, already
+ * terminated, as a string. Returns its offset; 0 is the empty string. */
+static uint16_t cue_text_add(struct cuesheet *cue, size_t len)
+{
+    uint16_t str = 0;
+
+    if (len > 0)
+    {
+        str = cue->text_used;
+        cue->text_used += len + 1;
+    }
+
+    return str;
+}
+
+/* Move the chapter titles still in use to the start of the text pool,
+ * freeing the space of the chapters dropped from the cuesheet. While
+ * chapters are read, their titles are the only strings in the pool. */
+static void cue_text_compact(struct cuesheet *cue)
+{
+    unsigned char order[MAX_TRACKS];
+    int n = 0;
+
+    /* The titled tracks, in the order of their titles in the pool */
+    for (int i = 0; i < cue->track_count; i++)
+    {
+        uint16_t str = cue->tracks[i].title;
+        if (!str)
+            continue;
+
+        int j = n++;
+        for (; j > 0 && cue->tracks[order[j-1]].title > str; j--)
+            order[j] = order[j-1];
+        order[j] = i;
+    }
+
+    uint16_t used = 1;
+    for (int k = 0; k < n; k++)
+    {
+        struct cue_track_info *track = &cue->tracks[order[k]];
+        size_t len = strlen(cue->text + track->title) + 1;
+        memmove(cue->text + used, cue->text + track->title, len);
+        track->title = used;
+        used += len;
+    }
+
+    cue->text_used = used;
+}
+
 /* Add a chapter from a reader in the metadata code, keeping the tracks in
  * order of their start */
 static bool cue_add_chapter(void *ctx, unsigned long ms, const char *title)
@@ -219,7 +276,23 @@ static bool cue_add_chapter(void *ctx, unsigned long ms, const char *title)
     struct cue_track_info *track = &cue->tracks[i];
     memset(track, 0, sizeof(*track));
     track->offset = ms;
-    strmemccpy(track->title, title, sizeof(track->title));
+
+    size_t want = MIN(strlen(title), MAX_NAME*3);
+    size_t len = cue_text_room(cue, want);
+    if (len < want)
+    {
+        /* Chapters dropped earlier may still hold space */
+        cue_text_compact(cue);
+        len = cue_text_room(cue, want);
+    }
+
+    if (len > 0)
+    {
+        char *dest = cue->text + cue->text_used;
+        memcpy(dest, title, len);
+        dest[len] = '\0';
+        track->title = cue_text_add(cue, len);
+    }
 
     return cue->track_count < MAX_TRACKS;
 }
@@ -250,7 +323,7 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
     /* Initialization */
     memset(cue, 0, sizeof(struct cuesheet));
     strcpy(cue->path, cue_file->path);
-    cue->curr_track = cue->tracks;
+    cue->text_used = 1; /* text[0] is the empty string */
 
     if (is_embedded)
         strcpy(cue->file, cue->path);
@@ -353,27 +426,28 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
         else if (option != eCS_NOTFOUND)
         {
             char *dest = NULL;
+            uint16_t *str = NULL;
             char *string = get_string(s);
             if (!string)
                 break;
 
-            size_t count = MAX_NAME*3 + 1;
+            size_t count = 0;
 
             switch (option)
             {
                 case eCS_TITLE: /* TITLE */
-                    dest = (cue->track_count <= 0) ? cue->title :
-                            cue->tracks[cue->track_count-1].title;
+                    str = (cue->track_count <= 0) ? &cue->title :
+                            &cue->tracks[cue->track_count-1].title;
                     break;
 
                 case eCS_PERFORMER: /* PERFORMER */
-                    dest = (cue->track_count <= 0) ? cue->performer :
-                        cue->tracks[cue->track_count-1].performer;
+                    str = (cue->track_count <= 0) ? &cue->performer :
+                        &cue->tracks[cue->track_count-1].performer;
                     break;
 
                 case eCS_SONGWRITER: /* SONGWRITER */
-                    dest = (cue->track_count <= 0) ? cue->songwriter :
-                            cue->tracks[cue->track_count-1].songwriter;
+                    str = (cue->track_count <= 0) ? &cue->songwriter :
+                            &cue->tracks[cue->track_count-1].songwriter;
                     break;
 
                 case eCS_FILE: /* FILE */
@@ -381,7 +455,7 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
                         break;
 
                     dest = cue->file;
-                    count = MAX_PATH;
+                    count = MAX_PATH - 1;
                     break;
                 case eCS_TRACK:
                     /*Fall-Through*/
@@ -391,22 +465,30 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
                     /*Fall-Through*/
                 case eCS_NOTFOUND: /*Shouldn't happen*/
                     logf(HZ * 2, "Bad Tag %d @ %s", (int) option, __func__);
-                    dest = NULL;
                     break;
             }
 
+            /* Strings go at the end of the text pool, while it has room */
+            if (str && (count = cue_text_room(cue, MAX_NAME*3)) > 0)
+                dest = cue->text + cue->text_used;
+
             if (dest)
             {
+                size_t len;
                 if (char_enc == CHAR_ENC_ISO_8859_1)
                 {
-                    dest = iso_decode_ex(string, dest, -1,
-                        strlen(string), count - 1);
-                    *dest = '\0';
+                    len = (char *)iso_decode_ex(string, dest, -1,
+                        strlen(string), count) - dest;
                 }
                 else
                 {
-                    strmemccpy(dest, string, count);
+                    len = MIN(strlen(string), count);
+                    memcpy(dest, string, len);
                 }
+                dest[len] = '\0';
+
+                if (str)
+                    *str = cue_text_add(cue, len);
             }
         }
 
@@ -431,15 +513,15 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
         strmemccpy(slash, line, MAX_PATH - (slash - cue->file));
     }
 
-    /* If some songs don't have performer info, we copy the cuesheet performer */
+    /* Songs without performer info share the cuesheet performer */
     int i;
     for (i = 0; i < cue->track_count; i++)
     {
-        if (*(cue->tracks[i].performer) == '\0')
-            strmemccpy(cue->tracks[i].performer, cue->performer, MAX_NAME*3);
+        if (!cue->tracks[i].performer)
+            cue->tracks[i].performer = cue->performer;
 
-        if (*(cue->tracks[i].songwriter) == '\0')
-            strmemccpy(cue->tracks[i].songwriter, cue->songwriter, MAX_NAME*3);
+        if (!cue->tracks[i].songwriter)
+            cue->tracks[i].songwriter = cue->songwriter;
     }
 
     /* A sheet with no tracks has nothing to show or skip between */
@@ -471,7 +553,6 @@ int cue_find_current_track(struct cuesheet *cue, unsigned long curpos)
         i++;
 
     cue->curr_track_idx = i;
-    cue->curr_track = cue->tracks + i;
     return i;
 }
 
@@ -484,10 +565,11 @@ static const char* list_get_name_cb(int selected_item,
     struct cuesheet *cue = (struct cuesheet *)data;
 
     if (selected_item & 1)
-        strmemccpy(buffer, cue->tracks[selected_item/2].title, buffer_len);
+        strmemccpy(buffer, cue_str(cue, cue->tracks[selected_item/2].title),
+                   buffer_len);
     else
         snprintf(buffer, buffer_len, "%02d. %s", selected_item/2+1,
-                 cue->tracks[selected_item/2].performer);
+                 cue_str(cue, cue->tracks[selected_item/2].performer));
 
     return buffer;
 }
@@ -508,9 +590,11 @@ static int cuesheet_list_voice_cb(int list_index, void* data)
     size_t tmp;
     tmp = snprintf(global_temp_buffer, dirlen + 1, "%s", cue->file);
     global_temp_buffer[tmp] = 0;
-    talk_file_or_spell(global_temp_buffer, cue->tracks[index].performer,
+    talk_file_or_spell(global_temp_buffer,
+                       cue_str(cue, cue->tracks[index].performer),
                        TALK_IDARRAY(LANG_ID3_ARTIST), true);
-    talk_file_or_spell(global_temp_buffer, cue->tracks[index].title,
+    talk_file_or_spell(global_temp_buffer,
+                       cue_str(cue, cue->tracks[index].title),
                        TALK_IDARRAY(LANG_ID3_TITLE), true);
 
     return 0;
@@ -527,7 +611,8 @@ void browse_cuesheet(struct cuesheet *cue)
     struct cuesheet_file cue_file;
     struct mp3entry *id3 = audio_current_track();
 
-    len = snprintf(title, sizeof(title), "%s: %s", cue->performer, cue->title);
+    len = snprintf(title, sizeof(title), "%s: %s",
+                   cue_str(cue, cue->performer), cue_str(cue, cue->title));
 
     if ((unsigned) len > sizeof(title))
         title[sizeof(title) - 2] = '~'; /* give indication of truncation */
@@ -672,9 +757,13 @@ void cue_draw_markers(struct screen *screen, struct cuesheet *cue,
 bool cuesheet_subtrack_changed(struct mp3entry *id3)
 {
     struct cuesheet *cue = id3->cuesheet;
-    if (cue && (id3->elapsed < cue->curr_track->offset
+    if (!cue)
+        return false;
+
+    struct cue_track_info *track = &cue->tracks[cue->curr_track_idx];
+    if (id3->elapsed < track->offset
             || (cue->curr_track_idx < cue->track_count - 1
-                && id3->elapsed >= (cue->curr_track+1)->offset)))
+                && id3->elapsed >= track[1].offset))
     {
         cue_find_current_track(cue, id3->elapsed);
         return true;

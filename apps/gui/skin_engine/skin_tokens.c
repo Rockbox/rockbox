@@ -174,10 +174,10 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
                                   int offset_tracks, char *buf, int buf_size)
 {
     struct cuesheet *cue = id3?id3->cuesheet:NULL;
-    if (!cue || !cue->curr_track)
+    if (!cue)
         return NULL;
 
-    struct cue_track_info *track = cue->curr_track;
+    struct cue_track_info *track = &cue->tracks[cue->curr_track_idx];
     if (offset_tracks)
     {
         if (cue->curr_track_idx+offset_tracks < cue->track_count)
@@ -185,18 +185,25 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
         else
             return NULL;
     }
+
+    uint16_t str;
     switch (token->type)
     {
         case SKIN_TOKEN_METADATA_ARTIST:
-            return *track->performer ? track->performer : NULL;
+            str = track->performer;
+            break;
         case SKIN_TOKEN_METADATA_COMPOSER:
-            return *track->songwriter ? track->songwriter : NULL;
+            str = track->songwriter;
+            break;
         case SKIN_TOKEN_METADATA_ALBUM:
-            return *cue->title ? cue->title : NULL;
+            str = cue->title;
+            break;
         case SKIN_TOKEN_METADATA_ALBUM_ARTIST:
-            return *cue->performer ? cue->performer : NULL;
+            str = cue->performer;
+            break;
         case SKIN_TOKEN_METADATA_TRACK_TITLE:
-            return *track->title ? track->title : NULL;
+            str = track->title;
+            break;
         case SKIN_TOKEN_METADATA_TRACK_NUMBER:
             snprintf(buf, buf_size, "%d/%d",
                      cue->curr_track_idx+offset_tracks+1, cue->track_count);
@@ -204,7 +211,7 @@ const char *get_cuesheetid3_token(struct wps_token *token, struct mp3entry *id3,
         default:
             return NULL;
     }
-    return NULL;
+    return str ? cue_str(cue, str) : NULL;
 }
 
 /* Whole-playlist progress by time (%pX). if track count exceeds MAX_TRACKS
