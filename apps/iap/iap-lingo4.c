@@ -2422,7 +2422,9 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * EndFFRew             0x07 1.00
              * NextChapter          0x08 1.06
              * Previous Chapter     0x09 1.06
-             * Reserved             0x0A - 0xFF
+             * Play                 0x0A  (later revisions; the iPod
+             * Pause                0x0B   Classic firmware handles both)
+             * Reserved             0x0C - 0xFF
              *
              */
             int status = audio_status();
@@ -2453,6 +2455,19 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                     break;
                 case 0x03: /* skip++ */
                 case 0x04: /* skip-- */
+                case 0x08: /* next chapter */
+                case 0x09: /* previous chapter */
+                {
+                    bool next = (buf[3] == 0x03 || buf[3] == 0x08);
+
+                    /* The chapter commands move between the chapters of
+                     * the track's cuesheet, and skip tracks when it has
+                     * none or the skip would leave the track, like on
+                     * the iPod */
+                    if ((buf[3] == 0x08 || buf[3] == 0x09) &&
+                        iap_chapter_skip(next))
+                        break;
+
                     if (!(status & AUDIO_STATUS_PLAY))
                     {
                         /* Start playback at the next or previous track
@@ -2467,7 +2482,7 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                         }
                         pos = (playlist_get_current()->index < 0) ?
                               0 : (long)iap_get_trackindex();
-                        pos += (buf[3] == 0x03) ? 1 : -1;
+                        pos += next ? 1 : -1;
                         if (pos < 0)
                             pos = 0;
                         else if (pos >= trackcount)
@@ -2475,7 +2490,7 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                         play_selected_track(pos);
                         break;
                     }
-                    if (buf[3] == 0x03)
+                    if (next)
                         audio_next();
                     else
                     {
@@ -2494,6 +2509,7 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                             audio_prev();
                     }
                     break;
+                }
                 case 0x05: /* ffwd */
                 case 0x06: /* frwd */
                     if (!(status & AUDIO_STATUS_PLAY))
@@ -2506,11 +2522,21 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                 case 0x07: /* end ffwd/frwd */
                     iap_seek_stop();
                     break;
-                case 0x08: /* next chapter */
-                case 0x09: /* previous chapter */
-                    /* Tracks have no chapters here */
-                    cmd_ack(cmd, IAP_ACK_CMD_FAILED);
-                    return;
+                case 0x0A: /* play */
+                    if (status & AUDIO_STATUS_PAUSE)
+                        audio_resume();
+                    else if (!(status & AUDIO_STATUS_PLAY) &&
+                             !iap_play_or_resume())
+                    {
+                        cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                        return;
+                    }
+                    break;
+                case 0x0B: /* pause */
+                    if ((status & AUDIO_STATUS_PLAY) &&
+                        !(status & AUDIO_STATUS_PAUSE))
+                        audio_pause();
+                    break;
                 default:
                     cmd_ack(cmd, IAP_ACK_BAD_PARAM);
                     return;

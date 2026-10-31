@@ -279,6 +279,17 @@ int iap_seek_dir(void);
 
 uint32_t iap_get_trackpos(void);
 uint32_t iap_get_trackindex(void);
+struct cuesheet;
+/* A snapshot of the playing track's chapters, see iap_get_chapters() */
+struct iap_chapters {
+    struct cuesheet *cue;
+    uint32_t track;         /* index in play order */
+    unsigned long elapsed;  /* ms into the track */
+    unsigned long length;   /* ms */
+    int current;            /* current chapter */
+};
+bool iap_get_chapters(struct iap_chapters *ch);
+bool iap_chapter_skip(bool next);
 void iap_get_trackinfo(const unsigned int track, struct mp3entry* id3);
 
 #endif
