@@ -25,6 +25,7 @@
 #include "wps.h"
 #include "playback.h"
 #include "string-extra.h"
+#include "iap-db.h"
 
 /*
  * This macro is meant to be used inside an IAP mode message handler.
@@ -214,68 +215,237 @@ static void play_selected_track(uint32_t index)
 
 static unsigned long nbr_total_playlists(void);
 
+/* The iPod name: the first line of playername.txt, or Rockbox if it
+ * can't be read or is empty */
+static void get_ipod_name(char *name, size_t size)
+{
+    int fd = open_utf8(ROCKBOX_DIR "/playername.txt", O_RDONLY);
+    int rc = -1;
+
+    name[0] = '\0';
+    if (fd >= 0)
+    {
+        rc = read_line(fd, name, size);
+        close(fd);
+    }
+
+    if (rc < 0 || !name[0])
+        strlcpy(name, "Rockbox", size);
+}
+
+/* Number of records of a category for the current selection. Returns
+ * the ACK status. */
+static int category_count(unsigned char category, uint32_t *count)
+{
+    bool db = iap_db_available();
+
+    switch (category)
+    {
+        case IAP_DB_PLAYLIST:
+            /* Playlist 0 and the playlist files */
+            *count = nbr_total_playlists() + 1;
+            return IAP_ACK_OK;
+        case IAP_DB_TRACK:
+            if (!db || iap_db_tracks_playing())
+            {
+                *count = playlist_amount();
+                return IAP_ACK_OK;
+            }
+            break;
+        case IAP_DB_ARTIST:
+        case IAP_DB_ALBUM:
+            /* Without the database, listed one per track */
+            if (!db)
+            {
+                *count = playlist_amount();
+                return IAP_ACK_OK;
+            }
+            break;
+        case IAP_DB_GENRE:
+        case IAP_DB_COMPOSER:
+        case IAP_DB_AUDIOBOOK:
+        case IAP_DB_PODCAST:
+        case IAP_DB_NESTED:
+            if (!db)
+            {
+                *count = 0;
+                return IAP_ACK_OK;
+            }
+            break;
+        default:
+            return IAP_ACK_UNKNOWN_DB;
+    }
+
+    return iap_db_count(category, count) ? IAP_ACK_OK : IAP_ACK_CMD_FAILED;
+}
+
+/* Send a ReturnCategorizedDatabaseRecord */
+static void send_db_record(uint32_t index, const char *name)
+{
+    unsigned char data[7 + 64] = {0x04, 0x00, 0x1B};
+    size_t len;
+
+    /* The packet has to fit TX_BUFLEN or iap_send_pkt() overruns the TX
+     * buffer. Truncate to the same 63 bytes as the other string replies. */
+    put_u32(&data[3], index);
+    len = copy_utf8(&data[7], name, 63);
+    iap_send_pkt(data, 7 + len + 1);
+}
+
+static void send_playlist_records(uint32_t start, uint32_t count)
+{
+    unsigned char name[MAX_PATH];
+
+    for (uint32_t index = start; index < start + count; index++)
+    {
+        if (index == 0)
+        {
+            /* Playlist 0 is the library, named after the iPod like on
+             * the iPod. Without the database it is the current
+             * playlist. */
+            if (iap_db_available())
+                get_ipod_name((char *)name, sizeof(name));
+            else
+                strlcpy((char *)name, "On-The-Go", sizeof(name));
+        }
+        else
+        {
+            char *dot;
+
+            name[0] = '\0';
+            get_playlist_name(name, index, MAX_PATH);
+            /* Remove the file extension */
+            dot = strrchr((char *)name, '.');
+            if (dot != NULL)
+                *dot = '\0';
+        }
+        send_db_record(index, (char *)name);
+        yield();
+    }
+}
+
+/* Send the tracks of the playing playlist, or their artists or albums */
+static void send_playing_records(unsigned char category,
+                                 uint32_t start, uint32_t count)
+{
+    struct mp3entry id3;
+
+    for (uint32_t index = start; index < start + count; index++)
+    {
+        const char *name;
+
+        iap_get_trackinfo(index, &id3);
+        if (category == IAP_DB_ARTIST)
+            name = id3.artist;
+        else if (category == IAP_DB_ALBUM)
+            name = id3.album;
+        else
+            name = id3.title;
+        send_db_record(index, name ? name : "");
+        yield();
+    }
+}
+
 /* SelectDBRecord and SelectSortDBRecord */
 static void select_db_record(const unsigned int cmd, unsigned char category,
                              uint32_t index)
 {
-    uint32_t trackcount = playlist_amount();
+    bool db = iap_db_available();
+    int status;
 
-    if (category < 0x01 || category > 0x08)
+    if (category < IAP_DB_PLAYLIST || category > IAP_DB_NESTED)
     {
         cmd_ack(cmd, IAP_ACK_UNKNOWN_DB);
         return;
     }
 
-    /* An index of -1 undoes a selection, moving up a category level.
-     * The spec makes it invalid only for Track. There is no selection
-     * to undo here, so accept it without touching playback. */
-    if (index == 0xFFFFFFFF)
-    {
-        cmd_ack(cmd, (category == 0x05) ? IAP_ACK_BAD_PARAM : IAP_ACK_OK);
-        return;
-    }
-
     switch (category)
     {
-        case 0x01: /* Playlist */
+        case IAP_DB_PLAYLIST:
+            /* -1 selects playlist 0 on the iPod, the top of the database.
+             * Here that is the playing playlist, as after a reset, so that
+             * accessories which skip tracks with PlayCurrentSelection keep
+             * working. */
+            if (index == 0xFFFFFFFF)
+            {
+                if (db)
+                    iap_db_reset();
+                break;
+            }
             if (index > nbr_total_playlists())
             {
                 cmd_ack(cmd, IAP_ACK_BAD_PARAM);
                 return;
             }
-            /* 0x00 is the current playlist, which is already loaded */
-            if (index != 0x00)
+            /* 0x00 is the whole library. Without the database it is the
+             * current playlist, which is already loaded. */
+            if (index == 0x00)
             {
-                /* Loading a long playlist takes a while */
-                cmd_pending(cmd, 10000);
-                if (!play_playlist(index))
-                {
-                    cmd_ack(cmd, IAP_ACK_CMD_FAILED);
-                    return;
-                }
-                last_selected_playlist = index;
+                if (db)
+                    iap_db_select_library();
+                break;
             }
+            /* Loading a long playlist takes a while */
+            cmd_pending(cmd, 10000);
+            if (!play_playlist(index))
+            {
+                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                return;
+            }
+            last_selected_playlist = index;
+            if (db)
+                iap_db_reset();
             break;
-        case 0x02: /* Artist */
-        case 0x03: /* Album  */
-        case 0x05: /* Track  */
-            /* Artists and albums are listed one per track. audio_skip()
-             * walks an out-of-range offset back one track at a time
-             * without yielding, locking the device up. */
-            if (index >= trackcount)
+        case IAP_DB_TRACK:
+            /* Selecting a track plays it, like on the iPod */
+            if (index == 0xFFFFFFFF)
             {
                 cmd_ack(cmd, IAP_ACK_BAD_PARAM);
                 return;
             }
-            /* Selecting a single record starts its playback. Selecting
-             * an artist or album only narrows what the accessory
-             * browses, and must not change the playing track: head
-             * units send it while the user browses and start playback
-             * with PlayCurrentSelection. */
-            if (category == 0x05)
-                play_selected_track(index);
+            if (db && !iap_db_tracks_playing())
+            {
+                /* Building the playlist takes a while */
+                cmd_pending(cmd, 20000);
+                status = iap_db_play(index);
+                if (status != IAP_ACK_OK)
+                {
+                    cmd_ack(cmd, status);
+                    return;
+                }
+                break;
+            }
+            /* audio_skip() walks an out-of-range offset back one track
+             * at a time without yielding, locking the device up. */
+            if (index >= (uint32_t)playlist_amount())
+            {
+                cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                return;
+            }
+            play_selected_track(index);
             break;
         default:
+            if (db)
+            {
+                status = iap_db_select(category, index);
+                if (status != IAP_ACK_OK)
+                {
+                    cmd_ack(cmd, status);
+                    return;
+                }
+                break;
+            }
+            /* Without the database, artists and albums are listed one
+             * per track of the playlist. Selecting one only narrows what
+             * the accessory browses, and must not change the playing
+             * track: head units send it while the user browses and start
+             * playback with PlayCurrentSelection. An index of -1 undoes
+             * a selection. */
+            if (index == 0xFFFFFFFF)
+                break;
+            if ((category == IAP_DB_ARTIST || category == IAP_DB_ALBUM) &&
+                index < (uint32_t)playlist_amount())
+                break;
             /* No genres, composers, audiobooks or podcasts are listed,
              * so there is no record to select */
             cmd_ack(cmd, IAP_ACK_BAD_PARAM);
@@ -1248,13 +1418,9 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * Should it be Volume Name?
              */
         {
-            char ipod_name[32] = "Rockbox";
-            int fd = open_utf8(ROCKBOX_DIR "/playername.txt", O_RDONLY);
-            if (fd >= 0) {
-                read_line(fd, ipod_name, sizeof(ipod_name));
-                close(fd);
-                ipod_name[sizeof(ipod_name)-1] = 0;
-            }
+            char ipod_name[32];
+
+            get_ipod_name(ipod_name, sizeof(ipod_name));
             IAP_TX_INIT4(0x04, 0x0015);
             IAP_TX_PUT_STRING(ipod_name);
             iap_send_tx();
@@ -1340,6 +1506,8 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                 cmd_ack(cmd, IAP_ACK_CMD_FAILED);
                 break;
             }
+            if (iap_db_available())
+                iap_db_reset();
             cur_dbrecord[0] = 0;
             put_u32(&cur_dbrecord[1],0);
             /* respond with cmd ok packet */
@@ -1499,33 +1667,16 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                     break;
                 }
             }
-            switch(buf[3]) /* type number */
             {
-                case 0x01: /* total number of playlists */
-                    dbrecordcount = nbr_total_playlists() + 1;
+                uint32_t count;
+                int status = category_count(buf[3], &count);
+
+                if (status != IAP_ACK_OK)
+                {
+                    cmd_ack(cmd, status);
                     break;
-                case 0x05: /* total number of Tracks */
-                case 0x02: /* total number of Artists */
-                case 0x03: /* total number of Albums */
-                           /* We don't sort on the above but some Head Units
-                            * require at least one to exist so we just return
-                            * the number of tracks in the playlist. */
-                    dbrecordcount = playlist_amount();
-                    break;
-                case 0x04: /* total number of Genres */
-                case 0x06: /* total number of Composers */
-                case 0x07: /* total number of AudioBooks */
-                case 0x08: /* total number of Podcasts */
-                           /* We don't support the above so just return that
-                              there are none available. */
-                    dbrecordcount = 0;
-                    break;
-                default:
-                    /* Reserved category: do not answer with the count
-                     * left over from the previous query */
-                    dbrecordcount = 0;
-                    cmd_ack(cmd, IAP_ACK_UNKNOWN_DB);
-                    return;
+                }
+                dbrecordcount = count;
             }
             put_u32(&data[3], dbrecordcount);
             iap_send_pkt(data, sizeof(data));
@@ -1608,19 +1759,21 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * a null-terminated UTF-8 encoded data array.
              */
         {
-            unsigned char data[7 + MAX_PATH] =
-                            {0x04, 0x00, 0x1B, 0x00, 0x00, 0x00, 0x00,
-                             'O','n','-','T','h','e','-','G','o','\0'};
-            struct playlist_track_info track;
-            struct mp3entry id3;
+            unsigned char category;
+            uint32_t start_index, read_count, total;
+            int status;
 
-            unsigned long start_index = get_u32(&buf[4]);
-            unsigned long read_count = get_u32(&buf[8]);
-            unsigned long counter = 0;
-            unsigned int number_of_playlists = nbr_total_playlists();
-            uint32_t trackcount;
-            trackcount = playlist_amount();
+            CHECKLEN(12);
+            category = buf[3];
+            start_index = get_u32(&buf[4]);
+            read_count = get_u32(&buf[8]);
 
+            status = category_count(category, &total);
+            if (status != IAP_ACK_OK)
+            {
+                cmd_ack(cmd, status);
+                break;
+            }
             /* Bound the request by the same record counts that
              * GetNumberCategorizedDBRecords reports. Categories without a
              * bound used to run the loop below with the count as
@@ -1629,95 +1782,22 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * the iAP thread. Clamp by subtraction so start + count
              * cannot wrap.
              */
+            if (start_index >= total || read_count == 0)
             {
-                uint32_t total;
+                cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                break;
+            }
+            if (read_count > total - start_index)
+                read_count = total - start_index;
 
-                switch(buf[3])
-                {
-                    case 0x01: /* Playlists, plus the On-The-Go playlist */
-                        total = number_of_playlists + 1;
-                        break;
-                    case 0x02: /* Artists */
-                    case 0x03: /* Albums  */
-                    case 0x05: /* Tracks  */
-                        total = trackcount;
-                        break;
-                    case 0x04: /* Genres     */
-                    case 0x06: /* Composers  */
-                    case 0x07: /* Audiobooks */
-                    case 0x08: /* Podcasts   */
-                        total = 0;
-                        break;
-                    default:
-                        total = 0xFFFFFFFF;
-                        break;
-                }
-                if (total == 0xFFFFFFFF)
-                {
-                    cmd_ack(cmd, IAP_ACK_UNKNOWN_DB);
-                    break;
-                }
-                if (start_index >= total)
-                {
-                    cmd_ack(cmd, IAP_ACK_BAD_PARAM);
-                    break;
-                }
-                if (read_count > total - start_index)
-                    read_count = total - start_index;
-            }
-            for (counter=0;counter<read_count;counter++)
-            {
-                switch(buf[3]) /* type number */
-                {
-                    case 0x01: /* Playlists */
-                       get_playlist_name(data +7,start_index+counter, MAX_PATH);
-                        /*Remove file extension*/
-                       char *dot=NULL;
-                       dot = (strrchr(data+7, '.'));
-                       if (dot != NULL)
-                           *dot = '\0';
-                       break;
-                    case 0x05: /* Tracks   */
-                    case 0x02: /* Artists  */
-                    case 0x03: /* Albums   */
-                    case 0x04: /* Genre    */
-                    case 0x06: /* Composer */
-                        playlist_get_track_info(NULL, start_index + counter,
-                                                &track);
-                        iap_get_trackinfo(start_index + counter, &id3);
-                        switch(buf[3])
-                        {
-                            case 0x05:
-                                copy_utf8(&data[7],
-                                          id3.title ? id3.title : "", 63);
-                                break;
-                            case 0x02:
-                                copy_utf8(&data[7],
-                                          id3.artist ? id3.artist : "", 63);
-                                break;
-                            case 0x03:
-                                copy_utf8(&data[7],
-                                          id3.album ? id3.album : "", 63);
-                                break;
-                            case 0x04:
-                            case 0x06:
-                                strmemccpy((char *)&data[7], "Not Supported",14);
-                                break;
-                        }
-                        break;
-                }
-                put_u32(&data[3], start_index+counter);
-                {
-                    /* get_playlist_name() may fill the name up to
-                     * MAX_PATH, but the packet has to fit TX_BUFLEN or
-                     * iap_send_pkt() overruns the TX buffer. Truncate to
-                     * the same 63 bytes as the other string replies.
-                     */
-                    size_t nlen = copy_utf8(&data[7], (char *)&data[7], 63);
-                    iap_send_pkt(data, 7 + nlen + 1);
-                }
-                yield();
-            }
+            if (category == IAP_DB_PLAYLIST)
+                send_playlist_records(start_index, read_count);
+            else if (!iap_db_available() ||
+                     (category == IAP_DB_TRACK && iap_db_tracks_playing()))
+                send_playing_records(category, start_index, read_count);
+            else if (!iap_db_retrieve(category, start_index, read_count,
+                                      send_db_record))
+                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
             break;
         }
         case 0x001B: /* ReturnCategorizedDatabaseRecord. See Above */
@@ -2280,6 +2360,20 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
             /* -1 plays the first track of the selection */
             if (index == 0xFFFFFFFF)
                 index = 0;
+            /* Play the tracks the accessory selected in the database */
+            if (iap_db_available() && !iap_db_tracks_playing())
+            {
+                int status;
+
+                /* Building the playlist takes a while */
+                cmd_pending(cmd, 20000);
+                status = iap_db_play(index);
+                if (status != IAP_ACK_OK)
+                    cmd_ack(cmd, status);
+                else
+                    cmd_ok(cmd);
+                break;
+            }
             if (index >= trackcount)
             {
                 cmd_ack(cmd, IAP_ACK_BAD_PARAM);
@@ -3443,6 +3537,7 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * enable an unsupported hierarchy, such as a video hierarchy on an
              * iPod  model that does not support video.
              */
+            CHECKLEN(4);
             dbrecordcount = 0;
             cur_dbrecord[0] = 0;
             put_u32(&cur_dbrecord[1],0);
@@ -3450,6 +3545,8 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
             {
                 case 0x01: /* Music */
                 {
+                    if (iap_db_available())
+                        iap_db_reset();
                     cmd_ok(cmd);
                     break;
                 }

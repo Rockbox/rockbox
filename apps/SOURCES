@@ -64,6 +64,7 @@ tagtree.c
 filetree.c
 #ifdef IPOD_ACCESSORY_PROTOCOL
 iap/iap-core.c
+iap/iap-db.c
 iap/iap-lingo0.c
 #ifdef HAVE_LINE_REC
 iap/iap-lingo1.c
