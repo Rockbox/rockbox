@@ -3,7 +3,7 @@
 
 #include "bitstream.h"
 
-#define MAX_CHANNELS   7      /* Maximum supported channels, only left/right will be played back */
+#define MAX_CHANNELS   8      /* Maximum supported channels, only left/right will be played back */
 #ifndef MAX_BLOCKSIZE
 #define MAX_BLOCKSIZE  4608   /* Size in samples of the static buffers */
 #endif

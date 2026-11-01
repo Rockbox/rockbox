@@ -153,6 +153,14 @@ static bool flac_init(FLACContext* fc, int first_frame_offset)
             fc->max_blocksize = max_blocksize;
             fc->min_framesize = (buf[4] << 16) | (buf[5] << 8) | buf[6];
             fc->max_framesize = (buf[7] << 16) | (buf[8] << 8) | buf[9];
+#ifndef FLAC_FRAME_COPY
+            /* Many channels can make frames larger than that too */
+            if (fc->max_framesize > 32*1024) {
+                LOGF("FLAC: Maximum framesize is too large (%d > %d)\n",
+                     fc->max_framesize, 32*1024);
+                return false;
+            }
+#endif
             fc->samplerate = (buf[10] << 12) | (buf[11] << 4)
                              | ((buf[12] & 0xf0) >> 4);
             if (fc->samplerate == 0)

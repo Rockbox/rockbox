@@ -612,7 +612,7 @@ static int decode_frame(FLACContext *s, int variable_blocksize,
 static NO_INLINE int flac_downmix(FLACContext *s);
 static int flac_downmix(FLACContext *s)
 {
-    int32_t *FL, *FR, *FC, *SB, *RL, *RR, *RC;
+    int32_t *FL, *FR, *FC, *SB, *RL, *RR, *RC, *SL, *SR;
     int32_t *outL = s->decoded[0];
     int32_t *outR = s->decoded[1];
     int i, scale=FLAC_OUTPUT_DEPTH-s->bps;
@@ -703,6 +703,29 @@ static int flac_downmix(FLACContext *s)
                 *outL++ = (uint32_t)((int32_t)(a + (a<<4)) >> 6) << scale;
                 *outR++ = (uint32_t)((int32_t)(b + (b<<4)) >> 6) << scale;
                 FL++; FR++; SB++; FC++; RL++; RR++; RC++;
+            }
+            break;
+        case 8: /* 7.1 channel order: FL FR FC SUB RL RR SL SR */
+            FL = s->decoded[0];
+            FR = s->decoded[1];
+            FC = s->decoded[2];
+            RL = s->decoded[4];
+            RR = s->decoded[5];
+            SL = s->decoded[6];
+            SR = s->decoded[7];
+            /* The usual downmix: front plus -3 dB of centre, rear and
+               side, without the LFE, scaled to keep the sum in range.
+               LF = 0.32 LF + 0.23 FC + 0.23 RL + 0.23 SL
+               LR = 0.32 LR + 0.23 FC + 0.23 RR + 0.23 SR */
+            for (i=0; i<s->blocksize; ++i) {
+                uint32_t a = (uint32_t)*(FL)*82 +
+                             ((uint32_t)*(FC) + *(RL) + *(SL))*58;
+                uint32_t b = (uint32_t)*(FR)*82 +
+                             ((uint32_t)*(FC) + *(RR) + *(SR))*58;
+                /* 82/256, 58/256 */
+                *outL++ = (uint32_t)((int32_t)a >> 8) << scale;
+                *outR++ = (uint32_t)((int32_t)b >> 8) << scale;
+                FL++; FR++; FC++; RL++; RR++; SL++; SR++;
             }
             break;
         default: /* 1.0 and 2.0 do not need downmix, other formats unknown. */
