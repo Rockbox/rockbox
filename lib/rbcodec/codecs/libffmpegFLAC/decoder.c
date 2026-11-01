@@ -204,9 +204,9 @@ static int decode_residuals(FLACContext *s, int32_t *decoded, int pred_order)
 #if defined(CPU_ARM_CLASSIC) && !defined(FLAC_NO_RICE_ASM)
                     /* The assembly decodes the common case and falls
                        through anything it does not handle. Every unusual
-                       code still goes through the C reader, and k <= 17
-                       keeps a code inside the window the assembly reads. */
-                    if (tmp <= 17) {
+                       code still goes through the C reader, as do k of 29
+                       and 30, whose codes can reach real_limit. */
+                    if (tmp <= 28) {
                         int got = flac_rice_decode_arm(decoded, end - i, tmp,
                                                        &gb);
                         decoded += got;

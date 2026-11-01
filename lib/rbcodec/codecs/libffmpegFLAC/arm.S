@@ -981,8 +981,12 @@ flac_lpc_32_arm_narrow:
      - the leading-zero run must be 7 or fewer.  Measured over four streams,
        99.91% to 99.97% of residuals qualify; the distribution is 43% zero,
        74% one or fewer, 96% three or fewer.
-     - k must be 17 or less, which the caller checks once per partition.  With
-       both, a code is at most 25 bits, and the window always holds more.
+     - k must be 28 or less, which the caller checks once per partition.  Up
+       to 17, a code is at most 25 bits, and the window always holds more.
+       Above that a code can outgrow the window, so a second loop reads the
+       unary run and the k bits from two windows.  29 and 30 stay in C: only
+       there can a code reach the C reader's limit or decode to the
+       0x80000000 it rejects, and only streams of more than 24 bits use them.
      - it stops rather than read past buffer_end.
 
    The cache is two whole words of the stream and a bit position in the
@@ -1027,6 +1031,39 @@ flac_lpc_32_arm_narrow:
     add     r6, r6, lr
 .endm
 
+/* The same for 17 < k <= 28, where z + 1 + k can be more than the 32 bits
+   of the window: the run is read from one window, and the k bits from a
+   second at the position after it.  r9 holds 32-k here.  When that position
+   reaches the second word, \far moves the cache along first, and comes back
+   to \back.  z <= 7 and k <= 28 bound the code below 2^31. */
+.macro RICE_DECODE_WIDE bail, far, back
+    rsb     r3, r6, #32
+    mov     ip, r4, lsl r6
+    orr     ip, ip, r5, lsr r3
+#if ARM_ARCH >= 5
+    clz     lr, ip
+#else
+    mov     lr, ip, lsr #24
+    ldrb    lr, [r8, lr]
+#endif
+    cmp     lr, #7
+    bhi     \bail
+    add     r6, r6, #1
+    add     r6, r6, lr                @ the first of the k bits
+    cmp     r6, #32
+    bhs     \far
+    rsb     r3, r6, #32
+    mov     ip, r4, lsl r6
+    orr     ip, ip, r5, lsr r3
+\back:
+    mov     r3, ip, lsr r9            @ the k bits
+    add     r3, r3, lr, lsl r2        @ + z << k
+    movs    r3, r3, lsr #1
+    mvncs   r3, r3
+    str     r3, [r0], #4
+    add     r6, r6, r2
+.endm
+
 /* A word as loaded, little-endian, into stream order. */
 .macro RICE_BSWAP reg, tmp
     eor     \tmp, \reg, \reg, ror #16
@@ -1058,7 +1095,7 @@ flac_rice_decode_arm:
     stmfd   sp!, { r4-r11, lr }
     subs    r1, r1, #0
     ble     .Lr_none
-    cmp     r2, #17                   @ above this, leave it to C; the caller
+    cmp     r2, #28                   @ above this, leave it to C; the caller
     bhi     .Lr_none                  @ checks too, but do not depend on it
     ldr     r12, [r3, #8]             @ gb->index, in bits
     ldr     lr, [r3]                  @ gb->buffer
@@ -1084,6 +1121,9 @@ flac_rice_decode_arm:
 #if ARM_ARCH < 5
     adr     r8, .Lr_lztab
 #endif
+    cmp     r2, #17
+    rsbhi   r9, r2, #32               @ 32-k
+    bhi     .Lw_pair
 
 .Lr_pair:
     /* Two residuals per pass, so the count and the loop branch are paid once
@@ -1116,6 +1156,60 @@ flac_rice_decode_arm:
     beq     .Lr_second                @ one: decode it with r1 = 0 after
     mov     r1, #0
     b       .Lr_done
+
+.Lw_pair:                             @ the same loop for 17 < k <= 28
+    subs    r1, r1, #2
+    blt     .Lw_last
+    RICE_DECODE_WIDE .Lr_bail2, .Lw_far2, .Lw_back2
+    cmp     r6, #32
+    bhs     .Lw_fill1
+.Lw_second:
+    RICE_DECODE_WIDE .Lr_bail1, .Lw_far1, .Lw_back1
+    cmp     r6, #32
+    blo     .Lw_pair
+    cmp     r7, r11
+    bhi     .Lr_done
+    RICE_FILL
+    b       .Lw_pair
+
+.Lw_fill1:
+    cmp     r7, r11
+    addhi   r1, r1, #1
+    bhi     .Lr_done
+    RICE_FILL
+    b       .Lw_second
+
+.Lw_last:
+    adds    r1, r1, #1
+    beq     .Lw_second
+    mov     r1, #0
+    b       .Lr_done
+
+.Lw_far2:                             @ the k bits start in the second word:
+    cmp     r7, r11                   @ move the cache along if there is a
+    bhi     .Lw_undo2                 @ word to read, and window from there
+    RICE_FILL
+    rsb     r3, r6, #32
+    mov     ip, r4, lsl r6
+    orr     ip, ip, r5, lsr r3
+    b       .Lw_back2
+.Lw_far1:
+    cmp     r7, r11
+    bhi     .Lw_undo1
+    RICE_FILL
+    rsb     r3, r6, #32
+    mov     ip, r4, lsl r6
+    orr     ip, ip, r5, lsr r3
+    b       .Lw_back1
+.Lw_undo2:                            @ no word to read: back to the start of
+    sub     r6, r6, #1                @ the code, and leave it to C
+    sub     r6, r6, lr
+    b       .Lr_bail2
+.Lw_undo1:
+    sub     r6, r6, #1
+    sub     r6, r6, lr
+    b       .Lr_bail1
+
 .Lr_bail2:                            @ a run too long for the assembly:
     add     r1, r1, #1                @ give back the residuals not decoded,
 .Lr_bail1:                            @ both of the pair, or just the second
