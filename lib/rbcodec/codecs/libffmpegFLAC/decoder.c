@@ -310,6 +310,52 @@ static void flac_lpc_32_c(int32_t *decoded, int coeffs[],
 
 }
 
+/* flac_decode_frame()'s yield, for flac_lpc_32() */
+static void (*flac_yield)(void);
+
+/* Samples the wide filter makes between yields. One channel of a frame is
+   otherwise one run of the decoder, at 24 bits tens of milliseconds on a
+   PP502x, during which nothing else on the core can draw. */
+#define FLAC_LPC_STEP 1024
+
+static void flac_lpc_32(int32_t *decoded, int coeffs[], int pred_order,
+                        int qlevel, int len, int bps) ICODE_ATTR_FLAC;
+static void flac_lpc_32(int32_t *decoded, int coeffs[], int pred_order,
+                        int qlevel, int len, int bps)
+{
+    int i, n;
+
+    (void)bps; /* used only by some of the kernels below */
+    for (i = pred_order; i < len; i += n) {
+        int32_t *d = decoded + i - pred_order;
+
+        n = len - i < FLAC_LPC_STEP ? len - i : FLAC_LPC_STEP;
+        #if defined(CPU_COLDFIRE)
+        /* the EMAC accumulates 48 bits, enough up to 24-bit streams */
+        if (bps > 25)
+            flac_lpc_32_c(d, coeffs, pred_order, qlevel, pred_order + n);
+        else
+            lpc_decode_emac_wide(n, qlevel, pred_order, decoded + i, coeffs);
+        #elif defined(FLAC_LPC32_ASM)
+        /* The 16-bit multiply kernel needs every history sample to fit a
+           signed halfword, which bps <= 16 guarantees, and checks its other
+           precondition itself. */
+        #if (ARM_ARCH >= 5) && defined(FLAC_LPC32_NARROW_ASM)
+        if (bps <= 16)
+            flac_lpc_32_arm_narrow(d, coeffs, pred_order, qlevel,
+                                   pred_order + n);
+        else
+        #endif
+        flac_lpc_32_arm(d, coeffs, pred_order, qlevel, pred_order + n);
+        #else
+        flac_lpc_32_c(d, coeffs, pred_order, qlevel, pred_order + n);
+        #endif
+
+        if (i + n < len)
+            flac_yield();
+    }
+}
+
 #if !defined(CPU_COLDFIRE)
 static void lpc_analyze_remodulate(int32_t *decoded, int coeffs[],
                                    int order, int qlevel, int len, int bps)
@@ -396,29 +442,9 @@ static int decode_subframe_lpc(FLACContext *s, int32_t* decoded, int pred_order,
         }
         #endif
     } else {
-        #if defined(CPU_COLDFIRE)
-        /* the EMAC accumulates 48 bits, enough up to 24-bit streams */
-        if (bps > 25)
-            flac_lpc_32_c(decoded, coeffs, pred_order, qlevel, s->blocksize);
-        else
-            lpc_decode_emac_wide(s->blocksize - pred_order, qlevel,
-                                 pred_order, decoded + pred_order, coeffs);
-        #else
-        #if defined(FLAC_LPC32_ASM)
-        /* The 16-bit multiply kernel needs every history sample to fit a
-           signed halfword, which bps <= 16 guarantees, and checks its other
-           precondition itself. */
-        #if (ARM_ARCH >= 5) && defined(FLAC_LPC32_NARROW_ASM)
-        if (bps <= 16)
-            flac_lpc_32_arm_narrow(decoded, coeffs, pred_order, qlevel,
-                                   s->blocksize);
-        else
-        #endif
-        flac_lpc_32_arm(decoded, coeffs, pred_order, qlevel, s->blocksize);
-        #else
-        flac_lpc_32_c(decoded, coeffs, pred_order, qlevel, s->blocksize);
-        #endif
+        flac_lpc_32(decoded, coeffs, pred_order, qlevel, s->blocksize, bps);
 
+        #if !defined(CPU_COLDFIRE)
         if (s->bps <= 16)
             lpc_analyze_remodulate(decoded, coeffs, pred_order, qlevel, s->blocksize, bps);
         #endif
@@ -893,6 +919,8 @@ int flac_decode_frame(FLACContext *s,
        FF F8 69 02 00 00 9A 00 00 34 46 */
     if (buf_size < MIN_FRAME_SIZE)
         return buf_size;
+
+    flac_yield = yield;
 
     init_get_bits(&s->gb, buf, buf_size*8);
 
