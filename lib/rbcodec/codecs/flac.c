@@ -167,6 +167,7 @@ static bool flac_init(FLACContext* fc, int first_frame_offset)
                 return false;
             fc->channels = ((buf[12]&0x0e)>>1) + 1;
             fc->bps = (((buf[12]&0x01) << 4) | ((buf[13]&0xf0)>>4) ) + 1;
+            fc->stream_bps = fc->bps;
 
             if (fc->channels > MAX_CHANNELS) {
                     LOGF("FLAC: Too many channels (%d > %d)\n",
@@ -245,6 +246,10 @@ static bool flac_init(FLACContext* fc, int first_frame_offset)
                break;
            ci->memset(fc->decoded[ch], 0, fc->max_blocksize * sizeof(int32_t));
        }
+       /* the side channel of a 32-bit stereo stream has 33 bits */
+       if (ch == nch && fc->bps == 32 && fc->channels == 2 &&
+           !(fc->side = codec_malloc(fc->max_blocksize * sizeof(int64_t))))
+           ch = 0;
 #ifdef FLAC_FRAME_COPY
        frame_bound = fc->max_framesize;
        if (frame_bound == 0) {

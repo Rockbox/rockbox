@@ -30,6 +30,7 @@ typedef struct FLACContext {
     int samplerate, channels;
     int blocksize/*, last_blocksize*/;
     int bps;
+    int stream_bps; /* from STREAMINFO, for frames that leave it out */
     unsigned long samplenumber;
     unsigned long totalsamples;
     enum decorrelation_type ch_mode;
@@ -46,6 +47,7 @@ typedef struct FLACContext {
     int framesize;
 
     int32_t *decoded[MAX_CHANNELS];
+    int64_t *side;  /* the 33-bit side channel of a 32-bit stream, or NULL */
 } FLACContext;
 
 int flac_decode_frame(FLACContext *s,
