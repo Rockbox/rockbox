@@ -863,6 +863,8 @@ static int load_image(int fd, const char *path,
     bmp->width = dim->width, bmp->height = dim->height;
     /* FIXME: alignment may be needed for the data buffer. */
     bmp->data = ringbuf_ptr(bufidx + sizeof(struct bitmap));
+    /* what the decoder may use is what is left after the struct */
+    max_size -= sizeof(struct bitmap);
 
 #if (LCD_DEPTH > 1) || defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1)
     bmp->maskdata = NULL;
