@@ -37,14 +37,19 @@
  *   |    | | DB Commit (sort,unique,index) |  |         |  |
  *   |    | +-x--------------------------x--+  | Control |  |
  *   |    |   | (R/W)                    | (R) | Thread  |  |
- *   |    |   | +----------------------+ |     |         |  |
- *   |    |   | | TagCache DB Builder  | |     +---------+  |
- *   |    |   | +-x-------------x------+ |                  |
- *   |    |   |   | (R)         | (W)    |                  |
- *   |    |   |   |          +--x--------x---------+        |
+ *   |    |   |   |                      |     |         |  |
+ *   |    |   |   |                      |     +---------+  |
+ *   |    |   |   |          +-----------x---------+        |
  *   |    |   |   |          | Temporary Commit DB |        |
- *   |    |   |   |          +---------------------+        |
- * +-x----x-------x--+                                      |
+ *   |    |   |   |          +--x------------------+        |
+ *   |    |   |   |             |                           |
+ *   |    |   |   |             | (W)                       |
+ *   |    |   | +---------------x------+                    |
+ *   |    |   | | TagCache DB Builder  x====================x DirCache
+ *   |    |   | +-x--------------------+                    | (optional)
+ *   |    |   |   | (R)                                     |
+ *   |    |   |   |                                         |
+ * +------x----------+                                      |
  * | TagCache RAM DB x==\(W) +-----------------+            |
  * +-----------------+   \===x                 |            |
  *   |    |   |   |      (R) |  Ram DB Loader  x============x DirCache
@@ -1143,6 +1148,12 @@ static bool retrieve(struct tagcache_search *tcs, IF_DIRCACHE(int idx_id,)
 
     if (TAGCACHE_IS_NUMERIC(tag))
         goto failure;
+
+    if (idx->flag & FLAG_DELETED)
+    {
+        logf("entry flagged as deleted");
+        goto failure;
+    }
 
     seek = idx->tag_seek[tag];
     if (seek < 0)
@@ -3615,22 +3626,6 @@ static bool modify_numeric_entry(int masterfd, int idx_id, int tag, long data)
     return write_index(masterfd, idx_id, &idx);
 }
 
-#if 0
-bool tagcache_modify_numeric_entry(struct tagcache_search *tcs,
-                                   int tag, long data)
-{
-    struct master_header myhdr;
-
-    if (tcs->masterfd < 0)
-    {
-        if ( (tcs->masterfd = open_master_fd(&myhdr, true)) < 0)
-            return false;
-    }
-
-    return modify_numeric_entry(tcs->masterfd, tcs->idx_id, tag, data);
-}
-#endif
-
 static bool command_queue_is_full(void)
 {
     int next;
@@ -4103,12 +4098,6 @@ static bool delete_entry(long idx_id)
 
     logf("delete_entry(): %ld", idx_id);
 
-#ifdef HAVE_TC_RAMCACHE
-    /* At first mark the entry removed from ram cache. */
-    if (tc_stat.ramcache)
-        tcramcache.hdr->indices[idx_id].flag |= FLAG_DELETED;
-#endif
-
     if ( (masterfd = open_master_fd(&myhdr, true) ) < 0)
         return false;
 
@@ -4142,20 +4131,12 @@ static bool delete_entry(long idx_id)
     {
         struct index_entry *idxp;
 
-#ifdef HAVE_TC_RAMCACHE
-        /* Use RAM DB if available for greater speed */
-        if (tc_stat.ramcache)
-            idxp = &tcramcache.hdr->indices[i];
-        else
-#endif
+        if (read_index_entries(masterfd, &idx, 1) != sizeof(struct index_entry))
         {
-            if (read_index_entries(masterfd, &idx, 1) != sizeof(struct index_entry))
-            {
-                logf("delete_entry(): read error #2");
-                goto cleanup;
-            }
-            idxp = &idx;
+            logf("delete_entry(): read error #2");
+            goto cleanup;
         }
+        idxp = &idx;
 
         if (idxp->flag & FLAG_DELETED)
             continue;
@@ -4184,51 +4165,38 @@ static bool delete_entry(long idx_id)
          * That way runtime statistics of moved or altered files can be
          * resurrected.
          */
-#ifdef HAVE_TC_RAMCACHE
-        if (tc_stat.ramcache && tag != tag_filename)
-        {
-            struct tagfile_entry *tfe;
-            int32_t *seek = &tcramcache.hdr->indices[idx_id].tag_seek[tag];
+        struct tagfile_entry tfe;
 
-            /* crc_32 is assumed not to yield (why would it...?) */
-            tfe = (struct tagfile_entry *)&tcramcache.hdr->tags[tag][*seek];
-            *seek = crc_32(tfe->tag_data, strlen(tfe->tag_data), 0xffffffff);
-            myidx.tag_seek[tag] = *seek;
-        }
-        else
-#endif /* HAVE_TC_RAMCACHE */
-        {
-            struct tagfile_entry tfe;
+        /* Open the index file, which contains the tag names. */
+        if ((fd = open_tag_fd(&tch, tag, true)) < 0)
+            goto cleanup;
 
-            /* Open the index file, which contains the tag names. */
-            if ((fd = open_tag_fd(&tch, tag, true)) < 0)
+        /* Skip the header block */
+        lseek(fd, myidx.tag_seek[tag], SEEK_SET);
+
+        switch (read_tagfile_entry_and_tag(fd, &tfe,
+                                            build_idx_buf, build_idx_bufsz))
+        {
+            case e_SUCCESS_LEN_ZERO:
+                logf("deleted_entry(): SUCCESS");
+                /* FALL THROUGH */
+            case e_SUCCESS:
+                    break;
+            case e_ENTRY_SIZEMISMATCH:
+                logf("delete_entry(): read error #3");
                 goto cleanup;
-
-            /* Skip the header block */
-            lseek(fd, myidx.tag_seek[tag], SEEK_SET);
-
-            switch (read_tagfile_entry_and_tag(fd, &tfe,
-                                               build_idx_buf, build_idx_bufsz))
-            {
-                case e_SUCCESS_LEN_ZERO:
-                    logf("deleted_entry(): SUCCESS");
-                    /* FALL THROUGH */
-                case e_SUCCESS:
-                     break;
-                case e_ENTRY_SIZEMISMATCH:
-                    logf("delete_entry(): read error #3");
-                    goto cleanup;
-                case e_TAG_TOOLONG:
-                    logf("too long tag #4");
-                    goto cleanup;
-                case e_TAG_SIZEMISMATCH:
-                    logf("delete_entry(): read error #3");
-                    goto cleanup;
-            }
-
-            myidx.tag_seek[tag] = crc_32(build_idx_buf,
-                                         strlen(build_idx_buf), 0xffffffff);
+            case e_TAG_TOOLONG:
+                logf("too long tag #4");
+                goto cleanup;
+            case e_TAG_SIZEMISMATCH:
+                logf("delete_entry(): read error #3");
+                goto cleanup;
         }
+
+        /* Set tag_seek to a CRC tombstone. Note that FLAG_DELETED will need
+            * to be checked anywhere tag_seek is used! */
+        myidx.tag_seek[tag] = crc_32(build_idx_buf,
+                                        strlen(build_idx_buf), 0xffffffff);
 
         if (in_use[tag])
         {
@@ -4240,16 +4208,6 @@ static bool delete_entry(long idx_id)
             }
             continue;
         }
-
-#ifdef HAVE_TC_RAMCACHE
-        /* Delete from ram. */
-        if (tc_stat.ramcache && tag != tag_filename)
-        {
-            struct tagfile_entry *tagentry =
-                    (struct tagfile_entry *)&tcramcache.hdr->tags[tag][oldseek];
-            str_setlen(tagentry->tag_data, 0);
-        }
-#endif /* HAVE_TC_RAMCACHE */
 
         /* Open the index file, which contains the tag names. */
         if (fd < 0)
@@ -4345,7 +4303,7 @@ static struct buflib_callbacks ops = {
     .shrink_callback = NULL,
 };
 
-static bool allocate_tagcache(void)
+static bool allocate_ramcache(void)
 {
     tc_stat.ramcache_allocated = 0;
     tcramcache.handle = 0;
@@ -4382,6 +4340,22 @@ static bool allocate_tagcache(void)
     logf("tagcache: %d bytes allocated.", tc_stat.ramcache_allocated);
 
     return true;
+}
+
+static void free_ramcache(void)
+{
+    if (tcramcache.handle > 0)
+    {
+        core_free(tcramcache.handle);
+
+        tcramcache.handle = 0;
+        tcramcache.hdr = NULL;
+        tc_stat.ramcache = false;
+        tc_stat.ramcache_used = 0;
+        tc_stat.ramcache_allocated = 0;
+
+        logf("tagcache ram freed");
+    }
 }
 
 #ifdef HAVE_EEPROM_SETTINGS
@@ -4602,7 +4576,8 @@ static bool load_tagcache(void)
                     goto failure;
                 }
 
-                if (idx->tag_seek[tag] != pos)
+                /* deleted entries will have a CRC tombstone in tag_seek[] rather than seek offset */
+                if ((idx->tag_seek[tag] != pos) && ((idx->flag & FLAG_DELETED) == 0))
                 {
                     logf("corrupt data structures!:");
                     logf("  tag_seek[%d]=%" PRId32 ":pos=%ld", tag,
@@ -4692,6 +4667,7 @@ static bool load_tagcache(void)
     }
 
     tc_stat.ramcache_used = tc_stat.ramcache_allocated - bytesleft;
+    tc_stat.ramcache = true;
     logf("tagcache loaded into ram!");
     logf("utilization: %d%%", 100*tc_stat.ramcache_used / tc_stat.ramcache_allocated);
 
@@ -4706,7 +4682,8 @@ failure:
 }
 #endif /* HAVE_TC_RAMCACHE */
 
-static bool check_deleted_file_refs(bool auto_update)
+/* Presumed to have ramcache brought down before calling this */
+static bool check_deleted_file_refs(void)
 {
     int fd;
     bool ret = true;
@@ -4716,18 +4693,6 @@ static bool check_deleted_file_refs(bool auto_update)
     struct tagcache_header hdr;
 
     logf("reverse scan...");
-
-#ifdef HAVE_DIRCACHE
-    if (tcramcache.handle > 0)
-        tcrc_buffer_lock();
-    else
-        return false;
-    /* Wait for any in-progress dircache build to complete */
-    dircache_wait();
-#else
-    if (!auto_update)
-        return false;
-#endif
 
     fd = open_tag_fd(&hdr, tag_filename, false); /* open read only*/
 
@@ -4765,35 +4730,24 @@ static bool check_deleted_file_refs(bool auto_update)
         }
 
         int idx_id = tfe.idx_id; /* dircache reference clobbers *tfe */
-#ifdef HAVE_DIRCACHE
-        struct index_entry *idx = &tcramcache.hdr->indices[idx_id];
-        unsigned int searchflag;
-        if (!auto_update)
+
+#if defined(HAVE_DIRCACHE)
+        if (global_settings.dircache)
         {
-            if(idx->flag & FLAG_DIRCACHE) /* already found */
+            /* Wait for any in-progress dircache build to complete */
+            dircache_wait();
+
+            int rc_cache = dircache_search(DCS_STORAGE_PATH, NULL, buf);
+            logf("dircache search returned: %d", rc_cache);
+            if (rc_cache < 0)
             {
-                continue;
+                logf("Entry no longer valid.");
+                logf("-> %s / %" PRId32, buf, tfe.tag_length);
+                delete_entry(idx_id);
             }
-            searchflag = DCS_CACHED_PATH; /* attempt to load cache references */
-        }
-        else /* If auto updating, check storage too */
-        {
-            searchflag = DCS_STORAGE_PATH;
-        }
-
-        int rc_cache = dircache_search(searchflag | DCS_UPDATE_FILEREF,
-                                   &tcrc_dcfrefs[idx_id], buf);
-
-        if (rc_cache > 0)           /* in cache and we have fileref */
-        {
-            idx->flag |= FLAG_DIRCACHE;
-        }
-        else if (rc_cache == 0)     /* not in cache but okay */
-        {;}
-        else if (auto_update && rc_cache == ENOENT)
-#else
-        if (!file_exists(buf))
+        } else
 #endif /* HAVE_DIRCACHE */
+        if (!file_exists(buf))
         {
             logf("Entry no longer valid.");
             logf("-> %s / %" PRId32, buf, tfe.tag_length);
@@ -4805,10 +4759,6 @@ static bool check_deleted_file_refs(bool auto_update)
 
 wend_finished:
 
-#ifdef HAVE_DIRCACHE
-    if (tcramcache.handle > 0)
-        tcrc_buffer_unlock();
-#endif
     close(fd);
     logf("done");
 
@@ -5257,8 +5207,20 @@ void tagcache_build(void)
 #endif /* __PCTOOL__ */
 
 #ifdef HAVE_TC_RAMCACHE
+/* Attempt to allocate and load tagcache into ram, if not already in ram.
+ * Checks to make sure we do not double-allocate. */
 static void load_ramcache(void)
 {
+    // attempt to allocate if needed
+    if (!tc_stat.ramcache_allocated)
+        allocate_ramcache();
+
+    // already loaded or not allocated
+    if (!tc_stat.ramcache_allocated || tc_stat.ramcache)
+        return;
+
+    // TODO: I think this check and the above are partially redundant?
+    // not allocated!
     if (!tcramcache.hdr)
         return ;
 
@@ -5283,7 +5245,7 @@ static void load_ramcache(void)
 
 void tagcache_unload_ramcache(void)
 {
-    tc_stat.ramcache = false;
+    free_ramcache();
     /* Just to make sure there is no statefile present. */
     // remove_db_file(TAGCACHE_STATEFILE);
 }
@@ -5337,10 +5299,6 @@ static void tagcache_thread(void)
 
     remove_db_file(TAGCACHE_STATEFILE);
 #endif /* HAVE_EEPROM_SETTINGS */
-
-    /* Allocate space for the tagcache if found on disk. */
-    if (global_settings.tagcache_ram && !tc_stat.ramcache)
-        allocate_tagcache();
 #endif /* HAVE_TC_RAMCACHE */
 
     cpu_boost(false);
@@ -5362,22 +5320,44 @@ static void tagcache_thread(void)
         switch (ev.id)
         {
             case Q_IMPORT_CHANGELOG:
+#ifdef HAVE_TC_RAMCACHE
+                free_ramcache();
+#endif
                 tagcache_import_changelog();
+#ifdef HAVE_TC_RAMCACHE
+                if (global_settings.tagcache_ram)
+                {
+                    load_ramcache();
+                }
+#endif
                 break;
 
+            /* Rebuild and Update are identical except for
+             * either removing db files or checking for deleted
+             * entries
+             */
             case Q_REBUILD:
-                remove_files();
-                remove_db_file(TAGCACHE_FILE_TEMP);
-                tagcache_build();
-                break;
-
             case Q_UPDATE:
+#ifdef HAVE_TC_RAMCACHE
+                free_ramcache();
+#endif
+                if (ev.id == Q_REBUILD)
+                {
+                    remove_files();
+                    remove_db_file(TAGCACHE_FILE_TEMP);
+                }
+                else /* Q_UPDATE */
+                {
+                    check_deleted_file_refs();
+                }
                 tagcache_build();
 #ifdef HAVE_TC_RAMCACHE
-                load_ramcache();
+                if (global_settings.tagcache_ram)
+                {
+                    load_ramcache();
+                }
 #endif
-                check_deleted_file_refs(true);
-                break ;
+                break;
 
             case Q_START_SCAN:
                 check_done = false;
@@ -5386,26 +5366,20 @@ static void tagcache_thread(void)
                 if (check_done || !tc_stat.ready)
                     break ;
 
-#ifdef HAVE_TC_RAMCACHE
-                if (!tc_stat.ramcache && global_settings.tagcache_ram)
-                {
-                    load_ramcache();
-                    if (global_settings.tagcache_ram == TAGCACHE_RAM_ON)
-                        check_deleted_file_refs(global_settings.tagcache_autoupdate);
-                    if (tc_stat.ramcache && global_settings.tagcache_autoupdate)
-                        tagcache_build();
-                }
-                else
-#endif /* HAVE_RC_RAMCACHE */
                 if (global_settings.tagcache_autoupdate)
                 {
+#ifdef HAVE_TC_RAMCACHE
+                    free_ramcache();
+#endif /* HAVE_RC_RAMCACHE */
+                    check_deleted_file_refs();
                     tagcache_build();
-
-                    /* This will be very slow unless dircache is enabled
-                       or target is flash based, but do it anyway for
-                       consistency. */
-                    check_deleted_file_refs(true);
                 }
+#ifdef HAVE_TC_RAMCACHE
+                if (global_settings.tagcache_ram)
+                {
+                    load_ramcache();
+                }
+#endif /* HAVE_RC_RAMCACHE */
 
                 logf("tagcache check done");
 
