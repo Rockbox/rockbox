@@ -5,10 +5,13 @@
 
 #define MAX_CHANNELS   7      /* Maximum supported channels, only left/right will be played back */
 #ifndef MAX_BLOCKSIZE
-#define MAX_BLOCKSIZE  4608   /* Maxsize in samples of one uncompressed frame */
+#define MAX_BLOCKSIZE  4608   /* Size in samples of the static buffers */
 #endif
 #define MAX_FRAMESIZE  65536  /* Maxsize in bytes of one compressed frame */
 #define MIN_FRAME_SIZE 11     /* smallest valid FLAC frame possible */
+/* how far beyond its buffer a corrupt frame can be read before the decoder
+   notices; the buffer must be readable that far */
+#define FLAC_MAX_OVERREAD 1024
 
 #define FLAC_OUTPUT_DEPTH 29 /* Provide samples left-shifted to 28 bits+sign */
 
