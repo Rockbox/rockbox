@@ -34,6 +34,8 @@ struct partinfo
 #define PARTITION_TYPE_FAT32_LBA            0x0c
 #define PARTITION_TYPE_FAT16                0x06
 #define PARTITION_TYPE_OS2_HIDDEN_C_DRIVE   0x84
+#define PARTITION_TYPE_IPOD_FIRMARE         0x3f /* Fake */
+#define PARTITION_TYPE_MACPOD               0xaf /* Fake */
 #define PARTITION_TYPE_GPT_GUARD            0xee
 
 #define MAX_PARTITIONS_PER_DRIVE 4  /* Needs to be at least 4 */

@@ -1181,6 +1181,13 @@ void main(void)
 
     rc = disk_mount_all();
     if (rc <= 0) {
+        struct partinfo pinfo;
+        disk_partinfo(0, &pinfo);
+        if (pinfo.type == PARTITION_TYPE_MACPOD) {
+            printf("MacPod detected\n");
+            fatal_error(ERR_RB);
+        }
+
 #ifdef STORAGE_GET_INFO
         struct storage_info sinfo;
         storage_get_info(0, &sinfo);
@@ -1190,7 +1197,6 @@ void main(void)
         printf("id: '%s' s:%u", sinfo.product, sinfo.sector_size);
 #endif
 #endif
-        struct partinfo pinfo;
         printf("No partition found");
         for (int i = 0 ; i < NUM_VOLUMES ; i++) {
             disk_partinfo(i, &pinfo);

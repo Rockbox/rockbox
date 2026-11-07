@@ -364,6 +364,12 @@ void* main(void)
     rc = disk_mount_all();
     if (rc<=0)
     {
+        disk_partinfo(0, &pinfo);
+        if (pinfo.type == PARTITION_TYPE_MACPOD) {
+            printf("MacPod detected\n");
+            fatal_error();
+        }
+
 #ifdef STORAGE_GET_INFO
         struct storage_info sinfo;
         storage_get_info(0, &sinfo);

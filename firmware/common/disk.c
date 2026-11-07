@@ -192,10 +192,12 @@ bool disk_init(IF_MD_NONVOID(int drive))
 #endif  /* !MAX_VARIABLE_LOG_SECTOR */
 #endif  /* CONFIG_STORAGE_HAS(ATA) */
 
-    memset(sector, 0, DC_CACHE_BUFSIZE);
-    storage_read_sectors(IF_MD(drive,) 0, 1, sector);
-
     bool init = false;
+
+    /* Read 0th sector */
+    memset(sector, 0, DC_CACHE_BUFSIZE);
+    if (storage_read_sectors(IF_MD(drive,) 0, 1, sector))
+        goto done;
 
     /* For each drive, start at a different position */
     struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
@@ -203,6 +205,15 @@ bool disk_init(IF_MD_NONVOID(int drive))
 #ifdef MAX_VIRT_SECTOR_SIZE
     disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
 #endif
+
+#if defined(IPOD_ARCH) && defined(CPU_PP) && defined(BOOTLOADER)
+    if (BYTES2INT16(sector, 0) == 0x5245) {
+        /* Apple Device Descriptor Record, block 0 */
+        part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#endif /* IPOD_ARCH */
 
     /* check that the boot sector is initialized */
     if (BYTES2INT16(sector, 510) == 0xaa55)
@@ -392,6 +403,38 @@ reload:
         DEBUGF("Bad boot sector signature\n");
     }
 
+#if defined(IPOD_ARCH) && defined(BOOTLOADER)
+#if !defined(CPU_PP)
+#ifdef IPOD_NANO3G // Possibly ipod6g and nano2g too?
+#ifdef DEFAULT_VIRT_SECTOR_SIZE
+#define HFS_SECTOR_SIZE DEFAULT_VIRT_SECTOR_SIZE
+#else
+#define HFS_SECTOR_SIZE SECTOR_SIZE
+#endif
+    /* sector 1 + 1KB offset should be HFS signature
+       Apple uses DEFAULT_VIRT_SECTOR_SIZE on these devices */
+    if (storage_read_sectors(IF_MD(drive,) (pinfo[0].start + ((HFS_SECTOR_SIZE+1024)/HFS_SECTOR_SIZE))*(HFS_SECTOR_SIZE/SECTOR_SIZE), 1, sector))
+        goto done;
+    if (BYTES2INT16(sector, (HFS_SECTOR_SIZE+1024) % HFS_SECTOR_SIZE) == 0x2b48) {
+        pinfo[0].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#undef HFS_SECTOR_SIZE
+#endif /* IPOD_NANO3G */
+#ifdef IPOD_NANO4G // and later, maybe?
+    /* Read sector 0, look for Device Descriptor Record */
+    if (storage_read_sectors(IF_MD(drive,) pinfo[0].start, 1, sector))
+        goto done;
+    if (BYTES2INT16(sector, 0) == 0x5245) {
+        pinfo[0].type = PARTITION_TYPE_MACPOD;
+        init = true;
+        goto done;
+    }
+#endif /* IPOD_NANO4G */
+#endif /* !CPU_PP */
+#endif /* IPOD_ARCH */
+
 done:
     dc_release_buffer(sector);
     return init;
@@ -431,6 +474,13 @@ int disk_mount(int drive)
 
     struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
 
+#if defined(IPOD_ARCH) && defined(BOOTLOADER)
+    if (pinfo[0].type == PARTITION_TYPE_MACPOD) {
+        disk_writer_unlock();
+        return 0;
+    }
+#endif
+
     /* try "superfloppy" mode */
     DEBUGF("Trying to mount sector 0.\n");
 
@@ -459,7 +509,9 @@ int disk_mount(int drive)
         {
             if (pinfo[i].type == 0x05 ||
                 pinfo[i].type == 0x0f ||
-                pinfo[i].type == 0x3f ||
+#ifdef IPOD_ARCH
+                pinfo[i].type == PARTITION_TYPE_IPOD_FIRMARE ||
+#endif
                 (i != 0 && pinfo[i].type == 0))
                 continue;  /* skip free/extended partitions */
 
