@@ -28,7 +28,9 @@ struct hw_video_decoder;
 
 /* The container, audio, synchronization, and UI layers live in the plugin.
  * Only the target hardware decoders are exported by core, one structure
- * per codec. */
+ * per codec. For VIDEO_MPEG4 (MPEG-4 Part 2), configure() takes the
+ * DecoderSpecificInfo of the esds (the VOL header), decode_sample() one VOP
+ * and ignores nalu_len_size. */
 struct hw_video_decoder_api
 {
     size_t (*buf_size)(int max_w, int max_h);

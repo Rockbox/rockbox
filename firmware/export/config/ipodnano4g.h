@@ -47,9 +47,9 @@
 /* define this to enable JPEG decoding */
 #define HAVE_JPEG
 
-/* S5L8720 hardware H.264 decoder. */
+/* S5L8720 hardware H.264 and MPEG-4 Part 2 decoders. */
 #ifndef SIMULATOR
-#define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
+#define HAVE_HW_VIDEO_DECODER (VIDEO_H264 | VIDEO_MPEG4)
 #endif
 
 /* define this if you can invert the colours on your LCD */

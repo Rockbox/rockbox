@@ -26,6 +26,10 @@
 /* The H.264 decoder, which target_get_hw_decoder() returns */
 extern const struct hw_video_decoder_api vpu_h264_api;
 #endif
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+/* The MPEG-4 Part 2 decoder, likewise */
+extern const struct hw_video_decoder_api vpu_mpeg4_api;
+#endif
 
 /* Completion interrupt of the S5L8720 H.264 slice decoder (IRQ_H264).
  * The decoder raises it once at the end of every slice. */

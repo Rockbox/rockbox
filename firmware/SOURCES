@@ -1677,6 +1677,9 @@ target/arm/s5l8702/ipodnano4g/vpu-nano4g.c
 #if (HAVE_HW_VIDEO_DECODER & VIDEO_H264)
 target/arm/s5l8702/ipodnano4g/h264-nano4g.c
 #endif
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+target/arm/s5l8702/ipodnano4g/mpeg4-nano4g.c
+#endif
 #endif
 #endif /* IPOD_NANO4G */
 

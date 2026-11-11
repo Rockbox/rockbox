@@ -422,6 +422,7 @@
 
 /* PWRCON3 - 15 gates (96..110) */
 #define CLOCKGATE_H264      98
+#define CLOCKGATE_MPEG4     99
 #define CLOCKGATE_UNK104    104     // it is used by peicore, related to 0x3880_0000
 #define CLOCKGATE_UNK14_2   107
 
@@ -1815,6 +1816,94 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 
 /* Video engine select: bit 0 set for H.264 */
 #define VDEC_SELECT         (*((REG32_PTR_T)(0x3e000004)))
+
+/* MPEG-4 Part 2 VOP decoder - S5L8720
+ *
+ * Software parses the VOL and VOP headers; the hardware fetches the
+ * macroblock data of one VOP by DMA, decodes it into the current frame
+ * store (luma plane, interleaved chroma plane) with motion compensation
+ * from the reference store, and raises IRQ_MPEG4 when the VOP is done.
+ * The status registers are write-1-to-clear. */
+#define MP4D_BASE           0x39600000
+#define MP4D_REG(off)       (*((REG32_PTR_T)(MP4D_BASE + (off))))
+
+#define MP4D_STATUS         MP4D_REG(0x00)      /* b6: DMA unit, b8: VLD */
+#define MP4D_IRQ_MASK       MP4D_REG(0x04)
+#define MP4D_CTRL           MP4D_REG(0x0c)
+#define MP4D_CONFIG         MP4D_REG(0x10)      /* see MP4D_CONFIG_* */
+#define MP4D_CTRL_1C        MP4D_REG(0x1c)
+#define MP4D_CTRL_2C        MP4D_REG(0x2c)
+
+#define MP4D_VLD_STATUS     MP4D_REG(0x10000)
+#define MP4D_VLD_IRQ_MASK   MP4D_REG(0x10004)
+#define MP4D_VLD_START      MP4D_REG(0x1000c)   /* MP4D_VLD_GO decodes */
+#define MP4D_VOP_PARAMS     MP4D_REG(0x10010)   /* see MP4D_VOP_* */
+#define MP4D_VOP_QUANT      MP4D_REG(0x10014)
+#define MP4D_VLD_1C         MP4D_REG(0x1001c)
+#define MP4D_VLD_34         MP4D_REG(0x10034)
+#define MP4D_VOP_TIME       MP4D_REG(0x1009c)   /* see MP4D_TIME_* */
+#define MP4D_VLD_A0         MP4D_REG(0x100a0)
+#define MP4D_VLD_A4         MP4D_REG(0x100a4)
+#define MP4D_VLD_A8         MP4D_REG(0x100a8)
+
+/* Reading MP4D_SKIP_BYTE skips 8 bitstream bits, MP4D_SKIP_BIT one */
+#define MP4D_SKIP_BIT       MP4D_REG(0x30004)
+#define MP4D_SKIP_BYTE      MP4D_REG(0x30020)
+#define MP4D_BLK_STATUS     MP4D_REG(0x30100)
+#define MP4D_BLK_IRQ_MASK   MP4D_REG(0x30104)
+#define MP4D_BLK_110        MP4D_REG(0x30110)
+
+/* Quantiser matrices, one coefficient per word in raster order */
+#define MP4D_INTRA_QMAT(i)  MP4D_REG(0x41200 + 4 * (i))
+#define MP4D_INTER_QMAT(i)  MP4D_REG(0x41300 + 4 * (i))
+#define MP4D_QUANT_MODE     MP4D_REG(0x41804)   /* quant_type << 8 | 0x20 */
+
+#define MP4D_MC_STATUS      MP4D_REG(0x50000)
+#define MP4D_MC_ROUNDING    MP4D_REG(0x50010)   /* 0xc02 | rounding << 2 */
+
+#define MP4D_DMA_STATUS     MP4D_REG(0x60000)   /* b1: VOP done */
+#define MP4D_DMA_IRQ_MASK   MP4D_REG(0x60004)
+#define MP4D_DMA_START      MP4D_REG(0x6000c)   /* 3 starts the fetch */
+#define MP4D_DMA_10         MP4D_REG(0x60010)
+#define MP4D_BS_START       MP4D_REG(0x60018)   /* physical byte address */
+#define MP4D_BS_END         MP4D_REG(0x6001c)
+#define MP4D_BS_BUF_START   MP4D_REG(0x60020)
+#define MP4D_BS_BUF_END     MP4D_REG(0x60024)
+#define MP4D_REF_Y          MP4D_REG(0x6002c)   /* physical addresses */
+#define MP4D_REF_Y_HI       MP4D_REG(0x60030)
+#define MP4D_REF_C          MP4D_REG(0x60034)
+#define MP4D_REF_C_HI       MP4D_REG(0x60038)
+#define MP4D_CUR_Y          MP4D_REG(0x6003c)
+#define MP4D_CUR_Y_HI       MP4D_REG(0x60040)
+#define MP4D_CUR_C          MP4D_REG(0x60044)
+#define MP4D_CUR_C_HI       MP4D_REG(0x60048)
+#define MP4D_GEOMETRY       MP4D_REG(0x6006c)   /* mb_width << 16 | mb_height */
+#define MP4D_DMA_78         MP4D_REG(0x60078)
+#define MP4D_DMA_7C         MP4D_REG(0x6007c)
+#define MP4D_DMA_80         MP4D_REG(0x60080)
+
+#define MP4D_STATUS_DMA     (1 << 6)
+#define MP4D_STATUS_VLD     (1 << 8)
+#define MP4D_STATUS_BLK     (1 << 1)
+#define MP4D_DMA_DONE       (1 << 1)
+#define MP4D_VLD_GO         0xc
+#define MP4D_CONFIG_ENABLE  (1u << 31)
+
+/* MP4D_VOP_PARAMS fields */
+#define MP4D_VOP_QPEL           17
+#define MP4D_VOP_DC_THR         11
+#define MP4D_VOP_FCODE_B        5
+#define MP4D_VOP_FCODE_F        2
+/* MP4D_VOP_TIME fields: time_increment, bits of the macroblock count,
+ * bits of time_increment */
+#define MP4D_TIME_INC           8
+#define MP4D_TIME_MB_BITS       4
+
+/* Interrupt latch for VIC1 sources, 1 << (irq - 32): Apple's firmware
+ * sets the MPEG-4 source in VIC1EDGEENABLE and clears it in VIC1EDGECLEAR
+ * from its handler */
+#define VIC1EDGEENABLE      (*((REG32_PTR_T)(0x38e02004)))
+#define VIC1EDGECLEAR       (*((REG32_PTR_T)(0x38e0200c)))
 #endif
 
 /* Hardware AES crypto unit - S5L8701+ */
@@ -2156,6 +2245,7 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define IRQ_ATA         29
 #if CONFIG_CPU == S5L8720
 #define IRQ_H264        35
+#define IRQ_MPEG4       45
 #endif
 #define IRQ_SECBOOT     36
 #define IRQ_AES         39

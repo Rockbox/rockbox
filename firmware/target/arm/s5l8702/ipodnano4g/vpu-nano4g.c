@@ -70,6 +70,10 @@ const struct hw_video_decoder_api *target_get_hw_decoder(int codec)
     case VIDEO_H264:
         return &vpu_h264_api;
 #endif
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+    case VIDEO_MPEG4:
+        return &vpu_mpeg4_api;
+#endif
     default:
         return NULL;
     }
