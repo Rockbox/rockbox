@@ -824,25 +824,26 @@ static int flac_downmix(FLACContext *s)
                 FL++; FR++; SB++; FC++; RL++; RR++;
             }
             break;
-        case 7: /* 6.1 channel order: FL FR FC SUB RL RR RC */
+        case 7: /* 6.1 channel order: FL FR FC SUB RC SL SR */
             FL = s->decoded[0];
             FR = s->decoded[1];
             FC = s->decoded[2];
             SB = s->decoded[3];
-            RL = s->decoded[4];
-            RR = s->decoded[5];
-            RC = s->decoded[6];
-            /* LF = 0.28 LF + 0.14 SUB + 0.14 FC + 0.28 RL + 0.00 RR + 0.14 CR
-               LR = 0.28 LR + 0.14 SUB + 0.14 FC + 0.00 RL + 0.28 RR + 0.14 CR */
+            RC = s->decoded[4];
+            SL = s->decoded[5];
+            SR = s->decoded[6];
+            /* LF = 0.28 LF + 0.14 SUB + 0.14 FC + 0.28 SL + 0.00 SR + 0.14 RC
+               LR = 0.28 LR + 0.14 SUB + 0.14 FC + 0.00 SL + 0.28 SR + 0.14 RC
+             */
             for (i=0; i<s->blocksize; ++i) {
-                uint32_t a = (uint32_t)*(FL)*2 + *(SB) + *(FC) + *(RL)*2 +
+                uint32_t a = (uint32_t)*(FL)*2 + *(SB) + *(FC) + *(SL)*2 +
                              *(RC);
-                uint32_t b = (uint32_t)*(FR)*2 + *(SB) + *(FC) + *(RR)*2 +
+                uint32_t b = (uint32_t)*(FR)*2 + *(SB) + *(FC) + *(SR)*2 +
                              *(RC);
                 /* 9>>6 ~= 1/7 */
                 *outL++ = (uint32_t)((int32_t)(a + (a<<4)) >> 6) << scale;
                 *outR++ = (uint32_t)((int32_t)(b + (b<<4)) >> 6) << scale;
-                FL++; FR++; SB++; FC++; RL++; RR++; RC++;
+                FL++; FR++; SB++; FC++; RC++; SL++; SR++;
             }
             break;
         case 8: /* 7.1 channel order: FL FR FC SUB RL RR SL SR */
