@@ -51,6 +51,7 @@
 #include "video_audio.h"
 #include "video_pcm.h"
 #include "video_playback.h"
+#include "video_frame.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -525,38 +526,6 @@ static enum video_input_action video_show_menu(
     return VIDEO_INPUT_NONE;
 }
 
-static void video_scale_plane(uint8_t *destination, int destination_stride,
-                              int destination_width, int destination_height,
-                              const uint8_t *source, int source_stride,
-                              int source_width, int source_height)
-{
-    uint32_t source_y = 0;
-    uint32_t step_y;
-    uint32_t step_x;
-    int row;
-
-    if (destination_width <= 0 || destination_height <= 0 ||
-        source_width <= 0 || source_height <= 0)
-        return;
-    step_x = ((uint32_t)source_width << 16) / destination_width;
-    step_y = ((uint32_t)source_height << 16) / destination_height;
-    for (row = 0; row < destination_height; row++)
-    {
-        const uint8_t *source_row = source +
-            (source_y >> 16) * source_stride;
-        uint8_t *destination_row = destination +
-            row * destination_stride;
-        uint32_t source_x = 0;
-        int column;
-
-        for (column = 0; column < destination_width; column++)
-        {
-            destination_row[column] = source_row[source_x >> 16];
-            source_x += step_x;
-        }
-        source_y += step_y;
-    }
-}
 
 static uint8_t video_clamp_yuv(int value)
 {
@@ -744,48 +713,18 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
                    volume, 255, 255, 255);
 }
 
-static void video_draw_frame(const uint8_t *y, const uint8_t *cb,
-                             const uint8_t *cr, int width, int height,
-                             int stride, uint8_t *scaled, bool paused,
+static void video_draw_frame(const struct hw_video_frame *frame,
+                             uint8_t *scaled, bool paused,
                              uint32_t position_ms, uint32_t duration_ms,
                              bool overlay_visible)
 {
     unsigned char *planes[3];
-    int draw_width;
-    int draw_height;
-    int x;
-    int y_pos;
 
-    if (y == NULL || cb == NULL || cr == NULL || scaled == NULL ||
-        width <= 0 || height <= 0 || stride < width)
+    if (video_frame_scale(frame, scaled, SCREEN_W, SCREEN_H) < 0)
         return;
-
-    draw_width = SCREEN_W;
-    draw_height = (int)((int64_t)height * SCREEN_W / width);
-    if (draw_height > SCREEN_H)
-    {
-        draw_height = SCREEN_H;
-        draw_width = (int)((int64_t)width * SCREEN_H / height);
-    }
-    draw_width &= ~1;
-    draw_height &= ~1;
-    x = ((SCREEN_W - draw_width) / 2) & ~1;
-    y_pos = ((SCREEN_H - draw_height) / 2) & ~1;
-
     planes[0] = scaled;
     planes[1] = scaled + SCREEN_W * SCREEN_H;
     planes[2] = planes[1] + SCREEN_W * SCREEN_H / 4;
-    rb->memset(planes[0], 16, SCREEN_W * SCREEN_H);
-    rb->memset(planes[1], 128, SCREEN_W * SCREEN_H / 4);
-    rb->memset(planes[2], 128, SCREEN_W * SCREEN_H / 4);
-    video_scale_plane(planes[0] + y_pos * SCREEN_W + x, SCREEN_W,
-                      draw_width, draw_height, y, stride, width, height);
-    video_scale_plane(planes[1] + (y_pos / 2) * (SCREEN_W / 2) + x / 2,
-                      SCREEN_W / 2, draw_width / 2, draw_height / 2,
-                      cb, stride / 2, width / 2, height / 2);
-    video_scale_plane(planes[2] + (y_pos / 2) * (SCREEN_W / 2) + x / 2,
-                      SCREEN_W / 2, draw_width / 2, draw_height / 2,
-                      cr, stride / 2, width / 2, height / 2);
     video_draw_overlay(planes, paused, position_ms, duration_ms,
                        overlay_visible);
     rb->lcd_blit_yuv(planes, 0, 0, SCREEN_W, 0, 0,
@@ -800,17 +739,11 @@ static void video_redraw_frame(struct hw_video_decoder *decoder,
                                uint32_t position_ms, uint32_t duration_ms,
                                bool overlay_visible)
 {
-    const uint8_t *frame_y;
-    const uint8_t *frame_cb;
-    const uint8_t *frame_cr;
-    int width;
-    int height;
-    int stride;
+    struct hw_video_frame frame;
 
-    vdec->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
-                    &width, &height, &stride);
-    video_draw_frame(frame_y, frame_cb, frame_cr, width, height, stride,
-                     scaled, paused, position_ms, duration_ms,
+    if (video_frame_acquire(vdec, decoder, &frame, 1) < 0)
+        return;
+    video_draw_frame(&frame, scaled, paused, position_ms, duration_ms,
                      overlay_visible);
 }
 
@@ -1114,20 +1047,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         }
         if (decoded > 0)
         {
-            const uint8_t *frame_y;
-            const uint8_t *frame_cb;
-            const uint8_t *frame_cr;
-            int width;
-            int height;
-            int stride;
             bool overlay_visible =
                 TIME_BEFORE((*rb->current_tick), overlay_until);
 
-            vdec->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
-                            &width, &height, &stride);
-            video_draw_frame(frame_y, frame_cb, frame_cr, width, height,
-                             stride, scale_buffer, paused, pts_ms,
-                             duration_ms, overlay_visible);
+            video_redraw_frame(decoder, scale_buffer, paused, pts_ms,
+                               duration_ms, overlay_visible);
             displayed_ms = pts_ms;
             have_frame = true;
             overlay_drawn = overlay_visible;
