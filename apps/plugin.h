@@ -84,6 +84,7 @@ int plugin_open(const char *plugin, const char *parameter);
 #include "sound.h"
 #include "audio.h"
 #include "hw_video_decoder.h"
+#include "hw_video_display.h"
 #include "voice_thread.h"
 #include "root_menu.h"
 #include "talk.h"
@@ -1062,6 +1063,9 @@ struct plugin_api {
     void (*settings_apply)(bool read_disk);
 #ifdef HAVE_TAGCACHE
     void (*tagtree_request_reload)(void);
+#endif
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    const struct hw_video_display_api *hw_video_display;
 #endif
 };
 

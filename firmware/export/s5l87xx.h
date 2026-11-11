@@ -424,6 +424,7 @@
 #define CLOCKGATE_H264      98
 #define CLOCKGATE_MPEG4     99
 #define CLOCKGATE_UNK104    104     // it is used by peicore, related to 0x3880_0000
+#define CLOCKGATE_CLCD      105
 #define CLOCKGATE_UNK14_2   107
 
 // #define CLOCKGATE_UNK109    109      // it hangs if we disable it

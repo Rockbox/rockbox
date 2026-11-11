@@ -899,6 +899,9 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_TAGCACHE
     tagtree_request_reload,
 #endif
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    &target_hw_video_display_api,
+#endif
 };
 
 static int plugin_buffer_handle;

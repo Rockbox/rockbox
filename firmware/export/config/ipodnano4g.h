@@ -50,6 +50,10 @@
 /* S5L8720 hardware H.264 and MPEG-4 Part 2 decoders. */
 #ifndef SIMULATOR
 #define HAVE_HW_VIDEO_DECODER (VIDEO_H264 | VIDEO_MPEG4)
+#ifndef BOOTLOADER
+/* CLCD hardware video presentation */
+#define HAVE_HW_VIDEO_DISPLAY
+#endif
 #endif
 
 /* define this if you can invert the colours on your LCD */

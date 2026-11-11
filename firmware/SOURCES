@@ -1681,6 +1681,9 @@ target/arm/s5l8702/ipodnano4g/h264-nano4g.c
 target/arm/s5l8702/ipodnano4g/mpeg4-nano4g.c
 #endif
 #endif
+#ifdef HAVE_HW_VIDEO_DISPLAY
+target/arm/s5l8702/ipodnano4g/clcd-nano4g.c
+#endif
 #endif /* IPOD_NANO4G */
 
 #ifdef IPOD_6G
