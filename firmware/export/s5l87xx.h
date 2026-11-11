@@ -421,6 +421,7 @@
 
 
 /* PWRCON3 - 15 gates (96..110) */
+#define CLOCKGATE_H264      98
 #define CLOCKGATE_UNK104    104     // it is used by peicore, related to 0x3880_0000
 #define CLOCKGATE_UNK14_2   107
 
@@ -450,6 +451,8 @@
 #define CLOCKGATE_SPI2_2    143
 
 #define CLOCKGATE_LCD_2     144     // TBC
+
+#define CLOCKGATE_H264_2    146
 
 // #define CLOCKGATE_UNK145    145
 
@@ -1702,6 +1705,118 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define VPU_CONFIG      VPU_REG(0x118)
 #endif
 
+/* H.264 slice decoder - S5L8720
+ *
+ * Software parses the parameter sets and slice headers through the
+ * block's bit reader; the hardware decodes slice_data() from the current
+ * bit position into frame stores named by address slots, and raises
+ * IRQ_H264 at the end of every slice. */
+#if CONFIG_CPU == S5L8720
+#define H264_BASE           0x38f00000
+#define H264_REG(off)       (*((REG32_PTR_T)(H264_BASE + (off))))
+
+/* Reference lists: entry = Cslot << 8 | Yslot, inverse map indexed by
+ * frame store luma slot (list 0 position) */
+#define H264_INVMAP(i)      H264_REG(0x000 + 4 * (i))
+#define H264_REFLIST(l, i)  H264_REG(0x100 + 0x80 * (l) + 4 * (i))
+/* Temporal direct DistScaleFactor per list 0 entry (12 bits) */
+#define H264_DIST_SCALE(i)  H264_REG(0x200 + 4 * (i))
+/* Prediction weights: packed weight | offset << 8 (luma), two such pairs
+ * (chroma), or four implicit list 0 weights; flags mark a weight of 128 */
+#define H264_WEIGHT(i)      H264_REG(0x400 + 4 * (i))
+#define H264_WEIGHT_FLAGS(i) H264_REG(0x3400 + 4 * (i))
+/* Scaling lists in raster order: 8x8 intra and inter, six 4x4 lists */
+#define H264_SCALE8(l, i)   H264_REG(0x2800 + 0x100 * (l) + 4 * (i))
+#define H264_SCALE4(l, i)   H264_REG(0x2a00 + 0x40 * (l) + 4 * (i))
+
+#define H264_START          H264_REG(0x1000)    /* 1 = decode slice data */
+#define H264_RESET          H264_REG(0x1004)
+#define H264_FIELD_PIC      H264_REG(0x1008)
+#define H264_TOP_FIELD      H264_REG(0x100c)    /* !bottom_field_flag */
+#define H264_DIRECT_SPATIAL H264_REG(0x1010)
+#define H264_MBAFF          H264_REG(0x1014)
+#define H264_CONSTR_INTRA   H264_REG(0x1018)
+#define H264_NAL_REF        H264_REG(0x101c)    /* nal_ref_idc != 0 */
+#define H264_CABAC          H264_REG(0x1020)
+#define H264_CHROMA_QP      H264_REG(0x1024)    /* cb | cr << 5 */
+#define H264_SLICE_QP       H264_REG(0x1028)
+#define H264_SLICE_TYPE     H264_REG(0x102c)    /* 0 P, 1 B, 2 I */
+#define H264_WIDTH_MBS      H264_REG(0x1030)
+#define H264_HEIGHT_MBS     H264_REG(0x1034)
+#define H264_FIRST_MB_Y     H264_REG(0x1038)
+#define H264_FIRST_MB_X     H264_REG(0x103c)
+#define H264_NUM_REF_L0     H264_REG(0x1040)    /* active - 1 */
+#define H264_NUM_REF_L1     H264_REG(0x1044)
+#define H264_COLOC          H264_REG(0x1048)
+#define H264_WEIGHTED_PRED  H264_REG(0x104c)
+#define H264_WEIGHTED_BIPRED H264_REG(0x1050)
+#define H264_LUMA_LOG2WD    H264_REG(0x1054)
+#define H264_CHROMA_LOG2WD  H264_REG(0x1058)
+#define H264_DBF_IDC        H264_REG(0x105c)
+#define H264_DBF_ALPHA      H264_REG(0x1060)    /* 2 * offset_div2 */
+#define H264_DBF_BETA       H264_REG(0x1064)
+#define H264_MV_SLOTS       H264_REG(0x1068)    /* cur | coloc<<8 | w1<<16 | w2<<24 */
+#define H264_OUT_SLOTS      H264_REG(0x106c)    /* Yslot | Cslot << 8 */
+#define H264_STATUS         H264_REG(0x1074)    /* write back to clear */
+#define H264_EG_MODE        H264_REG(0x1078)
+#define H264_EG_RESULT      H264_REG(0x107c)
+#define H264_IRQ_ACK        H264_REG(0x10c0)
+#define H264_IRQ_EN         H264_REG(0x10c4)
+#define H264_CABAC_IDC      H264_REG(0x10cc)
+#define H264_ERR_MASK       H264_REG(0x10d0)
+#define H264_FORMAT         H264_REG(0x10d4)    /* high | chroma_format_idc << 1
+                                                   | transform_8x8 << 3 */
+#define H264_ALT_CTRL       H264_REG(0x10d8)
+#define H264_POSTFILTER     H264_REG(0x10e0)
+#define H264_ALT_SLOTS      H264_REG(0x10e4)
+
+/* Address slots: physical address >> 10 */
+#define H264_SLOT(n)        H264_REG(0x1200 + 4 * (n))
+#define H264_SLOT_BITSTREAM 0       /* low 22 bits only */
+#define H264_SLOT_WORK0     1       /* 64 KiB */
+#define H264_SLOT_WORK1     2       /* 128 KiB */
+#define H264_SLOT_Y(i)      (3 + (i))
+#define H264_SLOT_C(i)      (23 + (i))
+#define H264_SLOT_MV(i)     (43 + (i))
+#define H264_FRAME_STORES   20
+
+/* Bit reader: reading H264_BITS(n) consumes n bits (n = 32 at 0x1400) */
+#define H264_BITS(n)        H264_REG(0x1400 + 4 * ((n) & 31))
+#define H264_BITS_PEEK      H264_REG(0x1480)    /* next 32 bits, kept */
+#define H264_BITS_STATE     H264_REG(0x1508)    /* bit 13: over 32 bits left */
+
+#define H264_NAL_START      H264_REG(0x1600)
+#define H264_NAL_HDR        H264_REG(0x1628)
+#define H264_DMA_CTRL       H264_REG(0x1804)
+#define H264_DMA_SLOT       H264_REG(0x1808)
+#define H264_DMA_START      H264_REG(0x180c)    /* offset in first KiB */
+#define H264_DMA_END        H264_REG(0x1810)
+#define H264_DMA_CFG0       H264_REG(0x1814)
+#define H264_DMA_CFG1       H264_REG(0x1818)
+
+#define H264_RESET_BUSY         (1 << 0)
+#define H264_RESET_ALL          0x7ff
+#define H264_RESET_CORE         0x3e0
+#define H264_RESET_NAL          0xc
+
+#define H264_STATUS_DONE        (1 << 0)
+#define H264_STATUS_ERRORS      0xfe    /* VLC, mb/sub-mb type, cbp,
+                                           intra mode, delta QP, timeout */
+
+#define H264_EG_UE              1
+#define H264_EG_SE              3
+#define H264_EG_READY           (1 << 7)
+#define H264_EG_LONG            (1 << 6)
+
+#define H264_NAL_FOUND          (1 << 8)
+#define H264_NAL_SEARCH         0x801
+
+#define H264_BITS_MORE          (1 << 13)
+
+/* Video engine select: bit 0 set for H.264 */
+#define VDEC_SELECT         (*((REG32_PTR_T)(0x3e000004)))
+#endif
+
 /* Hardware AES crypto unit - S5L8701+ */
 #if CONFIG_CPU==S5L8701
 #define AES_BASE 0x39800000
@@ -2039,6 +2154,9 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define IRQ_UART3       IRQ_UART(3)
 #define IRQ_UART4       IRQ_UART(4)    /* obsolete/not implemented on s5l8702 ??? */
 #define IRQ_ATA         29
+#if CONFIG_CPU == S5L8720
+#define IRQ_H264        35
+#endif
 #define IRQ_SECBOOT     36
 #define IRQ_AES         39
 #define IRQ_SHA         40

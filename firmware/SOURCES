@@ -1672,6 +1672,12 @@ target/arm/s5l8702/ipodnano4g/serial-nano4g.c
 target/arm/s5l8702/ipodnano4g/audio-nano4g.c
 target/arm/s5l8702/ipodnano4g/cscodec-nano4g.c
 #endif
+#if defined(HAVE_HW_VIDEO_DECODER) && !defined(BOOTLOADER)
+target/arm/s5l8702/ipodnano4g/vpu-nano4g.c
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_H264)
+target/arm/s5l8702/ipodnano4g/h264-nano4g.c
+#endif
+#endif
 #endif /* IPOD_NANO4G */
 
 #ifdef IPOD_6G
