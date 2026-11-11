@@ -18,6 +18,7 @@
  *
  ****************************************************************************/
 #include <string.h>
+#include "config.h"
 #include "video_frame.h"
 
 int video_frame_acquire(const struct hw_video_decoder_api *api,
@@ -34,6 +35,7 @@ int video_frame_acquire(const struct hw_video_decoder_api *api,
     return 0;
 }
 
+#ifndef HAVE_HW_VIDEO_DISPLAY
 int video_frame_scale(const struct hw_video_frame *f, uint8_t *out,
                       int width, int height)
 {
@@ -149,3 +151,4 @@ int video_frame_scale(const struct hw_video_frame *f, uint8_t *out,
     }
     return 0;
 }
+#endif

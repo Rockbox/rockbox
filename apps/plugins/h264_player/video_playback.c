@@ -579,7 +579,7 @@ static enum video_input_action video_show_menu(
     return VIDEO_INPUT_NONE;
 }
 
-
+#ifndef HAVE_HW_VIDEO_DISPLAY
 static uint8_t video_clamp_yuv(int value)
 {
     if (value < 0)
@@ -765,6 +765,7 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
     video_yuv_text(planes, volume_right - volume_width, bar_y,
                    volume, 255, 255, 255);
 }
+#endif
 
 /* The hardware decoder and the codec of the video track: H.264 or
  * MPEG-4 Part 2 */
@@ -775,11 +776,53 @@ static int vcodec;
 #define vcodec VIDEO_H264
 #endif
 
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* Fit the frame to the screen and start its transfer, once the previous
+ * transfer has finished. The transfer runs on while the next picture is
+ * decoded; a decoder keeps its last output picture until the next one. */
+static void video_display_hardware(const struct hw_video_frame *frame)
+{
+    const struct hw_video_display_api *hw = rb->hw_video_display;
+    int w, h;
+
+    if (frame->width < 2 || frame->height < 2 ||
+        frame->width > 4096 || frame->height > 4096 || hw->finish() < 0)
+        return;
+    w = SCREEN_W;
+    h = frame->height * SCREEN_W / frame->width;
+    if (h > SCREEN_H)
+    {
+        h = SCREEN_H;
+        w = frame->width * SCREEN_H / frame->height;
+    }
+    w &= ~1;
+    h &= ~1;
+    hw->present(frame, ((SCREEN_W - w) / 2) & ~1,
+                ((SCREEN_H - h) / 2) & ~1, w, h);
+}
+
+/* Wait for the last transfer before its frame goes away */
+static void video_display_finish(void)
+{
+    rb->hw_video_display->finish();
+}
+#endif
+
 static void video_draw_frame(const struct hw_video_frame *frame,
                              uint8_t *scaled, bool paused,
                              uint32_t position_ms, uint32_t duration_ms,
                              bool overlay_visible)
 {
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    /* A frame the display refuses is not shown. The on-screen display is
+     * not drawn over the hardware video. */
+    (void)scaled;
+    (void)paused;
+    (void)position_ms;
+    (void)duration_ms;
+    (void)overlay_visible;
+    video_display_hardware(frame);
+#else
     unsigned char *planes[3];
 
     if (video_frame_scale(frame, scaled, SCREEN_W, SCREEN_H) < 0)
@@ -791,6 +834,7 @@ static void video_draw_frame(const struct hw_video_frame *frame,
                        overlay_visible);
     rb->lcd_blit_yuv(planes, 0, 0, SCREEN_W, 0, 0,
                  SCREEN_W, SCREEN_H);
+#endif
 }
 
 static void video_redraw_frame(struct hw_video_decoder *decoder,
@@ -1069,6 +1113,9 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 sample = video_sample_for_ms(&demux, (uint32_t)target,
                                              &timing);
                 pts_ms = video_pts_ms(&demux, &timing);
+#ifdef HAVE_HW_VIDEO_DISPLAY
+                video_display_finish();
+#endif
                 vdec->close(decoder);
                 decoder = vdec->open(
                     decoder_buffer, decoder_size,
@@ -1250,6 +1297,10 @@ cleanup:
         video_audio_stop();
     if (video_fd >= 0)
         rb->close(video_fd);
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    /* the last picture's transfer reads a decoder frame store */
+    video_display_finish();
+#endif
     if (decoder != NULL)
         vdec->close(decoder);
     rb->pcmbuf_fade(false, false);

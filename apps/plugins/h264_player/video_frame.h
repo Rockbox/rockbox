@@ -29,9 +29,11 @@ int video_frame_acquire(const struct hw_video_decoder_api *api,
                         const struct hw_video_decoder *decoder,
                         struct hw_video_frame *frame, int native);
 
+#ifndef HAVE_HW_VIDEO_DISPLAY
 /* Letterbox into tightly packed I420. Dimensions must be positive and even.
  * Nearest-neighbour sampling of planar, NV12 or NV21 frames. */
 int video_frame_scale(const struct hw_video_frame *frame, uint8_t *output,
                       int width, int height);
+#endif
 
 #endif /* VIDEO_FRAME_H */
