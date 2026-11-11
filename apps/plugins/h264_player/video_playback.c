@@ -766,6 +766,15 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
                    volume, 255, 255, 255);
 }
 
+/* The hardware decoder and the codec of the video track: H.264 or
+ * MPEG-4 Part 2 */
+static const struct hw_video_decoder_api *vdec;
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+static int vcodec;
+#else
+#define vcodec VIDEO_H264
+#endif
+
 static void video_draw_frame(const struct hw_video_frame *frame,
                              uint8_t *scaled, bool paused,
                              uint32_t position_ms, uint32_t duration_ms,
@@ -783,9 +792,6 @@ static void video_draw_frame(const struct hw_video_frame *frame,
     rb->lcd_blit_yuv(planes, 0, 0, SCREEN_W, 0, 0,
                  SCREEN_W, SCREEN_H);
 }
-
-/* The hardware H.264 decoder */
-static const struct hw_video_decoder_api *vdec;
 
 static void video_redraw_frame(struct hw_video_decoder *decoder,
                                uint8_t *scaled, bool paused,
@@ -859,24 +865,32 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "Invalid MP4/M4V file");
         goto cleanup;
     }
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+    vcodec = VIDEO_H264;
+    if (demux.format == MAKEFOURCC('m', 'p', '4', 'v'))
+        vcodec = VIDEO_MPEG4;
+#endif
 #ifndef IPOD_NANO4G
     /* The iPod 6G decoder's limits; the Nano 4G's takes every profile */
-    if (demux.format != MAKEFOURCC('a', 'v', 'c', '1') ||
-        demux.avc_profile != 66 || demux.avc_level > VIDEO_MAX_LEVEL ||
-        demux.width == 0 || demux.height == 0 ||
-        demux.width > VIDEO_MAX_WIDTH || demux.height > VIDEO_MAX_HEIGHT ||
-        demux.nalu_len_size < 1 || demux.nalu_len_size > 4)
+    if (vcodec == VIDEO_H264 &&
+        (demux.format != MAKEFOURCC('a', 'v', 'c', '1') ||
+         demux.avc_profile != 66 || demux.avc_level > VIDEO_MAX_LEVEL ||
+         demux.width == 0 || demux.height == 0 ||
+         demux.width > VIDEO_MAX_WIDTH || demux.height > VIDEO_MAX_HEIGHT ||
+         demux.nalu_len_size < 1 || demux.nalu_len_size > 4))
     {
         rb->splashf(HZ * 3, ID2P(LANG_ERROR_FORMATSTR),
                     "Need H.264 Baseline <= L3.0\nMax 640x480");
         goto cleanup;
     }
 #endif
-    vdec = rb->get_hw_decoder(VIDEO_H264);
-    if (vdec == NULL)
+    vdec = rb->get_hw_decoder(vcodec);
+    if (vdec == NULL || demux.width == 0 || demux.height == 0)
     {
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
-                    "H.264 decoder init failed");
+                    vcodec == VIDEO_H264 ?
+                    "H.264 decoder init failed" :
+                    "MPEG-4 Simple Profile only");
         goto cleanup;
     }
     if (!video_tables_sane(&demux))
@@ -949,7 +963,9 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         demux.codecdata_len) < 0)
     {
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
-                    "H.264 decoder init failed");
+                    vcodec == VIDEO_H264 ?
+                    "H.264 decoder init failed" :
+                    "MPEG-4 Simple Profile only");
         goto cleanup;
     }
     video_fd = rb->open(filepath, O_RDONLY);
@@ -1063,7 +1079,9 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                                     demux.codecdata_len) < 0)
                 {
                     rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
-                                "H.264 seek failed");
+                                vcodec == VIDEO_H264 ?
+                                "H.264 decoder init failed" :
+                                "MPEG-4 Simple Profile only");
                     goto cleanup;
                 }
                 if (have_audio)
@@ -1165,19 +1183,21 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             continue;
         if (end_of_video)
             break;
-        /* A held picture; errors resume at the next IDR picture on the
-         * Nano 4G. */
-        if (decoded == 0 && vdec->drain &&
+        /* A held picture; H.264 errors resume at the next IDR picture on
+         * the Nano 4G. */
+        if (decoded == 0 && vcodec == VIDEO_H264 && vdec->drain &&
             lead < VIDEO_PTS_RING - 1)
             lead++;
-#ifndef IPOD_NANO4G
+#ifdef IPOD_NANO4G
+        if (decoded < 0 && vcodec != VIDEO_H264)
+#else
         if (decoded < 0)
+#endif
         {
-            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
-                        "VPU sample decode failed");
+            error_splashf(HZ * 2, "VPU sample %lu failed (%d)",
+                          (unsigned long)sample, decoded);
             goto cleanup;
         }
-#endif
         if (decoded > 0)
         {
             uint32_t clock_ms = audio_master ? video_pcm_get_clock_ms() :
@@ -1201,7 +1221,9 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 overlay_drawn = overlay_visible;
             }
         }
-        if (have_audio && decoded != 0)
+        /* Advance the audio unless the decoder holds the picture */
+        if (have_audio && (decoded != 0 || vcodec != VIDEO_H264 ||
+                           !vdec->drain))
         {
             video_pcm_set_limit_ms(end_ms);
             if (have_frame && video_audio_ready())

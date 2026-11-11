@@ -21,6 +21,19 @@
 #include "plugin.h"
 #include "video_playback.h"
 
+#include <stdarg.h>
+
+void error_splashf(int ticks, const char *fmt, ...)
+{
+    char msg[64];
+    va_list ap;
+
+    va_start(ap, fmt);
+    rb->vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    rb->splashf(ticks, ID2P(LANG_ERROR_FORMATSTR), msg);
+}
+
 enum plugin_status plugin_start(const void *parameter)
 {
     const char *path = parameter;

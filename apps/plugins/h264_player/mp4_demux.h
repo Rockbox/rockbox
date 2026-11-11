@@ -53,21 +53,22 @@ struct mp4v_stsc_entry {
 
 struct mp4v_demux_res {
     /* Video format */
-    uint32_t format;         /* fourcc: 'avc1' etc. */
+    uint32_t format;         /* fourcc: 'avc1', 'mp4v' etc. */
     uint16_t width;          /* coded width from avc1 sample entry */
     uint16_t height;         /* coded height from avc1 sample entry */
     uint16_t display_width;  /* display width from tkhd (PAR-adjusted) */
     uint16_t display_height; /* display height from tkhd */
     uint32_t timescale;      /* from mdhd */
 
-    /* avcC decoder config (SPS + PPS) */
+    /* avcC decoder config (SPS + PPS), or for mp4v the esds
+     * DecoderSpecificInfo (VOL header) */
     uint8_t  avc_profile;
     uint8_t  avc_level;
     uint8_t  nalu_len_size;  /* length field size (1-4 bytes, typically 4) */
     uint8_t  num_sps;
     uint8_t  num_pps;
     uint32_t codecdata_len;
-    uint8_t  codecdata[MP4V_MAX_CODECDATA]; /* raw avcC data */
+    uint8_t  codecdata[MP4V_MAX_CODECDATA]; /* raw avcC / VOL data */
 
     /* Sample sizes (stsz) */
     uint32_t num_samples;

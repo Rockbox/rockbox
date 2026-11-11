@@ -25,6 +25,10 @@
  */
 
 #include <stddef.h>
+#include "gcc_extensions.h"
+
+/* Show a formatted diagnostic with the translated error prefix. */
+void error_splashf(int ticks, const char *fmt, ...) ATTRIBUTE_PRINTF(2, 3);
 
 /* Play a validated H.264 Baseline/AAC-LC MP4 from caller-owned memory.
  * The caller must retain the plugin audio buffer until this function returns.

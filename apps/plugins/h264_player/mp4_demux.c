@@ -216,7 +216,13 @@ static bool read_chunk_avcc(struct mp4_parse_ctx *ctx, size_t chunk_len)
     return true;
 }
 
-/* Parse stsd for video: expects avc1 sample entry */
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len,
+                            uint8_t *dst, uint32_t *dst_len, size_t cap);
+#endif
+
+/* Parse stsd for video: expects avc1 sample entry, or mp4v with a
+ * hardware MPEG-4 decoder */
 static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
     size_t size_remaining;
@@ -242,7 +248,11 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
             return false;
 
         if (format == MAKEFOURCC('a','v','c','1')
-            || format == MAKEFOURCC('a','v','c','3'))
+            || format == MAKEFOURCC('a','v','c','3')
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+            || format == MAKEFOURCC('m','p','4','v')
+#endif
+           )
         {
             if (entry_remaining < 78)
                 return false;
@@ -266,7 +276,7 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
             stream_skip(&ctx->stream, 50);
             entry_remaining -= 50;
 
-            /* Walk sub-boxes looking for avcC */
+            /* Walk sub-boxes looking for avcC, or esds for mp4v */
             while (entry_remaining > 8)
             {
                 uint32_t sub_len = stream_read_uint32(&ctx->stream);
@@ -280,6 +290,16 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
                     if (!read_chunk_avcc(ctx, sub_len))
                         return false;
                 }
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+                else if (sub_id == MAKEFOURCC('e','s','d','s') &&
+                         format == MAKEFOURCC('m','p','4','v'))
+                {
+                    if (!read_chunk_esds(ctx, sub_len, ctx->res->codecdata,
+                                         &ctx->res->codecdata_len,
+                                         MP4V_MAX_CODECDATA))
+                        return false;
+                }
+#endif
                 else
                 {
                     stream_skip(&ctx->stream, sub_len - 8);
@@ -324,9 +344,15 @@ static uint32_t read_mp4_descr_length(struct mp4_stream *s)
     return length;
 }
 
-/* Parse esds box - extract AudioSpecificConfig for AAC decoder init.
+/* Parse esds box - extract the DecoderSpecificInfo: the AudioSpecificConfig
+ * for the AAC decoder, or the VOL header of MPEG-4 Part 2 video.
  * Ported from libm4a/demux.c:95-154. */
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len,
+                            uint8_t *dst, uint32_t *dst_len, size_t cap)
+#else
 static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len)
+#endif
 {
     off_t box_end;
     uint8_t tag;
@@ -380,11 +406,19 @@ static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
     if (tag == 0x05 && descr_len > 0)
     {
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+        if (descr_len > cap)
+            descr_len = cap;
+
+        *dst_len = descr_len;
+        stream_read(&ctx->stream, dst, descr_len);
+#else
         if (descr_len > sizeof(ctx->res->audio_codecdata))
             descr_len = sizeof(ctx->res->audio_codecdata);
 
         ctx->res->audio_codecdata_len = descr_len;
         stream_read(&ctx->stream, ctx->res->audio_codecdata, descr_len);
+#endif
     }
 
     /* Skip any trailing descriptors (SLConfigDescriptor etc.) */
@@ -461,7 +495,14 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
                 if (sub_id == MAKEFOURCC('e','s','d','s'))
                 {
+#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
+                    if (!read_chunk_esds(ctx, sub_len,
+                                         ctx->res->audio_codecdata,
+                                         &ctx->res->audio_codecdata_len,
+                                         sizeof(ctx->res->audio_codecdata)))
+#else
                     if (!read_chunk_esds(ctx, sub_len))
+#endif
                         return false;
                 }
                 else
