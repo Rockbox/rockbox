@@ -1436,10 +1436,11 @@ done:
     return 0;
 }
 
-int mp4v_get_sample_offset(const struct mp4v_demux_res *res,
-                           uint32_t sample_index,
-                           uint32_t *offset_out,
-                           uint32_t *size_out)
+static int sample_offset(const struct mp4v_demux_res *res,
+                         struct mp4v_sample_cursor *cursor,
+                         uint32_t sample_index,
+                         uint32_t *offset_out,
+                         uint32_t *size_out)
 {
     uint32_t chunk_index = 0;
     uint32_t sample_in_chunk = 0;
@@ -1520,6 +1521,52 @@ int mp4v_get_sample_offset(const struct mp4v_demux_res *res,
         chunk_offset + *size_out > res->file_size)
         return -1;
     *offset_out = (uint32_t)chunk_offset;
+    if (cursor)
+        *cursor = (struct mp4v_sample_cursor){res, sample_index, i,
+                      chunk_index, sample_in_chunk, *offset_out, *size_out};
+    return 0;
+}
+
+int mp4v_get_sample_offset(const struct mp4v_demux_res *res,
+                           uint32_t sample_index, uint32_t *offset, uint32_t *size)
+{
+    return sample_offset(res, NULL, sample_index, offset, size);
+}
+
+int mp4v_get_sample_cached(const struct mp4v_demux_res *res,
+                          struct mp4v_sample_cursor *cursor, uint32_t sample,
+                          uint32_t *offset, uint32_t *size)
+{
+    if (!res || !cursor || !offset || !size) return -1;
+    if (cursor->owner != res || cursor->sample == UINT32_MAX ||
+        sample != cursor->sample + 1)
+        return sample_offset(res, cursor, sample, offset, size);
+    if (!res->sample_sizes || !res->stsc || !res->chunk_offsets ||
+        sample >= res->num_samples || sample >= res->sample_sizes_cap ||
+        cursor->run >= res->num_stsc || res->num_stsc > res->stsc_cap ||
+        res->num_stco > res->chunk_offsets_cap)
+        return -1;
+    struct mp4v_sample_cursor next = *cursor;
+    uint64_t position = (uint64_t)next.offset + next.size;
+    next.in_chunk++;
+    if (next.in_chunk >= res->stsc[next.run].samples_per_chunk)
+    {
+        next.in_chunk = 0;
+        if (++next.chunk >= res->num_stco) return -1;
+        if (next.run + 1 < res->num_stsc &&
+            res->stsc[next.run + 1].first_chunk == next.chunk + 1)
+            next.run++;
+        if (!res->stsc[next.run].samples_per_chunk) return -1;
+        position = res->chunk_offsets[next.chunk];
+    }
+    next.size = res->sample_sizes[sample];
+    if (position + next.size > res->file_size || position > UINT32_MAX)
+        return -1;
+    next.sample = sample;
+    next.offset = position;
+    *offset = next.offset;
+    *size = next.size;
+    *cursor = next;
     return 0;
 }
 

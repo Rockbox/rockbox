@@ -141,6 +141,16 @@ int mp4v_get_sample_offset(const struct mp4v_demux_res *res,
                            uint32_t *offset_out,
                            uint32_t *size_out);
 
+/* A caller-owned sequential cursor avoids rescanning stsc and summing the
+ * same chunk prefixes for every picture. Zero-initialize after opening. */
+struct mp4v_sample_cursor {
+    const struct mp4v_demux_res *owner;
+    uint32_t sample, run, chunk, in_chunk, offset, size;
+};
+int mp4v_get_sample_cached(const struct mp4v_demux_res *res,
+                          struct mp4v_sample_cursor *cursor, uint32_t sample,
+                          uint32_t *offset, uint32_t *size);
+
 /* Check if video sample N is a keyframe (sync sample).
  * Returns true if it's a keyframe or if no stss table exists
  * (meaning all samples are sync samples). */

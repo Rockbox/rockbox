@@ -70,6 +70,13 @@ static volatile bool audio_is_ready;
 static volatile bool audio_is_playing;
 static volatile bool audio_has_error;
 static bool audio_initialized;
+/* AAC frames decoded before a seek target, and zero frames before the
+ * first decoded one, so that the audio clock matches the target. */
+#define AUDIO_AAC_FRAME        1024
+static uint32_t audio_lead_trim;
+static uint32_t audio_seek_goal_frames;
+static uint32_t audio_discard_frames;
+static uint32_t audio_padding_frames;
 
 size_t video_audio_workspace_size(const struct mp4v_demux_res *demux)
 {
@@ -217,6 +224,13 @@ static bool audio_seek_buffer(size_t position)
 
 static void audio_seek_complete(void)
 {
+    /* AAC's sparse seek index can return an earlier packet. Discard that
+     * pre-roll instead of assigning it the requested PCM clock position. */
+    uint32_t first = (uint64_t)video_id3.elapsed * audio_sample_rate / 1000;
+    if (!first)
+        first = MAX(audio_lead_trim, AUDIO_AAC_FRAME);
+    audio_discard_frames = first < audio_seek_goal_frames ?
+        audio_seek_goal_frames - first : 0;
 }
 
 static void audio_set_elapsed(unsigned long elapsed)
@@ -296,6 +310,8 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
 {
     int consumed = 0;
 
+    consumed = MIN((uint32_t)count, audio_discard_frames);
+    audio_discard_frames -= consumed;
     while (consumed < count && audio_action != CODEC_ACTION_HALT)
     {
         int frames;
@@ -430,7 +446,23 @@ static void audio_codec_worker(void)
                                             PRIORITY_PLAYBACK - 4);
 #endif
 
-    status = rb->codec_load_file("aac", &video_ci);
+    /* Silence up to the first decoded frame after a seek near the start */
+    rb->memset(audio_pcm, 0, sizeof(audio_pcm));
+    while (audio_padding_frames && audio_action != CODEC_ACTION_HALT)
+    {
+        while (audio_paused && audio_action != CODEC_ACTION_HALT)
+            rb->sleep(1);
+        if (audio_action == CODEC_ACTION_HALT)
+            break;
+        int written = video_pcm_write(audio_pcm,
+                                      MIN(audio_padding_frames,
+                                          AUDIO_PCM_FRAMES));
+        audio_padding_frames -= written;
+        if (!written)
+            rb->sleep(1);
+    }
+    status = audio_action == CODEC_ACTION_HALT ? -1 :
+        rb->codec_load_file("aac", &video_ci);
     if (status >= 0)
         status = rb->codec_run_proc();
     rb->codec_close();
@@ -439,6 +471,9 @@ static void audio_codec_worker(void)
 #endif
     if (status < 0 && audio_action != CODEC_ACTION_HALT)
         audio_has_error = true;
+    /* Let the queued samples play out, then end the mixer stream. */
+    if (status >= 0 && audio_action != CODEC_ACTION_HALT)
+        video_pcm_end();
     audio_is_ready = true;
     audio_is_playing = false;
 }
@@ -487,6 +522,8 @@ int video_audio_init(const char *filepath,
     video_id3.codectype = AFMT_MP4_AAC;
     video_id3.frequency = demux->audio_sample_rate;
     video_id3.lead_trim = demux->audio_lead_trim;
+    audio_lead_trim = demux->audio_lead_trim;
+    audio_seek_goal_frames = audio_discard_frames = audio_padding_frames = 0;
 
     audio_codec_api_init();
     video_ci.filesize = audio_file_size;
@@ -527,13 +564,37 @@ void video_audio_resume(void)
 
 void video_audio_seek(uint32_t target_ms)
 {
-    if (!audio_initialized || !audio_is_playing)
+    bool was_paused = audio_paused;
+    uint32_t first = MAX(AUDIO_AAC_FRAME, audio_lead_trim);
+
+    if (!audio_initialized)
         return;
 
+    /* Join the producer before flushing: it may be blocked inserting an
+     * old AAC frame into the full ring. This also restarts audio that has
+     * reached its end. */
+    audio_action = CODEC_ACTION_HALT;
+    audio_paused = false;
+    rb->codec_thread_do_callback(NULL, NULL);
+    audio_is_playing = false;
     audio_is_ready = false;
-    audio_seek_target_ms = target_ms;
+    audio_has_error = false;
+    audio_file_buffer_length = 0;
+    video_ci.curpos = 0;
+    video_id3.offset = 0;
+    audio_seek_goal_frames = (uint64_t)target_ms * audio_sample_rate / 1000 +
+                             audio_lead_trim;
+    /* Start at least one AAC frame early to rebuild the overlap state. */
+    video_id3.elapsed = audio_seek_goal_frames > AUDIO_AAC_FRAME ?
+        (uint64_t)(audio_seek_goal_frames - AUDIO_AAC_FRAME) * 1000 /
+        audio_sample_rate : 0;
+    audio_discard_frames = !video_id3.elapsed &&
+        audio_seek_goal_frames > first ? audio_seek_goal_frames - first : 0;
+    audio_padding_frames = !video_id3.elapsed &&
+        first > audio_seek_goal_frames ? first - audio_seek_goal_frames : 0;
     video_pcm_flush(target_ms, audio_sample_rate);
-    audio_action = CODEC_ACTION_SEEK_TIME;
+    video_audio_play();
+    audio_paused = was_paused;
 }
 
 void video_audio_stop(void)
