@@ -22,6 +22,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "hw_video_frame.h"
 
 struct hw_video_decoder;
 
@@ -42,6 +43,14 @@ struct hw_video_decoder_api
                       const uint8_t **y, const uint8_t **cb,
                       const uint8_t **cr, int *w, int *h, int *stride);
     void (*close)(struct hw_video_decoder *decoder);
+    /* Optional: the last picture without conversion to planar 4:2:0.
+     * Returns 0, or a negative value when there is no picture. */
+    int (*get_native_frame)(const struct hw_video_decoder *decoder,
+                            struct hw_video_frame *frame);
+    /* Optional, for decoders that hold pictures for output reordering:
+     * at the end of the stream, output one held picture. Returns 1 when a
+     * picture is ready for get_frame(), 0 when none is left. */
+    int (*drain)(struct hw_video_decoder *decoder);
 };
 
 /* The decoder of codec (one of the VIDEO_* bits of HAVE_HW_VIDEO_DECODER),
