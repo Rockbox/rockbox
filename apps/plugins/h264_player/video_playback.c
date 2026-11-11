@@ -53,6 +53,7 @@
 #include "video_playback.h"
 #include "lib/helper.h"
 #include "video_frame.h"
+#include "lib/configfile.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -132,6 +133,14 @@ struct video_read_cache
     uint8_t *buffer;
     uint32_t capacity, file_size, offset, count, used;
 };
+
+#ifdef HAVE_HW_VIDEO_DISPLAY
+static int video_flip; /* hardware picture turned by 180 degrees */
+static struct configdata video_config[] = {
+    { TYPE_INT, 0, 1, { .int_p = &video_flip }, "flip hardware video", NULL },
+};
+#define VIDEO_CONFIG "h264-player.cfg"
+#endif
 
 static const uint8_t *video_read_packet(struct video_read_cache *cache,
                                        int fd, uint32_t offset, uint32_t size)
@@ -606,7 +615,19 @@ enum video_menu_item
 {
     VIDEO_MENU_RESUME = 0,
     VIDEO_MENU_QUIT,
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    VIDEO_MENU_FLIP,
+#endif
 };
+
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* Pass the saved orientation to a display that can turn its picture. */
+static void video_apply_flip(void)
+{
+    if (rb->hw_video_display->set_flip)
+        rb->hw_video_display->set_flip(video_flip);
+}
+#endif
 
 static enum video_input_action video_show_menu(
     bool *paused, long *start_tick, long *pause_started, bool have_audio,
@@ -617,7 +638,11 @@ static enum video_input_action video_show_menu(
 
     MENUITEM_STRINGLIST(menu, "H.264 Player", NULL,
                         ID2P(LANG_RESUME_PLAYBACK),
-                        ID2P(LANG_MENU_QUIT));
+                        ID2P(LANG_MENU_QUIT)
+#ifdef HAVE_HW_VIDEO_DISPLAY
+                        , ID2P(LANG_H264_HARDWARE_VIDEO_SIDE)
+#endif
+                        );
 
     video_set_paused(true, paused, start_tick, pause_started, have_audio,
                      cpu_boosted);
@@ -628,6 +653,22 @@ static enum video_input_action video_show_menu(
         return VIDEO_INPUT_USB;
     if (selection == VIDEO_MENU_QUIT)
         return VIDEO_INPUT_EXIT;
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    if (selection == VIDEO_MENU_FLIP)
+    {
+        static const struct opt_items flip_options[] = {
+            { STR(LANG_LEFT) },
+            { STR(LANG_RIGHT) }
+        };
+        bool usb = rb->set_option(rb->str(LANG_H264_HARDWARE_VIDEO_SIDE),
+                                  &video_flip, RB_INT, flip_options, 2,
+                                  NULL);
+        configfile_save(VIDEO_CONFIG, video_config, ARRAYLEN(video_config), 1);
+        video_apply_flip();
+        if (usb)
+            return VIDEO_INPUT_USB;
+    }
+#endif
     if (resume_after)
         video_set_paused(false, paused, start_tick, pause_started,
                          have_audio, cpu_boosted);
@@ -1016,6 +1057,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         return -1;
 
     rb->splash(0, "Loading video...");
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    video_flip = 0;
+    configfile_load(VIDEO_CONFIG, video_config, ARRAYLEN(video_config), 1);
+    video_apply_flip();
+#endif
     rb->cpu_boost(true);
     cpu_boosted = true;
     /* Keep the screen on while the movie loads and plays */
