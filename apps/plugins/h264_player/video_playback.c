@@ -579,7 +579,7 @@ static enum video_input_action video_show_menu(
     return VIDEO_INPUT_NONE;
 }
 
-#ifndef HAVE_HW_VIDEO_DISPLAY
+
 static uint8_t video_clamp_yuv(int value)
 {
     if (value < 0)
@@ -765,7 +765,6 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
     video_yuv_text(planes, volume_right - volume_width, bar_y,
                    volume, 255, 255, 255);
 }
-#endif
 
 /* The hardware decoder and the codec of the video track: H.264 or
  * MPEG-4 Part 2 */
@@ -801,6 +800,55 @@ static void video_display_hardware(const struct hw_video_frame *frame)
                 ((SCREEN_H - h) / 2) & ~1, w, h);
 }
 
+/* The OSD's rows of the landscape screen, as an RGB565 strip the hardware
+ * display shows over the video. */
+#define OSD_ROWS 34
+static uint16_t osd_strip[SCREEN_W * OSD_ROWS] __attribute__((aligned(32)));
+
+static inline int osd_clip(int v)
+{
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+/* Draw the OSD into 'scaled' (only its bottom rows are touched) and
+ * convert those rows to the strip, or remove the strip. */
+static void video_hw_overlay(uint8_t *scaled, bool paused,
+                             uint32_t position_ms, uint32_t duration_ms,
+                             bool visible)
+{
+    const struct hw_video_display_api *hw = rb->hw_video_display;
+    unsigned char *planes[3] = { scaled, scaled + SCREEN_W * SCREEN_H,
+                                 scaled + SCREEN_W * SCREEN_H * 5 / 4 };
+    int top = SCREEN_H - OSD_ROWS;
+
+    if (!hw->set_overlay)
+        return;
+    if (!visible)
+    {
+        hw->set_overlay(NULL, 0, 0);
+        return;
+    }
+    video_draw_overlay(planes, paused, position_ms, duration_ms, true);
+    for (int y = 0; y < OSD_ROWS; y++)
+    {
+        const uint8_t *py = planes[0] + (top + y) * SCREEN_W;
+        const uint8_t *pu = planes[1] + (top + y) / 2 * (SCREEN_W / 2);
+        const uint8_t *pv = planes[2] + (top + y) / 2 * (SCREEN_W / 2);
+        uint16_t *out = osd_strip + y * SCREEN_W;
+        for (int x = 0; x < SCREEN_W; x++)
+        {
+            /* BT.601 limited range */
+            int c = (py[x] - 16) * 298, d = pu[x / 2] - 128;
+            int e = pv[x / 2] - 128;
+            int r = osd_clip((c + 409 * e + 128) >> 8);
+            int g = osd_clip((c - 100 * d - 208 * e + 128) >> 8);
+            int b = osd_clip((c + 516 * d + 128) >> 8);
+            out[x] = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+        }
+    }
+    hw->set_overlay(osd_strip, top, OSD_ROWS);
+}
+
 /* Wait for the last transfer before its frame goes away */
 static void video_display_finish(void)
 {
@@ -814,13 +862,11 @@ static void video_draw_frame(const struct hw_video_frame *frame,
                              bool overlay_visible)
 {
 #ifdef HAVE_HW_VIDEO_DISPLAY
-    /* A frame the display refuses is not shown. The on-screen display is
-     * not drawn over the hardware video. */
-    (void)scaled;
-    (void)paused;
-    (void)position_ms;
-    (void)duration_ms;
-    (void)overlay_visible;
+    /* The on-screen display goes over the hardware video as an overlay
+     * strip where the display has one. A frame the display refuses is not
+     * shown. */
+    video_hw_overlay(scaled, paused, position_ms, duration_ms,
+                     overlay_visible);
     video_display_hardware(frame);
 #else
     unsigned char *planes[3];
@@ -1300,6 +1346,8 @@ cleanup:
 #ifdef HAVE_HW_VIDEO_DISPLAY
     /* the last picture's transfer reads a decoder frame store */
     video_display_finish();
+    if (rb->hw_video_display->set_overlay)
+        rb->hw_video_display->set_overlay(NULL, 0, 0);
 #endif
     if (decoder != NULL)
         vdec->close(decoder);
