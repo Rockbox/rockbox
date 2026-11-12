@@ -904,6 +904,18 @@ static void video_redraw_frame(struct hw_video_decoder *decoder,
                      overlay_visible);
 }
 
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+/* The backlight thread wakes the LCD asynchronously. Pictures drawn before
+ * it is awake are lost, so wait for it before the first one. */
+static bool video_display_wake(void)
+{
+    rb->backlight_on();
+    for (int i = 0; i < 2 * HZ && !rb->lcd_active(); i++)
+        rb->sleep(1);
+    return rb->lcd_active();
+}
+#endif
+
 int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
 {
     static struct mp4v_demux_res demux;
@@ -957,6 +969,13 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     rb->splash(0, "Loading video...");
     rb->cpu_boost(true);
     cpu_boosted = true;
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!video_display_wake())
+    {
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "LCD did not wake");
+        goto cleanup;
+    }
+#endif
     rb->memset(&demux, 0, sizeof(demux));
     if (mp4v_demux_open(filepath, &demux,
                         probe_video_sample, 1,

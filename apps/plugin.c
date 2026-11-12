@@ -902,6 +902,9 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_HW_VIDEO_DISPLAY
     &target_hw_video_display_api,
 #endif
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    lcd_active,
+#endif
 };
 
 static int plugin_buffer_handle;

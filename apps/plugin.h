@@ -1067,6 +1067,9 @@ struct plugin_api {
 #ifdef HAVE_HW_VIDEO_DISPLAY
     const struct hw_video_display_api *hw_video_display;
 #endif
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    bool (*lcd_active)(void);
+#endif
 };
 
 /* plugin header */
