@@ -439,6 +439,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
     size_t size_remaining;
     uint32_t numentries, i;
+    uint16_t version;
 
     if (chunk_len < 16)
         return false;
@@ -468,8 +469,10 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             stream_skip(&ctx->stream, 8);
             entry_remaining -= 8;
 
-            /* reserved(8) */
-            stream_skip(&ctx->stream, 8);
+            /* version(2) + revision(2) + vendor(4): QuickTime sound
+               description versions 1 and 2 append 16 and 36 bytes */
+            version = stream_read_uint16(&ctx->stream);
+            stream_skip(&ctx->stream, 6);
             entry_remaining -= 8;
 
             /* channelCount(2) + sampleSize(2) + compressionID(2) +
@@ -483,6 +486,16 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                 ctx->res->audio_sample_rate = sr_fp >> 16;
             }
             entry_remaining -= 4;
+
+            if (version == 1 || version == 2)
+            {
+                uint32_t extra = version == 1 ? 16 : 36;
+
+                if (entry_remaining < extra)
+                    return false;
+                stream_skip(&ctx->stream, extra);
+                entry_remaining -= extra;
+            }
 
             /* Walk sub-boxes for esds */
             while (entry_remaining > 8)
@@ -504,6 +517,12 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                     if (!read_chunk_esds(ctx, sub_len))
 #endif
                         return false;
+                }
+                else if (sub_id == MAKEFOURCC('w','a','v','e'))
+                {
+                    /* QuickTime keeps esds inside wave: walk its children */
+                    entry_remaining -= 8;
+                    continue;
                 }
                 else
                 {
