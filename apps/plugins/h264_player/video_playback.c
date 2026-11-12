@@ -185,7 +185,7 @@ static void *video_pool_take(struct video_pool *pool, size_t size,
 
 static bool video_tables_sane(const struct mp4v_demux_res *demux)
 {
-    uint64_t timed_samples = 0;
+    uint64_t timed_samples = 0, ticks = 0;
     uint32_t i;
     bool video_sane =
         demux->num_samples > 0 &&
@@ -215,15 +215,19 @@ static bool video_tables_sane(const struct mp4v_demux_res *demux)
     for (i = 0; i < demux->num_stts; i++)
     {
         if (demux->stts[i].sample_count == 0 ||
-            demux->stts[i].sample_delta == 0 ||
-            (uint64_t)demux->stts[i].sample_delta * VIDEO_MAX_FPS <
-                demux->timescale)
+            demux->stts[i].sample_delta == 0)
             return false;
         timed_samples += demux->stts[i].sample_count;
         if (timed_samples > demux->num_samples)
             return false;
+        ticks += (uint64_t)demux->stts[i].sample_count *
+                 demux->stts[i].sample_delta;
     }
-    return timed_samples == demux->num_samples;
+    /* Variable frame rate files have single frames faster than the limit;
+     * only the average rate must stay within it */
+    return timed_samples == demux->num_samples &&
+           ticks * VIDEO_MAX_FPS >= (uint64_t)demux->timescale *
+                                    demux->num_samples;
 }
 
 /* Validate the actual video mapping after the second, full table pass.  The
