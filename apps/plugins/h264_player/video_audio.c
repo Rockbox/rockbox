@@ -77,6 +77,13 @@ static uint32_t audio_lead_trim;
 static uint32_t audio_seek_goal_frames;
 static uint32_t audio_discard_frames;
 static uint32_t audio_padding_frames;
+/* A Matroska audio track: the codec reads an MP4 header in memory in front
+ * of the file, and the track may start after the movie timeline. */
+static const uint8_t *audio_prefix;
+static uint32_t audio_prefix_size;
+static uint32_t audio_physical_size;
+static uint32_t audio_start_ms;
+static uint32_t audio_padding_ms;
 
 size_t video_audio_workspace_size(const struct mp4v_demux_res *demux)
 {
@@ -107,14 +114,51 @@ static void *audio_codec_get_buffer(size_t *size)
     return audio_codec_workspace;
 }
 
+/* Read from the codec's view of the file: the prefix, then the file. */
+static ssize_t audio_source_read(off_t position, void *destination,
+                                 size_t size)
+{
+    uint64_t total = (uint64_t)audio_prefix_size + audio_physical_size;
+    uint64_t pos = position;
+    size_t copied = 0;
+
+    if (pos > total)
+        return -1;
+    size = MIN(size, total - pos);
+    if (pos < audio_prefix_size)
+    {
+        copied = MIN(size, audio_prefix_size - pos);
+        rb->memcpy(destination, audio_prefix + pos, copied);
+        pos += copied;
+    }
+    if (copied < size)
+    {
+        if (rb->lseek(audio_fd, pos - audio_prefix_size, SEEK_SET) !=
+            (off_t)(pos - audio_prefix_size))
+            return -1;
+        while (copied < size)
+        {
+            ssize_t n = rb->read(audio_fd, (uint8_t *)destination + copied,
+                                 size - copied);
+
+            if (n < 0)
+                return -1;
+            if (n == 0)
+                break;
+            copied += n;
+        }
+    }
+    return copied;
+}
+
 static bool audio_refill(off_t position)
 {
     ssize_t count;
 
-    if (position < 0 || position > audio_file_size ||
-        rb->lseek(audio_fd, position, SEEK_SET) < 0)
+    if (position < 0 || position > audio_file_size)
         return false;
-    count = rb->read(audio_fd, audio_file_buffer, sizeof(audio_file_buffer));
+    count = audio_source_read(position, audio_file_buffer,
+                              sizeof(audio_file_buffer));
     if (count < 0)
         return false;
     audio_file_buffer_offset = position;
@@ -446,18 +490,25 @@ static void audio_codec_worker(void)
                                             PRIORITY_PLAYBACK - 4);
 #endif
 
-    /* Silence up to the first decoded frame after a seek near the start */
+    /* Silence up to the first decoded frame after a seek near the start,
+     * and before an audio track that starts after the movie timeline */
+    uint64_t padding = audio_padding_frames +
+        (uint64_t)audio_padding_ms * audio_sample_rate / 1000u;
+
     rb->memset(audio_pcm, 0, sizeof(audio_pcm));
-    while (audio_padding_frames && audio_action != CODEC_ACTION_HALT)
+    while (padding && audio_action != CODEC_ACTION_HALT)
     {
         while (audio_paused && audio_action != CODEC_ACTION_HALT)
             rb->sleep(1);
         if (audio_action == CODEC_ACTION_HALT)
             break;
         int written = video_pcm_write(audio_pcm,
-                                      MIN(audio_padding_frames,
-                                          AUDIO_PCM_FRAMES));
-        audio_padding_frames -= written;
+                                      MIN(padding, AUDIO_PCM_FRAMES));
+        padding -= written;
+        /* A long silence is ready to play like decoded audio */
+        if (video_pcm_buffered_samples() >=
+            audio_sample_rate * AUDIO_START_BUFFER_MS / 1000)
+            audio_is_ready = true;
         if (!written)
             rb->sleep(1);
     }
@@ -497,12 +548,19 @@ int video_audio_init(const char *filepath,
     if (audio_fd < 0)
         return -1;
     audio_file_size = rb->ffilesize(audio_fd);
-    if (audio_file_size <= 0)
+    if (audio_file_size <= 0 ||
+        (uint64_t)audio_file_size > UINT32_MAX - demux->audio_prefix_size ||
+        (demux->audio_prefix_size && demux->audio_prefix == NULL))
     {
         rb->close(audio_fd);
         audio_fd = -1;
         return -1;
     }
+    audio_physical_size = audio_file_size;
+    audio_prefix = demux->audio_prefix;
+    audio_prefix_size = demux->audio_prefix_size;
+    audio_file_size += audio_prefix_size;
+    audio_start_ms = demux->audio_start_ms;
 
     audio_codec_workspace = codec_workspace;
     audio_codec_workspace_size = workspace_size;
@@ -522,8 +580,15 @@ int video_audio_init(const char *filepath,
     video_id3.codectype = AFMT_MP4_AAC;
     video_id3.frequency = demux->audio_sample_rate;
     video_id3.lead_trim = demux->audio_lead_trim;
+    video_id3.tail_trim = demux->audio_tail_trim;
     audio_lead_trim = demux->audio_lead_trim;
-    audio_seek_goal_frames = audio_discard_frames = audio_padding_frames = 0;
+    audio_seek_goal_frames = audio_discard_frames = 0;
+    /* The AAC decoder drops its first frame, which MP4 priming covers;
+     * a Matroska timeline keeps that interval. */
+    audio_padding_frames = demux->matroska &&
+        AUDIO_AAC_FRAME > audio_lead_trim ?
+        AUDIO_AAC_FRAME - audio_lead_trim : 0;
+    audio_padding_ms = audio_start_ms;
 
     audio_codec_api_init();
     video_ci.filesize = audio_file_size;
@@ -582,8 +647,12 @@ void video_audio_seek(uint32_t target_ms)
     audio_file_buffer_length = 0;
     video_ci.curpos = 0;
     video_id3.offset = 0;
-    audio_seek_goal_frames = (uint64_t)target_ms * audio_sample_rate / 1000 +
-                             audio_lead_trim;
+    /* The track's own time; silence before its start */
+    audio_seek_goal_frames = (uint64_t)(target_ms > audio_start_ms ?
+                                        target_ms - audio_start_ms : 0) *
+                             audio_sample_rate / 1000 + audio_lead_trim;
+    audio_padding_ms = target_ms < audio_start_ms ?
+                       audio_start_ms - target_ms : 0;
     /* Start at least one AAC frame early to rebuild the overlap state. */
     video_id3.elapsed = audio_seek_goal_frames > AUDIO_AAC_FRAME ?
         (uint64_t)(audio_seek_goal_frames - AUDIO_AAC_FRAME) * 1000 /

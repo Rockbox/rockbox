@@ -47,6 +47,7 @@
 #include "file.h"
 #include "rbendian.h"
 #include "mp4_demux.h"
+#include "mkv_demux.h"
 
 #include <string.h>
 
@@ -1446,6 +1447,26 @@ int mp4v_demux_open(const char *filepath,
     {
         rb->close(fd);
         return -1;
+    }
+    {
+        /* A Matroska file starts with the EBML header ID */
+        uint8_t magic[4];
+
+        if (rb->read(fd, magic, sizeof(magic)) == sizeof(magic) &&
+            magic[0] == 0x1a && magic[1] == 0x45 &&
+            magic[2] == 0xdf && magic[3] == 0xa3)
+        {
+            rb->close(fd);
+            return mkv_demux_open(filepath, res, sample_buf, sample_cap,
+                                  chunk_buf, chunk_cap, stsc_buf, stsc_cap,
+                                  sync_buf, sync_cap, stts_buf, stts_cap,
+                                  NULL, 0);
+        }
+        if (rb->lseek(fd, 0, SEEK_SET) != 0)
+        {
+            rb->close(fd);
+            return -1;
+        }
     }
 
     rb->memset(res, 0, sizeof(*res));

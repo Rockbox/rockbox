@@ -116,6 +116,19 @@ struct mp4v_demux_res {
      * and the file offset of its header */
     uint32_t fail_box;
     uint32_t fail_pos;
+
+    /* Matroska (mkv_demux.c). The tracks may start at different times:
+     * start_ms and audio_start_ms are their first presentations on the
+     * movie timeline. The AAC codec reads the audio through an MP4 header
+     * in memory, audio_prefix, in front of the unchanged file; the caller
+     * owns it for the whole playback. */
+    bool matroska;
+    bool audio_unsupported;     /* an audio track that cannot be played */
+    uint32_t start_ms;
+    uint32_t audio_start_ms;
+    uint32_t audio_tail_trim;   /* samples trimmed from the last packet */
+    uint32_t audio_prefix_size;
+    const uint8_t *audio_prefix;
 };
 
 /* Open and parse an MP4 file, extracting video and audio tracks.

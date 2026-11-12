@@ -54,6 +54,7 @@
 #include "lib/helper.h"
 #include "video_frame.h"
 #include "lib/configfile.h"
+#include "mkv_demux.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -272,8 +273,9 @@ static bool video_tables_sane(const struct mp4v_demux_res *demux)
         return true;
     for (i = 0; i < demux->num_stts; i++)
     {
+        /* Matroska pictures may share a timestamp */
         if (demux->stts[i].sample_count == 0 ||
-            demux->stts[i].sample_delta == 0)
+            (!demux->matroska && demux->stts[i].sample_delta == 0))
             return false;
         timed_samples += demux->stts[i].sample_count;
         if (timed_samples > demux->num_samples)
@@ -345,7 +347,8 @@ static uint32_t video_pts_ms(const struct mp4v_demux_res *demux,
 {
     if (demux->timescale == 0)
         return 0;
-    return (uint32_t)(timing->ticks * 1000u / demux->timescale);
+    return demux->start_ms +
+           (uint32_t)(timing->ticks * 1000u / demux->timescale);
 }
 
 static void video_timing_advance(const struct mp4v_demux_res *demux,
@@ -375,7 +378,7 @@ static uint32_t video_duration_ms(const struct mp4v_demux_res *demux)
     for (i = 0; i < demux->num_stts; i++)
         ticks += (uint64_t)demux->stts[i].sample_count *
                  demux->stts[i].sample_delta;
-    return (uint32_t)(ticks * 1000u / demux->timescale);
+    return demux->start_ms + (uint32_t)(ticks * 1000u / demux->timescale);
 }
 
 static void video_timing_for_sample(const struct mp4v_demux_res *demux,
@@ -417,7 +420,9 @@ static uint32_t video_sample_for_ms(const struct mp4v_demux_res *demux,
         rb->memset(timing, 0, sizeof(*timing));
         return 0;
     }
-    target_ticks = (uint64_t)target_ms * demux->timescale / 1000u;
+    target_ticks = (uint64_t)(target_ms > demux->start_ms ?
+                              target_ms - demux->start_ms : 0) *
+                   demux->timescale / 1000u;
     for (run = 0; run < demux->num_stts; run++)
     {
         const struct mp4v_stts_entry *entry = &demux->stts[run];
@@ -1028,6 +1033,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     uint32_t *video_chunks;
     uint32_t *video_sync;
     struct mp4v_stts_entry *video_stts;
+    uint8_t *audio_prefix = NULL;
+    int parsed;
     uint8_t *decoder_buffer;
     uint8_t *read_buffer;
     uint8_t *scale_buffer;
@@ -1160,6 +1167,16 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         CACHEALIGN_SIZE) : NULL;
     pcm_buffer = audio_codec_workspace_size > 0 ?
         video_pool_take(&pool, VIDEO_PCM_BUFFER, CACHEALIGN_SIZE) : NULL;
+    if (demux.audio_prefix_size > 0)
+    {
+        audio_prefix = video_pool_take(&pool, demux.audio_prefix_size, 32);
+        if (audio_prefix == NULL)
+        {
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                        "Not enough audio index memory");
+            goto cleanup;
+        }
+    }
     if (video_samples == NULL || video_chunks == NULL ||
         video_stsc == NULL ||
         video_stts == NULL ||
@@ -1174,12 +1191,22 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         goto cleanup;
     }
     rb->splash(0, "Loading movie index...");
-    if (mp4v_demux_open(filepath, &demux,
-                        video_samples, demux.num_samples,
-                        video_chunks, demux.num_stco,
-                        video_stsc, demux.num_stsc,
-                        video_sync, demux.num_stss,
-                        video_stts, demux.num_stts) < 0 ||
+    if (demux.matroska)
+        parsed = mkv_demux_open(filepath, &demux,
+                                video_samples, demux.num_samples,
+                                video_chunks, demux.num_stco,
+                                video_stsc, demux.num_stsc,
+                                video_sync, demux.num_stss,
+                                video_stts, demux.num_stts,
+                                audio_prefix, demux.audio_prefix_size);
+    else
+        parsed = mp4v_demux_open(filepath, &demux,
+                                 video_samples, demux.num_samples,
+                                 video_chunks, demux.num_stco,
+                                 video_stsc, demux.num_stsc,
+                                 video_sync, demux.num_stss,
+                                 video_stts, demux.num_stts);
+    if (parsed < 0 ||
         !video_tables_sane(&demux) || !video_stsc_sane(&demux))
     {
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
@@ -1221,7 +1248,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     start_tick = (*rb->current_tick) -
         (long)((uint64_t)video_pts_ms(&demux, &timing) * HZ / 1000u);
     overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
-    if (demux.audio_format == MAKEFOURCC('m', 'p', '4', 'a') &&
+    if (demux.audio_unsupported)
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "Audio unsupported; playing video");
+    if (!demux.audio_unsupported &&
+        demux.audio_format == MAKEFOURCC('m', 'p', '4', 'a') &&
         demux.audio_codecdata_len > 0 &&
         video_audio_init(filepath, &demux, audio_codec_workspace,
                          audio_codec_workspace_size, pcm_buffer,
