@@ -22,6 +22,12 @@
 #include "usb_ch9.h"
 #include "kernel.h"
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+/* Cached hardware-detected budget in mA; zero means no recognized charger.
+ * Must be nonblocking and safe to call with IRQs disabled. */
+int usb_drv_charger_current(void);
+#endif
+
 /** USB initialisation flow:
  * usb_init()
  *    -> usb_init_device()

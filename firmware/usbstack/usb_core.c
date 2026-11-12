@@ -176,6 +176,20 @@ static int usb_charging_current_requested = 500;
 static struct timeout usb_no_host_timeout;
 static bool usb_no_host = false;
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+static volatile bool usb_charger_host_seen;
+
+/* IRQ-safe: only latch the state and queue a thread-context budget update. */
+static void usb_charger_host_activity(void)
+{
+    if (!usb_charger_host_seen)
+    {
+        usb_charger_host_seen = true;
+        usb_charger_update();
+    }
+}
+#endif
+
 static int usb_no_host_callback(struct timeout *tmo)
 {
     (void)tmo;
@@ -448,6 +462,9 @@ void usb_core_init(void)
     if (initialized)
         return;
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_seen = false;
+#endif
     usb_drv_init();
 
     /* class driver init functions should be safe to call even if the driver
@@ -469,6 +486,9 @@ void usb_core_init(void)
 #ifdef HAVE_USB_CHARGING_ENABLE
     usb_no_host = false;
     timeout_register(&usb_no_host_timeout, usb_no_host_callback, HZ*10, 0);
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_update();
+#endif
 #endif
     logf("usb_core_init() finished");
 }
@@ -482,6 +502,10 @@ void usb_core_exit(void)
     }
     usb_state = DEFAULT;
 #ifdef HAVE_USB_CHARGING_ENABLE
+#ifdef HAVE_USB_CHARGER_DETECTION
+    timeout_cancel(&usb_no_host_timeout);
+    usb_charger_host_seen = false;
+#endif
     usb_no_host = false;
     usb_charging_maxcurrent_change(usb_charging_maxcurrent());
 #endif
@@ -1186,6 +1210,9 @@ static void do_bus_reset(void) {
 /* called by usb_drv_int() */
 void usb_core_bus_reset(void)
 {
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_activity();
+#endif
     logf("usb_core: bus reset");
     if(bus_reset_pending) {
         return;
@@ -1357,6 +1384,9 @@ void usb_core_control_cancelled(void)
 }
 
 void usb_core_setup_received(struct usb_ctrlrequest* req) {
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_charger_host_activity();
+#endif
     if(bus_reset_pending) {
         logf("usb_core: bus resetting tick=%lu", current_tick);
         return;
@@ -1463,6 +1493,16 @@ int usb_charging_maxcurrent(void)
         return 100;
     if (usb_state == CONFIGURED)
         return usb_charging_current_requested;
+#ifdef HAVE_USB_CHARGER_DETECTION
+    /* A recognized charger signature, until a host resets the bus or sends
+     * a request. */
+    if (!usb_charger_host_seen)
+    {
+        int detected_ma = usb_drv_charger_current();
+        if (detected_ma > 0)
+            return detected_ma;
+    }
+#endif
     if (usb_charging_mode == USB_CHARGING_FORCE && usb_no_host)
         return 500;
     return 100;

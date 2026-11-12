@@ -288,6 +288,10 @@ extern void usb_dw_target_disable_clocks(void);
 extern void usb_dw_target_enable_irq(void);
 extern void usb_dw_target_disable_irq(void);
 extern void usb_dw_target_clear_irq(void);
+#ifdef HAVE_USB_CHARGER_DETECTION
+/* Thread context, clocks enabled, USB IRQ disabled and soft-disconnected. */
+extern void usb_dw_target_detect_charger(void);
+#endif
 
 /* endpoint allocation */
 struct usb_drv_ep_alloc_ctx_dw

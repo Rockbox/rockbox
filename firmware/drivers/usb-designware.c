@@ -1338,6 +1338,10 @@ static void usb_dw_init(void)
     /* Soft disconnect */
     DWC_DCTL = SDIS;
 
+#ifdef HAVE_USB_CHARGER_DETECTION
+    usb_dw_target_detect_charger();
+#endif
+
     usb_dw_target_clear_irq();
     usb_dw_target_enable_irq();
 
