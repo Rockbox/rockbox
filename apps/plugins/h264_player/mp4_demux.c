@@ -165,6 +165,13 @@ struct mp4_parse_ctx {
     uint32_t pending_lead_trim;   /* from edts/elst (parsed before mdia) */
 };
 
+/* Remember the box being parsed, for the error report */
+static void note_box(struct mp4_parse_ctx *ctx, uint32_t id)
+{
+    ctx->res->fail_box = id;
+    ctx->res->fail_pos = (uint32_t)(ctx->stream.pos - 8);
+}
+
 /* Parse avcC box - H.264 decoder configuration record.
  * Layout: configurationVersion(1) + AVCProfileIndication(1) +
  *         profile_compatibility(1) + AVCLevelIndication(1) +
@@ -244,6 +251,8 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
         uint32_t format = stream_read_uint32(&ctx->stream);
         uint32_t entry_remaining = entry_size - 8;
 
+        note_box(ctx, format);
+
         if (entry_size <= 8 || entry_size > size_remaining)
             return false;
 
@@ -281,6 +290,7 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
             {
                 uint32_t sub_len = stream_read_uint32(&ctx->stream);
                 uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+                note_box(ctx, sub_id);
 
                 if (sub_len <= 8 || sub_len > entry_remaining)
                 {
@@ -459,6 +469,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         uint32_t format = stream_read_uint32(&ctx->stream);
         uint32_t entry_remaining = entry_size - 8;
 
+        note_box(ctx, format);
+
         if (entry_size <= 8 || entry_size > size_remaining)
             return false;
 
@@ -505,6 +517,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             {
                 uint32_t sub_len = stream_read_uint32(&ctx->stream);
                 uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+                note_box(ctx, sub_id);
 
                 if (sub_len <= 8 || sub_len > entry_remaining)
                 {
@@ -629,6 +642,7 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -950,6 +964,7 @@ static bool read_chunk_stbl(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1005,6 +1020,7 @@ static bool read_chunk_minf(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1137,6 +1153,7 @@ static bool read_chunk_mdia(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1279,6 +1296,7 @@ static bool read_chunk_edts(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1317,6 +1335,7 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1375,6 +1394,7 @@ static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
     {
         uint32_t sub_len = stream_read_uint32(&ctx->stream);
         uint32_t sub_id  = stream_read_uint32(&ctx->stream);
+        note_box(ctx, sub_id);
 
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
@@ -1455,6 +1475,7 @@ int mp4v_demux_open(const char *filepath,
             break;
 
         chunk_id = stream_read_uint32(&ctx.stream);
+        note_box(&ctx, chunk_id);
         /* Size 1: a 64-bit size follows the type. Size 0: the box runs to
          * the end of the file. Below, chunk_len - 8 is the payload. */
         if (chunk_len == 1)
@@ -1513,7 +1534,11 @@ done:
     rb->close(fd);
 
     if (ctx.stream.eof || !ctx.found_video || res->format == 0)
+    {
+        if (!ctx.stream.eof)
+            res->fail_box = 0; /* parsed, but no supported video track */
         return -1;
+    }
 
     return 0;
 }

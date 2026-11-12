@@ -964,7 +964,19 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         probe_video_sync, 1,
                         NULL, 0) < 0)
     {
-        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "Invalid MP4/M4V file");
+        if (demux.file_size == 0)
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                        "Cannot read video file");
+        else if (demux.fail_box == 0)
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                        "No supported video track");
+        else
+            error_splashf(HZ * 2, "Cannot read movie at %c%c%c%c (0x%lx)",
+                          (int)(demux.fail_box >> 24) & 0xff,
+                          (int)(demux.fail_box >> 16) & 0xff,
+                          (int)(demux.fail_box >> 8) & 0xff,
+                          (int)demux.fail_box & 0xff,
+                          (unsigned long)demux.fail_pos);
         goto cleanup;
     }
 #if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)

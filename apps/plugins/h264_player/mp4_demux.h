@@ -111,6 +111,11 @@ struct mp4v_demux_res {
     uint32_t audio_num_samples;
     uint32_t audio_num_stsc;
     uint32_t audio_num_stco;
+
+    /* On failure: the box being parsed (0: no supported video track)
+     * and the file offset of its header */
+    uint32_t fail_box;
+    uint32_t fail_pos;
 };
 
 /* Open and parse an MP4 file, extracting video and audio tracks.
