@@ -31,6 +31,8 @@
  * and stco of every audio packet, then an mdat header) that the AAC codec
  * reads in front of the unchanged file: audio_prefix of audio_prefix_size
  * bytes, the size the probing pass returns. The probing pass takes NULL.
+ * For an MPEG audio track (layer I, II or III) the same buffer holds the
+ * packet table described with audio_frame_samples instead.
  *
  * Returns 0 on success, -1 on error. */
 int mkv_demux_open(const char *path, struct mp4v_demux_res *res,

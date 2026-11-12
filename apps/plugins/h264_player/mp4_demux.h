@@ -129,6 +129,18 @@ struct mp4v_demux_res {
     uint32_t audio_tail_trim;   /* samples trimmed from the last packet */
     uint32_t audio_prefix_size;
     const uint8_t *audio_prefix;
+    /* MPEG audio ('.mp1', '.mp2' or '.mp3'): samples per packet, each one
+     * frame. audio_prefix then holds audio_num_samples + 1 entries of
+     * struct mp4v_audio_packet, and the MPEG audio codec reads the packets
+     * as one stream. */
+    uint32_t audio_frame_samples;
+};
+
+/* A packet's position in the file and in the stream of all packets; the
+ * last entry holds the stream size */
+struct mp4v_audio_packet {
+    uint32_t offset;
+    uint32_t start;
 };
 
 /* Open and parse an MP4 file, extracting video and audio tracks.

@@ -72,6 +72,9 @@
 #define FOURCC_AVC          MAKEFOURCC('a', 'v', 'c', '1')
 #define FOURCC_MP4V         MAKEFOURCC('m', 'p', '4', 'v')
 #define FOURCC_AAC          MAKEFOURCC('m', 'p', '4', 'a')
+#define FOURCC_MP1          MAKEFOURCC('.', 'm', 'p', '1')
+#define FOURCC_MP2          MAKEFOURCC('.', 'm', 'p', '2')
+#define FOURCC_MP3          MAKEFOURCC('.', 'm', 'p', '3')
 
 struct element
 {
@@ -292,6 +295,12 @@ static bool read_track(struct reader *r, uint32_t end, struct track *t,
                 t->format = FOURCC_MP4V;
             else if (!rb->strcmp(codec, "A_AAC"))
                 t->format = FOURCC_AAC;
+            else if (!rb->strcmp(codec, "A_MPEG/L1"))
+                t->format = FOURCC_MP1;
+            else if (!rb->strcmp(codec, "A_MPEG/L2"))
+                t->format = FOURCC_MP2;
+            else if (!rb->strcmp(codec, "A_MPEG/L3"))
+                t->format = FOURCC_MP3;
             break;
         }
         case MKV_CODECPRIVATE:
@@ -674,6 +683,29 @@ static uint32_t audio_header(struct context *c, uint8_t *buffer,
     return w.error ? 0 : w.pos;
 }
 
+/* The audio index: the MP4 header of an AAC track, or the packet table of
+ * an MPEG audio track, which add_packet() fills */
+static uint32_t audio_index(struct context *c, uint8_t *buffer, uint32_t cap)
+{
+    uint64_t size = (c->audio_count + UINT64_C(1)) *
+                    sizeof(struct mp4v_audio_packet);
+
+    if (c->audio.format == FOURCC_AAC)
+        return audio_header(c, buffer, cap);
+    return size > UINT32_MAX || (buffer && size > cap) ? 0 : size;
+}
+
+/* Samples per audio packet: one AAC or MPEG audio frame */
+static uint32_t frame_samples(const struct track *a)
+{
+    if (a->format == FOURCC_AAC)
+        return MKV_AAC_FRAME;
+    if (a->format == FOURCC_MP1)
+        return 384;
+    /* MPEG-2 and 2.5 layer III frames are half as long */
+    return a->format == FOURCC_MP3 && a->rate < 32000 ? 576 : 1152;
+}
+
 static bool add_packet(struct context *c, bool video, uint32_t pos,
                        uint32_t size, int64_t ms, bool key)
 {
@@ -726,10 +758,24 @@ static bool add_packet(struct context *c, bool video, uint32_t pos,
          * discontinuity would play out of sync. Allow 2 ms for container
          * and lacing rounding. */
         expected = c->first_audio +
-                   (uint64_t)n * MKV_AAC_FRAME * 1000u / c->audio.rate;
+                   (uint64_t)n * frame_samples(&c->audio) * 1000u /
+                   c->audio.rate;
         if (ms < expected - 2 || ms > expected + 2)
             d->audio_unsupported = true;
-        if (c->prefix)
+        if (c->prefix && c->audio.format != FOURCC_AAC)
+        {
+            /* the packet, and the stream size after it */
+            struct mp4v_audio_packet *p = (void *)c->prefix;
+
+            if ((uint64_t)(n + 2) * sizeof(*p) > c->prefix_cap)
+                return false;
+            if (!n)
+                p[0].start = 0;
+            p[n].offset = pos;
+            p[n + 1].offset = pos + size;
+            p[n + 1].start = p[n].start + size;
+        }
+        else if (c->prefix)
         {
             if (c->audio_offsets + (uint64_t)(n + 1) * 4 > c->prefix_cap)
                 return false;
@@ -833,7 +879,7 @@ static bool read_block(struct context *c, const struct element *e,
     t = video ? &c->video : &c->audio;
     duration = t->duration;
     if (!duration && !video)
-        duration = UINT64_C(1000000000) * MKV_AAC_FRAME / t->rate;
+        duration = UINT64_C(1000000000) * frame_samples(t) / t->rate;
     if (count > 1 && !duration)
         return false;
     if (duration > UINT32_MAX * UINT64_C(1000000))
@@ -894,7 +940,7 @@ static bool read_block_group(struct context *c, const struct element *e,
     if (c->audio_count != before && padding > 0)
     {
         if ((uint64_t)padding >
-            UINT64_C(1000000000) * MKV_AAC_FRAME / c->audio.rate)
+            UINT64_C(1000000000) * frame_samples(&c->audio) / c->audio.rate)
             return false;
         c->out->audio_tail_trim =
             (uint64_t)padding * c->audio.rate / 1000000000;
@@ -1073,30 +1119,37 @@ int mkv_demux_open(const char *path, struct mp4v_demux_res *d,
     }
     if (a->number)
     {
-        if (a->format != FOURCC_AAC || a->private_size < 2 ||
-            a->private_size > sizeof(d->audio_codecdata) ||
+        bool aac = a->format == FOURCC_AAC;
+
+        if ((aac && (a->private_size < 2 ||
+                     a->private_size > sizeof(d->audio_codecdata))) ||
             a->channels > 8 || a->delay > UINT32_MAX)
             goto done;
-        if (!aac_supported(a))
+        if (aac && !aac_supported(a))
             d->audio_unsupported = true;
-        d->audio_format = FOURCC_AAC;
+        d->audio_format = a->format;
         d->audio_sample_rate = a->rate;
-        d->audio_codecdata_len = a->private_size;
-        rb->memcpy(d->audio_codecdata, a->private, a->private_size);
+        if (aac)
+        {
+            d->audio_codecdata_len = a->private_size;
+            rb->memcpy(d->audio_codecdata, a->private, a->private_size);
+        }
+        else
+            d->audio_frame_samples = frame_samples(a);
         d->audio_lead_trim = a->delay * a->rate / 1000000000;
     }
     if (prefix)
     {
         /* The size from the probing pass gives the packet count: fill the
          * header tables in place while the clusters are read. */
-        uint32_t fixed = audio_header(c, NULL, 0);
+        uint32_t fixed = audio_index(c, NULL, 0);
 
         if (prefix_cap < fixed || (prefix_cap - fixed) % 8)
             goto done;
         c->audio_count = (prefix_cap - fixed) / 8;
         if (!c->audio_count || c->audio_count > MKV_MAX_AUDIO)
             goto done;
-        d->audio_prefix_size = audio_header(c, prefix, prefix_cap);
+        d->audio_prefix_size = audio_index(c, prefix, prefix_cap);
         if (!d->audio_prefix_size)
             goto done;
         c->prefix = prefix;
@@ -1128,7 +1181,7 @@ int mkv_demux_open(const char *path, struct mp4v_demux_res *d,
         d->audio_start_ms = c->first_audio - base;
         d->audio_num_samples = d->audio_num_stco = c->audio_count;
         d->audio_num_stsc = 1;
-        d->audio_prefix_size = audio_header(c, NULL, 0);
+        d->audio_prefix_size = audio_index(c, NULL, 0);
         if (!d->audio_prefix_size ||
             d->audio_prefix_size > UINT32_MAX - r->size)
             goto done;

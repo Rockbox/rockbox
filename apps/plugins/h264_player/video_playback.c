@@ -1254,8 +1254,9 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
                     "Audio unsupported; playing video");
     if (!demux.audio_unsupported &&
-        demux.audio_format == MAKEFOURCC('m', 'p', '4', 'a') &&
-        demux.audio_codecdata_len > 0 &&
+        (demux.audio_frame_samples > 0 ||
+         (demux.audio_format == MAKEFOURCC('m', 'p', '4', 'a') &&
+          demux.audio_codecdata_len > 0)) &&
         video_audio_init(filepath, &demux, audio_codec_workspace,
                          audio_codec_workspace_size, pcm_buffer,
                          VIDEO_PCM_BUFFER) == 0)

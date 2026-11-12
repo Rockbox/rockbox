@@ -25,7 +25,8 @@
  * That is important on iPod 6G: FAAD's hot code and working state are an IRAM
  * overlay and cannot be linked into the permanent core without overflowing
  * IRAM. This file borrows the existing codec thread, supplies file-buffer
- * callbacks for the MP4, and sends decoded PCM to video_pcm.
+ * callbacks for the MP4, and sends decoded PCM to video_pcm. MPEG audio in
+ * Matroska plays the same way through mpa.codec.
  */
 
 #include "plugin.h"
@@ -54,7 +55,9 @@ static struct codec_api video_ci;
 static struct mp3entry video_id3;
 static int audio_fd = -1;
 static off_t audio_file_size;
-static uint8_t audio_file_buffer[AUDIO_FILE_BUFFER_SIZE];
+/* The MPEG audio decoder reads up to 8 bytes past the data it is given */
+#define AUDIO_FILE_GUARD 8
+static uint8_t audio_file_buffer[AUDIO_FILE_BUFFER_SIZE + AUDIO_FILE_GUARD];
 static off_t audio_file_buffer_offset;
 static size_t audio_file_buffer_length;
 static int16_t audio_pcm[AUDIO_PCM_FRAMES * 2];
@@ -84,6 +87,15 @@ static uint32_t audio_prefix_size;
 static uint32_t audio_physical_size;
 static uint32_t audio_start_ms;
 static uint32_t audio_padding_ms;
+/* An MPEG audio track: the codec reads the packets of the table as one
+ * stream, and the PCM of each frame is placed by the frame's position in
+ * the decoded track. audio_next_sample is the position of the next PCM
+ * sample written, audio_end_sample the end after the tail trim. */
+static const struct mp4v_audio_packet *audio_packets;
+static uint32_t audio_packet_count;
+static uint32_t audio_frame_samples;
+static uint64_t audio_next_sample;
+static uint64_t audio_end_sample;
 
 size_t video_audio_workspace_size(const struct mp4v_demux_res *demux)
 {
@@ -151,14 +163,87 @@ static ssize_t audio_source_read(off_t position, void *destination,
     return copied;
 }
 
+/* The MPEG audio packet that contains a position of the packet stream */
+static uint32_t audio_packet_at(uint32_t position)
+{
+    uint32_t low = 0, high = audio_packet_count;
+
+    while (high - low > 1)
+    {
+        uint32_t middle = low + (high - low) / 2;
+
+        if (audio_packets[middle].start <= position)
+            low = middle;
+        else
+            high = middle;
+    }
+    return low;
+}
+
+/* Read from the codec's view of an MPEG audio track: the packets only */
+static ssize_t audio_packets_read(off_t position, void *destination,
+                                  size_t size)
+{
+    off_t total = audio_packets[audio_packet_count].start;
+    size_t copied = 0;
+
+    if (position < 0 || position > total)
+        return -1;
+    size = MIN(size, (size_t)(total - position));
+    while (copied < size)
+    {
+        uint32_t pos = position + copied;
+        const struct mp4v_audio_packet *p =
+            &audio_packets[audio_packet_at(pos)];
+        off_t offset = p->offset + (pos - p->start);
+        ssize_t n;
+
+        if (rb->lseek(audio_fd, offset, SEEK_SET) != offset)
+            return -1;
+        n = rb->read(audio_fd, (uint8_t *)destination + copied,
+                     MIN(size - copied, p[1].start - pos));
+        if (n < 0)
+            return -1;
+        if (n == 0)
+            break;
+        copied += n;
+    }
+    return copied;
+}
+
+/* Restart the MPEG audio codec for the sample goal of the decoded track.
+ * The bit reservoir reaches up to 511 bytes back from a frame, and the
+ * frame before the goal must decode in full to rebuild the overlap, so
+ * start at least two frames and 1 KiB early; the PCM before the goal is
+ * then discarded. */
+static void audio_packets_start(uint64_t goal)
+{
+    uint32_t target = MIN(goal / audio_frame_samples, audio_packet_count);
+    uint32_t first = target;
+
+    while (first > 0 && (target - first < 2 ||
+           audio_packets[target].start - audio_packets[first].start < 1024))
+        first--;
+    audio_next_sample = goal;
+    audio_discard_frames = audio_padding_frames = 0;
+    video_id3.offset = audio_packets[first].start;
+    video_id3.elapsed = (uint64_t)first * audio_frame_samples * 1000 /
+                        audio_sample_rate;
+}
+
 static bool audio_refill(off_t position)
 {
     ssize_t count;
 
     if (position < 0 || position > audio_file_size)
         return false;
-    count = audio_source_read(position, audio_file_buffer,
-                              sizeof(audio_file_buffer));
+    count = audio_packets ?
+        audio_packets_read(position, audio_file_buffer,
+                           AUDIO_FILE_BUFFER_SIZE) :
+        audio_source_read(position, audio_file_buffer,
+                          AUDIO_FILE_BUFFER_SIZE);
+    if (count >= 0)
+        rb->memset(audio_file_buffer + count, 0, AUDIO_FILE_GUARD);
     if (count < 0)
         return false;
     audio_file_buffer_offset = position;
@@ -349,13 +434,58 @@ static int32_t audio_sample_value(const void *channel, int index)
     }
 }
 
+/* Write silence; a long silence is ready to play like decoded audio */
+static void audio_write_silence(uint64_t frames)
+{
+    rb->memset(audio_pcm, 0, sizeof(audio_pcm));
+    while (frames && audio_action != CODEC_ACTION_HALT)
+    {
+        while (audio_paused && audio_action != CODEC_ACTION_HALT)
+            rb->sleep(1);
+        if (audio_action == CODEC_ACTION_HALT)
+            break;
+        int written = video_pcm_write(audio_pcm,
+                                      MIN(frames, AUDIO_PCM_FRAMES));
+        frames -= written;
+        if (video_pcm_buffered_samples() >=
+            audio_sample_rate * AUDIO_START_BUFFER_MS / 1000)
+            audio_is_ready = true;
+        if (!written)
+            rb->sleep(1);
+    }
+}
+
 static void audio_pcm_insert(const void *channel1, const void *channel2,
                              int count)
 {
     int consumed = 0;
 
-    consumed = MIN((uint32_t)count, audio_discard_frames);
-    audio_discard_frames -= consumed;
+    if (audio_packets)
+    {
+        /* The codec passes the PCM of the frame that ends at its read
+         * position, after any samples it skipped at the start. Fill a
+         * frame that did not decode with silence, and drop what lies
+         * before the next sample or after the end. */
+        uint64_t end = (uint64_t)(audio_packet_at(MAX(video_ci.curpos, 1) -
+                                                  1) + 1) *
+                       audio_frame_samples;
+        uint64_t last = MIN(end, audio_end_sample);
+        uint64_t first = MIN(end - MIN(end, (uint64_t)count), last);
+
+        if (last <= audio_next_sample)
+            return;
+        if (first > audio_next_sample)
+            audio_write_silence(first - audio_next_sample);
+        else
+            consumed = audio_next_sample - first;
+        count = last - first;
+        audio_next_sample = last;
+    }
+    else
+    {
+        consumed = MIN((uint32_t)count, audio_discard_frames);
+        audio_discard_frames -= consumed;
+    }
     while (consumed < count && audio_action != CODEC_ACTION_HALT)
     {
         int frames;
@@ -492,28 +622,10 @@ static void audio_codec_worker(void)
 
     /* Silence up to the first decoded frame after a seek near the start,
      * and before an audio track that starts after the movie timeline */
-    uint64_t padding = audio_padding_frames +
-        (uint64_t)audio_padding_ms * audio_sample_rate / 1000u;
-
-    rb->memset(audio_pcm, 0, sizeof(audio_pcm));
-    while (padding && audio_action != CODEC_ACTION_HALT)
-    {
-        while (audio_paused && audio_action != CODEC_ACTION_HALT)
-            rb->sleep(1);
-        if (audio_action == CODEC_ACTION_HALT)
-            break;
-        int written = video_pcm_write(audio_pcm,
-                                      MIN(padding, AUDIO_PCM_FRAMES));
-        padding -= written;
-        /* A long silence is ready to play like decoded audio */
-        if (video_pcm_buffered_samples() >=
-            audio_sample_rate * AUDIO_START_BUFFER_MS / 1000)
-            audio_is_ready = true;
-        if (!written)
-            rb->sleep(1);
-    }
+    audio_write_silence(audio_padding_frames +
+        (uint64_t)audio_padding_ms * audio_sample_rate / 1000u);
     status = audio_action == CODEC_ACTION_HALT ? -1 :
-        rb->codec_load_file("aac", &video_ci);
+        rb->codec_load_file(audio_packets ? "mpa" : "aac", &video_ci);
     if (status >= 0)
         status = rb->codec_run_proc();
     rb->codec_close();
@@ -540,7 +652,8 @@ int video_audio_init(const char *filepath,
         codec_workspace == NULL || pcm_buffer == NULL ||
         required_workspace == 0 ||
         workspace_size < required_workspace ||
-        demux->audio_format != MAKEFOURCC('m', 'p', '4', 'a') ||
+        (demux->audio_format != MAKEFOURCC('m', 'p', '4', 'a') &&
+         !demux->audio_frame_samples) ||
         demux->audio_sample_rate == 0 || demux->audio_num_samples == 0)
         return -1;
 
@@ -550,7 +663,10 @@ int video_audio_init(const char *filepath,
     audio_file_size = rb->ffilesize(audio_fd);
     if (audio_file_size <= 0 ||
         (uint64_t)audio_file_size > UINT32_MAX - demux->audio_prefix_size ||
-        (demux->audio_prefix_size && demux->audio_prefix == NULL))
+        (demux->audio_prefix_size && demux->audio_prefix == NULL) ||
+        (demux->audio_frame_samples &&
+         demux->audio_prefix_size != (demux->audio_num_samples + 1ull) *
+                                     sizeof(struct mp4v_audio_packet)))
     {
         rb->close(audio_fd);
         audio_fd = -1;
@@ -561,6 +677,16 @@ int video_audio_init(const char *filepath,
     audio_prefix_size = demux->audio_prefix_size;
     audio_file_size += audio_prefix_size;
     audio_start_ms = demux->audio_start_ms;
+    audio_packets = NULL;
+    if (demux->audio_frame_samples)
+    {
+        /* The codec reads the packets in the table, not the file */
+        audio_packets = (const void *)audio_prefix;
+        audio_packet_count = demux->audio_num_samples;
+        audio_frame_samples = demux->audio_frame_samples;
+        audio_prefix_size = 0;
+        audio_file_size = audio_packets[audio_packet_count].start;
+    }
 
     audio_codec_workspace = codec_workspace;
     audio_codec_workspace_size = workspace_size;
@@ -589,6 +715,18 @@ int video_audio_init(const char *filepath,
         AUDIO_AAC_FRAME > audio_lead_trim ?
         AUDIO_AAC_FRAME - audio_lead_trim : 0;
     audio_padding_ms = audio_start_ms;
+    if (audio_packets)
+    {
+        /* '.mp1' to '.mp3'. The codec would trim the tail from the start
+         * of the last PCM it passes: audio_end_sample trims it instead. */
+        video_id3.layer = (demux->audio_format & 0xff) - '1';
+        video_id3.codectype = AFMT_MPA_L1 + video_id3.layer;
+        video_id3.filesize = audio_file_size;
+        video_id3.tail_trim = 0;
+        audio_end_sample = (uint64_t)audio_packet_count *
+                           audio_frame_samples - demux->audio_tail_trim;
+        audio_packets_start(audio_lead_trim);
+    }
 
     audio_codec_api_init();
     video_ci.filesize = audio_file_size;
@@ -661,6 +799,8 @@ void video_audio_seek(uint32_t target_ms)
         audio_seek_goal_frames > first ? audio_seek_goal_frames - first : 0;
     audio_padding_frames = !video_id3.elapsed &&
         first > audio_seek_goal_frames ? first - audio_seek_goal_frames : 0;
+    if (audio_packets)
+        audio_packets_start(audio_seek_goal_frames);
     video_pcm_flush(target_ms, audio_sample_rate);
     video_audio_play();
     audio_paused = was_paused;
