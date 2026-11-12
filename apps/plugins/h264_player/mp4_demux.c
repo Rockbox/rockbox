@@ -1444,13 +1444,25 @@ int mp4v_demux_open(const char *filepath,
         if (ctx.stream.eof)
             break;
 
+        chunk_id = stream_read_uint32(&ctx.stream);
+        /* Size 1: a 64-bit size follows the type. Size 0: the box runs to
+         * the end of the file. Below, chunk_len - 8 is the payload. */
+        if (chunk_len == 1)
+        {
+            uint32_t hi = stream_read_uint32(&ctx.stream);
+            uint32_t lo = stream_read_uint32(&ctx.stream);
+
+            chunk_len = hi == 0 && lo >= 16 ? lo - 8 : 0;
+        }
+        else if (chunk_len == 0)
+            chunk_len = (uint32_t)(file_size - ctx.stream.pos) + 8;
+
         if (chunk_len < 8)
         {
             rb->close(fd);
             return -1;
         }
 
-        chunk_id = stream_read_uint32(&ctx.stream);
         if (ctx.stream.eof ||
             chunk_len - 8 > (uint32_t)(file_size - ctx.stream.pos))
         {
