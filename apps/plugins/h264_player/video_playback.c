@@ -1090,6 +1090,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         if (demux.file_size == 0)
             rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
                         "Cannot read video file");
+        else if (demux.fail_box == 0 && !demux.matroska)
+            result = 3; /* the caller plays it as audio */
         else if (demux.fail_box == 0)
         {
             rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),

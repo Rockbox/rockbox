@@ -61,5 +61,20 @@ enum plugin_status plugin_start(const void *parameter)
 
     if (result == 2)
         return PLUGIN_USB_CONNECTED;
+    if (result == 3)
+    {
+        /* An MP4 without video, such as AAC music: play it as audio */
+        if (!rb->warn_on_pl_erase())
+            return PLUGIN_OK;
+        if (rb->playlist_create(NULL, NULL) < 0 ||
+            rb->playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST,
+                                      false, true) < 0)
+        {
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "Cannot play file");
+            return PLUGIN_ERROR;
+        }
+        rb->playlist_start(0, 0, 0);
+        return PLUGIN_GOTO_WPS;
+    }
     return result < 0 ? PLUGIN_ERROR : PLUGIN_OK;
 }
