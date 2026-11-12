@@ -209,6 +209,9 @@ static bool video_tables_sane(const struct mp4v_demux_res *demux)
 
     if (!video_sane || !audio_sane)
         return false;
+    /* The first, probing pass reads no stts entries */
+    if (demux->stts == NULL)
+        return true;
     for (i = 0; i < demux->num_stts; i++)
     {
         if (demux->stts[i].sample_count == 0 ||
@@ -918,6 +921,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     uint32_t *video_samples;
     uint32_t *video_chunks;
     uint32_t *video_sync;
+    struct mp4v_stts_entry *video_stts;
     uint8_t *decoder_buffer;
     uint8_t *read_buffer;
     uint8_t *scale_buffer;
@@ -953,7 +957,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     if (mp4v_demux_open(filepath, &demux,
                         probe_video_sample, 1,
                         probe_video_chunk, 1, NULL, 0,
-                        probe_video_sync, 1) < 0)
+                        probe_video_sync, 1,
+                        NULL, 0) < 0)
     {
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "Invalid MP4/M4V file");
         goto cleanup;
@@ -1003,6 +1008,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         &pool, demux.num_stsc * sizeof(*video_stsc), 32);
     video_sync = demux.num_stss > 0 ? video_pool_take(
         &pool, demux.num_stss * sizeof(*video_sync), 32) : NULL;
+    video_stts = video_pool_take(
+        &pool, demux.num_stts * sizeof(*video_stts), 32);
     decoder_size = vdec->buf_size(
         (demux.width + 15) & ~15, (demux.height + 15) & ~15);
     decoder_buffer = video_pool_take(&pool, decoder_size, 4096);
@@ -1017,6 +1024,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         video_pool_take(&pool, VIDEO_PCM_BUFFER, CACHEALIGN_SIZE) : NULL;
     if (video_samples == NULL || video_chunks == NULL ||
         video_stsc == NULL ||
+        video_stts == NULL ||
         (demux.num_stss > 0 && video_sync == NULL) ||
         decoder_buffer == NULL || read_buffer == NULL ||
         scale_buffer == NULL ||
@@ -1032,7 +1040,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         video_samples, demux.num_samples,
                         video_chunks, demux.num_stco,
                         video_stsc, demux.num_stsc,
-                        video_sync, demux.num_stss) < 0 ||
+                        video_sync, demux.num_stss,
+                        video_stts, demux.num_stts) < 0 ||
         !video_tables_sane(&demux) || !video_stsc_sane(&demux))
     {
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),

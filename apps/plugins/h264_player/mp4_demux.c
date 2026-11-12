@@ -665,7 +665,7 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 static bool read_chunk_stts(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
     size_t size_remaining;
-    uint32_t numentries, i;
+    uint32_t numentries, i, fill;
 
     if (chunk_len < 16)
         return false;
@@ -676,15 +676,16 @@ static bool read_chunk_stts(struct mp4_parse_ctx *ctx, size_t chunk_len)
     numentries = stream_read_uint32(&ctx->stream);
     size_remaining -= 4;
 
-    if (numentries > MP4V_MAX_STTS || numentries > size_remaining / 8)
+    if (numentries > size_remaining / 8)
         return false;
 
     ctx->res->num_stts = numentries;
+    fill = ctx->res->stts == NULL ? 0 : MIN(numentries, ctx->res->stts_cap);
     if (!stream_read(&ctx->stream, ctx->res->stts,
-                     (size_t)numentries * sizeof(ctx->res->stts[0])))
+                     (size_t)fill * sizeof(ctx->res->stts[0])))
         return false;
-    size_remaining -= (size_t)numentries * 8;
-    for (i = 0; i < numentries; i++)
+    size_remaining -= (size_t)fill * 8;
+    for (i = 0; i < fill; i++)
     {
         ctx->res->stts[i].sample_count =
             betoh32(ctx->res->stts[i].sample_count);
@@ -1402,7 +1403,8 @@ int mp4v_demux_open(const char *filepath,
                     uint32_t *sample_buf, uint32_t sample_cap,
                     uint32_t *chunk_buf, uint32_t chunk_cap,
                     struct mp4v_stsc_entry *stsc_buf, uint32_t stsc_cap,
-                    uint32_t *sync_buf, uint32_t sync_cap)
+                    uint32_t *sync_buf, uint32_t sync_cap,
+                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap)
 {
     struct mp4_parse_ctx ctx;
     off_t file_size;
@@ -1429,6 +1431,8 @@ int mp4v_demux_open(const char *filepath,
     res->stsc_cap = stsc_cap;
     res->sync_samples = sync_buf;
     res->sync_samples_cap = sync_cap;
+    res->stts = stts_buf;
+    res->stts_cap = stts_cap;
     res->file_size = (uint32_t)file_size;
 
     rb->memset(&ctx, 0, sizeof(ctx));

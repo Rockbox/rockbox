@@ -30,7 +30,6 @@
 /* Max SPS/PPS codec data from avcC box */
 #define MP4V_MAX_CODECDATA  512
 
-#define MP4V_MAX_STTS       4096
 
 #ifndef MAKEFOURCC
 #define MAKEFOURCC(ch0, ch1, ch2, ch3) ( \
@@ -77,7 +76,8 @@ struct mp4v_demux_res {
 
     /* Time-to-sample (stts) */
     uint32_t num_stts;
-    struct mp4v_stts_entry stts[MP4V_MAX_STTS];
+    struct mp4v_stts_entry *stts;    /* caller-provided buffer */
+    uint32_t stts_cap;
 
     /* Sample-to-chunk (stsc) */
     uint32_t num_stsc;
@@ -125,6 +125,8 @@ struct mp4v_demux_res {
  * stsc_cap:         number of entries in stsc_buf
  * sync_buf:         buffer for video sync-sample entries
  * sync_cap:         number of entries in sync_buf
+ * stts_buf:         buffer for video time-to-sample entries
+ * stts_cap:         number of entries in stts_buf
  *
  * Returns 0 on success (video found), -1 on error.
  * Audio track is optional; check res->audio_format != 0. */
@@ -133,7 +135,8 @@ int mp4v_demux_open(const char *filepath,
                     uint32_t *sample_buf, uint32_t sample_cap,
                     uint32_t *chunk_buf, uint32_t chunk_cap,
                     struct mp4v_stsc_entry *stsc_buf, uint32_t stsc_cap,
-                    uint32_t *sync_buf, uint32_t sync_cap);
+                    uint32_t *sync_buf, uint32_t sync_cap,
+                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap);
 
 /* Get the file offset and size of video sample N (0-based).
  * Returns 0 on success, -1 on error. */
