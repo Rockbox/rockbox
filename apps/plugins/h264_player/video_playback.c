@@ -1108,6 +1108,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         }
     }
 
+    /* Discard the launch button and wheel events queued while loading */
+    rb->button_clear_queue();
     rb->lcd_set_foreground(LCD_BLACK);
     rb->lcd_clear_display();
     rb->lcd_update();
