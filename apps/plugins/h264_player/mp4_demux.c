@@ -283,7 +283,10 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
                 uint32_t sub_id  = stream_read_uint32(&ctx->stream);
 
                 if (sub_len <= 8 || sub_len > entry_remaining)
+                {
+                    entry_remaining -= 8;
                     break;
+                }
 
                 if (sub_id == MAKEFOURCC('a','v','c','C'))
                 {
@@ -504,7 +507,10 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                 uint32_t sub_id  = stream_read_uint32(&ctx->stream);
 
                 if (sub_len <= 8 || sub_len > entry_remaining)
+                {
+                    entry_remaining -= 8;
                     break;
+                }
 
                 if (sub_id == MAKEFOURCC('e','s','d','s'))
                 {
