@@ -969,6 +969,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     rb->splash(0, "Loading video...");
     rb->cpu_boost(true);
     cpu_boosted = true;
+    /* Keep the screen on while the movie loads and plays */
+    backlight_ignore_timeout();
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
     if (!video_display_wake())
     {
@@ -1145,7 +1147,6 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     rb->lcd_clear_display();
     rb->lcd_update();
     rb->backlight_on();
-    backlight_ignore_timeout();
     while ((sample < demux.num_samples ||
             ((have_audio || lead) && sample == demux.num_samples)) &&
            action == VIDEO_INPUT_NONE)
