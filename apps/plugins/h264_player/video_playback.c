@@ -51,6 +51,7 @@
 #include "video_audio.h"
 #include "video_pcm.h"
 #include "video_playback.h"
+#include "lib/helper.h"
 #include "video_frame.h"
 
 #include <stdint.h>
@@ -1098,7 +1099,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     rb->lcd_clear_display();
     rb->lcd_update();
     rb->backlight_on();
-    rb->backlight_set_timeout(0);
+    backlight_ignore_timeout();
     while ((sample < demux.num_samples ||
             ((have_audio || lead) && sample == demux.num_samples)) &&
            action == VIDEO_INPUT_NONE)
@@ -1354,7 +1355,7 @@ cleanup:
     if (decoder != NULL)
         vdec->close(decoder);
     rb->pcmbuf_fade(false, false);
-    rb->backlight_set_timeout(rb->global_settings->backlight_timeout);
+    backlight_use_settings();
     rb->lcd_set_foreground(LCD_BLACK);
     rb->lcd_clear_display();
     rb->lcd_update();
