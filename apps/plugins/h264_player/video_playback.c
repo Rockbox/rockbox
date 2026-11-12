@@ -904,6 +904,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     static uint32_t probe_video_sync[1];
     struct video_pool pool;
     struct video_timing timing;
+    /* Playback draws on black; restore the caller's text colour after it. */
+    unsigned foreground = rb->lcd_get_foreground();
     struct mp4v_sample_cursor sample_cursor = {0};
     struct video_read_cache input_cache = {0};
     uint32_t pts_ring[VIDEO_PTS_RING];
@@ -1356,6 +1358,7 @@ cleanup:
     rb->lcd_set_foreground(LCD_BLACK);
     rb->lcd_clear_display();
     rb->lcd_update();
+    rb->lcd_set_foreground(foreground);
     if (cpu_boosted)
         rb->cpu_boost(false);
     return result;
