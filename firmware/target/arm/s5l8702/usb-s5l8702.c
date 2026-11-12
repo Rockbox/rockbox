@@ -32,10 +32,13 @@
 
 #if defined(HAVE_USB_CHARGER_DETECTION) && defined(IPOD_NANO4G)
 #include "pmu-target.h"
+#include "usb-s5l8702.h"
 
 static bool usb_clocks_on;
 static unsigned int usb_attach_generation;
 static int charger_ma;
+/* HPRT bits 11:10 before and after the last settling delay */
+static int charger_line_before = -1, charger_line_after;
 
 /* Invalidated immediately on cable edges, before the USB thread handles them. */
 static void usb_charger_cable_changed(void)
@@ -48,7 +51,7 @@ void usb_dw_target_detect_charger(void)
 {
     unsigned int generation = usb_attach_generation;
     unsigned char status, sysctrl;
-    uint32_t hprt;
+    uint32_t before, hprt;
     bool valid = false;
     int flags;
 
@@ -56,10 +59,13 @@ void usb_dw_target_detect_charger(void)
     if (!usb_clocks_on || usb_detect() != USB_INSERTED)
         return;
 
+    before = DWC_HPRT;
     /* Apple's firmware samples the data lines after a 100 ms settling interval. The
      * controller remains soft-disconnected, without its device pull-up. */
     sleep(MAX(1, HZ / 10));
     hprt = DWC_HPRT;
+    charger_line_before = (before >> 10) & 3;
+    charger_line_after = (hprt >> 10) & 3;
 
     if (pmu_read_multiple(D1759_REG_STATUSA, 1, &status) == 0 &&
         pmu_read_multiple(D1759_REG_SYSCTRL, 1, &sysctrl) == 0)
@@ -81,6 +87,13 @@ void usb_dw_target_detect_charger(void)
 int usb_drv_charger_current(void)
 {
     return usb_clocks_on && usb_detect() == USB_INSERTED ? charger_ma : 0;
+}
+
+bool usb_s5l_charger_lines(int *before, int *after)
+{
+    *before = charger_line_before;
+    *after = charger_line_after;
+    return charger_line_before >= 0;
 }
 #endif
 

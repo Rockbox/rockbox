@@ -115,6 +115,11 @@
 
 #ifdef HAVE_USBSTACK
 #include "usb_core.h"
+#if defined(IPOD_NANO4G) && defined(HAVE_USB_CHARGER_DETECTION)
+#include "pmu-target.h"
+#include "usb_drv.h"
+#include "usb-s5l8702.h"
+#endif
 #ifdef USB_ENABLE_AUDIO
 #include "../usbstack/usb_audio.h"
 #endif
@@ -1202,6 +1207,62 @@ static bool view_battery(void)
                 lcd_putsf(0, 6, "Discharge power: %d.%01d mW", x / 10, x % 10);
                 x = (avr_hid_hdq_read_short(HDQ_REG_SAE) * 292) / 2;
                 lcd_putsf(0, 7, "Available energy: %d.%01d mWh", x / 10, x % 10);
+#elif defined(IPOD_NANO4G) && defined(HAVE_USBSTACK) && \
+      defined(HAVE_USB_CHARGER_DETECTION)
+                unsigned int input = power_input_status();
+                unsigned char status, sysctrl, ilim[2];
+                int host_ma = usb_core_host_current();
+                int charger_ma = usb_drv_charger_current();
+                bool pmu_ok;
+
+                pmu_ok = pmu_read_multiple(D1759_REG_STATUSB, 1, &status) == 0 &&
+                         pmu_read_multiple(D1759_REG_SYSCTRL, 1, &sysctrl) == 0 &&
+                         pmu_read_multiple(D1759_REG_ILIM, 2, ilim) == 0;
+
+                /* Apple's charge state: disabled while ILIM bits 7:2 are
+                 * clear, input suspended by SYSCTRL bit 3, charging while
+                 * STATUSB bits 2:1 are set and charged once they clear */
+                lcd_puts(0, 3, "Charge state:");
+                lcd_putsf(0, 4, "  %s",
+                          !pmu_ok ? "unknown (PMU read error)" :
+                          input == POWER_INPUT_NONE ? "Not charging: no input" :
+                          !(ilim[0] >> 2) ? "Not charging: disabled" :
+                          (sysctrl & 8) ? "Not charging: suspended" :
+                          (status & 6) ? "Charging" :
+                          "Charged, still connected");
+
+                if (input & POWER_INPUT_MAIN_CHARGER)
+                    lcd_puts(0, 5, "Source: FireWire");
+                else if (!(input & POWER_INPUT_USB_CHARGER))
+                    lcd_puts(0, 5, "Source: none");
+                else if (host_ma >= 0)
+                    lcd_putsf(0, 5, "Source: USB host (%d mA)", host_ma);
+                else if (charger_ma > 0)
+                    lcd_putsf(0, 5, "Source: USB charger (%d mA)", charger_ma);
+                else
+                    lcd_puts(0, 5, "Source: USB, no host yet");
+
+                if (pmu_ok)
+                {
+                    /* ILIM bits 1:0 */
+                    static const short ilim_ma[4] = { 100, -1, 500, 1000 };
+                    lcd_putsf(0, 6, "Input limit: %d mA", ilim_ma[ilim[0] & 3]);
+                }
+                else
+                    lcd_puts(0, 6, "Input limit: ?");
+                lcd_putsf(0, 7, "USB budget: %d mA", usb_charging_maxcurrent());
+                if (pmu_ok)
+                    lcd_putsf(0, 8, "PMU 05:%02x 0a:%02x 33:%02x 34:%02x",
+                              status, sysctrl, ilim[0], ilim[1]);
+
+                if (usb_s5l_charger_lines(&x, &y))
+                    lcd_putsf(0, 9, "Data lines: %d->%d (3=charger)", x, y);
+                else
+                    lcd_puts(0, 9, "Data lines: not sampled");
+
+                /* Not calibrated; probably the charge current */
+                lcd_putsf(0, 10, "Sense 5:%u 14:%u (raw)",
+                          pmu_read_adc_mux(5), pmu_read_adc_mux(14));
 #else
                 lcd_putsf(0, 3, "Charger: %s",
                          charger_inserted() ? "present" : "absent");

@@ -194,6 +194,7 @@ void pmu_write_rtc(unsigned char* buffer);
 void pmu_set_usblimit(bool fast_charge);
 
 unsigned short pmu_read_adc(const struct pmu_adc_channel *ch);
+unsigned short pmu_read_adc_mux(int mux);
 unsigned short pmu_adc_raw2mv(
         const struct pmu_adc_channel *ch, unsigned short raw);
 

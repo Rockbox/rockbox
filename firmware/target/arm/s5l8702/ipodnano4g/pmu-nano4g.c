@@ -182,12 +182,18 @@ unsigned short pmu_adc_raw2mv(
 /* returns raw value of the battery channel */
 unsigned short pmu_read_adc(const struct pmu_adc_channel *ch)
 {
+    (void) ch;
+    return pmu_read_adc_mux(D1759_ADCCTL_MUX_VBAT);
+}
+
+/* returns the raw 10-bit result of ADC input mux (0..15) */
+unsigned short pmu_read_adc_mux(int mux)
+{
     int raw, tries;
 
-    (void) ch;
     mutex_lock(&pmu_adc_mutex);
     pmu_write(D1759_REG_ADCCTL, D1759_ADCCTL_EN | D1759_ADCCTL_START
-                              | D1759_ADCCTL_MUX_VBAT);
+                              | (mux & 0x0f));
     for (tries = 0; tries < 20; tries++)
     {
         udelay(50);

@@ -1507,4 +1507,11 @@ int usb_charging_maxcurrent(void)
         return 500;
     return 100;
 }
+
+#ifdef HAVE_USB_CHARGER_DETECTION
+int usb_core_host_current(void)
+{
+    return usb_state == CONFIGURED ? usb_charging_current_requested : -1;
+}
+#endif
 #endif
