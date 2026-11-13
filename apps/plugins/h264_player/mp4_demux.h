@@ -138,7 +138,10 @@ struct mp4v_demux_res {
      * header of audio_header_size bytes for aac.codec, which reads the
      * header and the packets as one stream. For FLAC ('fLaC') the header
      * is the stream's STREAMINFO, and audio_frame_samples the block size
-     * of each packet. */
+     * of each packet. For Opus ('Opus') it is the Ogg pages of the
+     * identification and comment headers, each packet follows in an Ogg
+     * page of its own, and audio_frame_samples is the packets' duration
+     * at 48 kHz. */
     bool audio_table;
     uint32_t audio_header_size;
     /* Uncompressed audio, played by wav.codec ('sowt': little-endian,

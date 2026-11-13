@@ -773,6 +773,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                        format == MAKEFOURCC('a','l','a','c') ||
                        format == MAKEFOURCC('a','c','-','3') ||
                        format == MAKEFOURCC('f','L','a','C') ||
+                       format == MAKEFOURCC('O','p','u','s') ||
                        pcm_entry(format)))
         {
             if (entry_remaining < 28)
@@ -904,6 +905,16 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                     }
                     stream_skip(&ctx->stream, sub_len - 8 - 4 - 4 - 34);
                 }
+                else if (sub_id == MAKEFOURCC('d','O','p','s') &&
+                         sub_len > 8 + 10 &&
+                         sub_len <= 8 + sizeof(ctx->res->audio_codecdata))
+                {
+                    /* the Opus identification header, in big endian */
+                    ctx->res->audio_codecdata_len = sub_len - 8;
+                    if (!stream_read(&ctx->stream, ctx->res->audio_codecdata,
+                                     sub_len - 8))
+                        return false;
+                }
                 else if (sub_id == MAKEFOURCC('e','n','d','a') &&
                          sub_len == 10)
                 {
@@ -996,6 +1007,23 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             ctx->trak_audio = MAKEFOURCC('a','l','a','c');
             ctx->res->audio_sample_rate = rate;
             ctx->a_entry_channels = c[9];
+        }
+    }
+    /* Opus of one stream, in mono or stereo, as opus.codec decodes it */
+    else if (ctx->trak_format == MAKEFOURCC('O','p','u','s'))
+    {
+        const uint8_t *c = ctx->res->audio_codecdata;
+        uint32_t len = ctx->res->audio_codecdata_len, channels = c[1];
+
+        if (len >= 11 && c[0] == 0 && (channels == 1 || channels == 2) &&
+            (c[10] == 0 ? len == 11 :
+             c[10] == 1 && len == 13 + channels && c[11] == 1 &&
+             c[12] == channels - 1 && c[13] == 0 &&
+             (channels == 1 || c[14] == 1)))
+        {
+            ctx->trak_audio = MAKEFOURCC('O','p','u','s');
+            ctx->res->audio_sample_rate = 48000;
+            ctx->a_entry_channels = channels;
         }
     }
     ctx->trak_supported = ctx->trak_audio;
@@ -2230,6 +2258,13 @@ static bool audio_packet_table(struct mp4_parse_ctx *ctx,
             p[k].start = start;
             offset += size;
             start += size;
+            if (res->audio_format == MAKEFOURCC('O','p','u','s'))
+            {
+                /* in an Ogg page of its own, which opus.codec takes */
+                if (size > 61440)
+                    return false;
+                start += 27 + size / 255 + 1;
+            }
         }
     }
     if (k != n || start > INT32_MAX)
@@ -2445,6 +2480,65 @@ static uint32_t pcm_header(struct mp4_parse_ctx *ctx,
     return w.pos;
 }
 
+/* The Ogg pages in front of the Opus packets: the identification header,
+ * from 'dOps', and an empty comment header. With a NULL buffer only
+ * their size is returned. */
+static uint32_t opus_header(struct mp4_parse_ctx *ctx, uint8_t *buf,
+                            uint32_t cap)
+{
+    const uint8_t *c = ctx->res->audio_codecdata;
+    uint32_t len = ctx->res->audio_codecdata_len, page;
+    struct header_writer w = { buf, 0, cap };
+
+    for (unsigned i = 0; i < 2; i++)
+    {
+        /* the capture pattern, version, first page flag, granule
+         * position, serial number, page number, CRC and the lacing of
+         * one packet */
+        page = w.pos;
+        put_bytes(&w, MAKEFOURCC('O','g','g','S'), 4);
+        put_bytes(&w, 0, 1);
+        put_bytes(&w, i ? 0 : 2, 1);
+        put_bytes(&w, 0, 8);
+        put_le(&w, 1, 4);
+        put_le(&w, i, 4);
+        put_bytes(&w, 0, 4);
+        put_bytes(&w, 1, 1);
+        if (i == 0)
+        {
+            /* version 1, channels, pre-skip, input rate, output gain,
+             * mapping family and its table */
+            put_bytes(&w, 8 + len, 1);
+            put_bytes(&w, MAKEFOURCC('O','p','u','s'), 4);
+            put_bytes(&w, MAKEFOURCC('H','e','a','d'), 4);
+            put_bytes(&w, 1, 1);
+            put_bytes(&w, c[1], 1);
+            put_le(&w, c[2] << 8 | c[3], 2);
+            put_le(&w, (uint32_t)c[4] << 24 | c[5] << 16 | c[6] << 8 | c[7],
+                   4);
+            put_le(&w, c[8] << 8 | c[9], 2);
+            for (uint32_t j = 10; j < len; j++)
+                put_bytes(&w, c[j], 1);
+        }
+        else
+        {
+            /* no vendor string, no comments */
+            put_bytes(&w, 16, 1);
+            put_bytes(&w, MAKEFOURCC('O','p','u','s'), 4);
+            put_bytes(&w, MAKEFOURCC('T','a','g','s'), 4);
+            put_bytes(&w, 0, 8);
+        }
+        if (buf && w.pos <= cap)
+        {
+            uint32_t crc = rb->crc_32(buf + page, w.pos - page, 0);
+
+            for (unsigned j = 0; j < 4; j++)
+                buf[page + 22 + j] = crc >> (8 * j);
+        }
+    }
+    return w.pos;
+}
+
 /* The layer and frame length of MPEG audio from its first frame header,
  * which must agree with the track's rate and packet durations */
 static bool mpeg_audio_layer(struct mp4_parse_ctx *ctx, uint32_t offset)
@@ -2510,14 +2604,21 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3') || ac3;
     /* FLAC: the stream header, then the frames, of the block size */
     bool flac = res->audio_format == MAKEFOURCC('f','L','a','C');
+    /* Opus: the header pages, then a page for each packet, all lasting
+     * as long but for the last one */
+    bool opus = res->audio_format == MAKEFOURCC('O','p','u','s');
     const uint8_t *c = res->audio_codecdata;
     uint32_t header = mpeg ? 0 : block ? pcm_header(ctx, NULL, NULL, 0) :
                       flac ? res->audio_codecdata_len :
+                      opus ? opus_header(ctx, NULL, 0) :
                       audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
     if (!res->audio_num_samples || table + header > UINT32_MAX / 2 ||
-        (flac && !steady_frames(ctx, c[8] << 8 | c[9])))
+        (flac && !steady_frames(ctx, c[8] << 8 | c[9])) ||
+        (opus && (!ctx->audio_timescale ||
+                  !steady_frames(ctx, (uint64_t)ctx->a_delta * 48000 /
+                                      ctx->audio_timescale))))
         return false;
     /* a sample is a frame, of the sample size or, in old QuickTime
      * movies, of size 1; aiff.codec reads the header with 1 KiB */
@@ -2567,6 +2668,11 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     if (flac)
     {
         rb->memcpy(buf + table, c, header);
+        return true;
+    }
+    if (opus)
+    {
+        opus_header(ctx, buf + table, header);
         return true;
     }
     audio_header(ctx, p, buf + table, header);

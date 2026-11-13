@@ -112,14 +112,24 @@ static uint32_t audio_frame_samples;
 static uint64_t audio_next_sample;
 static uint64_t audio_end_sample;
 /* Uncompressed audio, through wav.codec or aiff.codec ('sowt' or 'twos'):
- * the bytes of a frame. A FLAC track, through flac.codec. Such a codec
- * starts where it is told and passes the PCM of the track in a row from
- * there: audio_stream_sample is the position of the next PCM it passes. */
+ * the bytes of a frame. A FLAC track, through flac.codec, or an Opus
+ * track, through opus.codec. Such a codec starts where it is told and
+ * passes the PCM of the track in a row from there: audio_stream_sample
+ * is the position of the next PCM it passes. */
 static uint32_t audio_format;
 static uint32_t audio_block_align;
 static bool audio_flac;
 static bool audio_in_row;
 static uint64_t audio_stream_sample;
+/* An Opus track: each packet is read in an Ogg page of its own, whose
+ * header audio_page holds for packet audio_page_index. opus.codec drops
+ * the pre-skip whenever it starts. */
+#define AUDIO_OPUS_PREROLL     19200    /* 400 ms for its state to settle */
+static bool audio_opus;
+static uint32_t audio_opus_preskip;
+static uint32_t audio_page_index;
+static uint8_t audio_page[27 + 255];
+static uint8_t audio_page_data[256];
 
 /* The rate aac.codec outputs for an AudioSpecificConfig, found as the
  * metadata parser finds it: SBR doubles the core rate, whether it is
@@ -268,8 +278,55 @@ static uint32_t audio_packet_at(uint32_t position)
     return low;
 }
 
+/* The Ogg page header in front of an Opus packet of the stream, made for
+ * the packet in audio_page with the CRC of the whole page. Returns its
+ * size, or 0 if the packet cannot be read. */
+static uint32_t audio_opus_page(uint32_t index)
+{
+    const struct mp4v_audio_packet *p = &audio_packets[index];
+    uint32_t total = p[1].start - p->start - 28;
+    uint32_t size = total - total / 256, laces = size / 255 + 1;
+    uint64_t granule = MIN((uint64_t)(index + 1) * audio_frame_samples,
+                           audio_end_sample);
+    uint32_t crc, done = 0;
+
+    if (index == audio_page_index)
+        return 27 + laces;
+    /* the capture pattern, version, flags, granule position, the serial
+     * number of the header pages, page number, CRC, lacing values */
+    rb->memcpy(audio_page, audio_header, 26);
+    audio_page[5] = 0;
+    for (unsigned i = 0; i < 8; i++)
+        audio_page[6 + i] = granule >> (8 * i);
+    for (unsigned i = 0; i < 4; i++)
+    {
+        audio_page[18 + i] = (index + 2) >> (8 * i);
+        audio_page[22 + i] = 0;
+    }
+    audio_page[26] = laces;
+    rb->memset(audio_page + 27, 255, laces - 1);
+    audio_page[26 + laces] = size % 255;
+    crc = rb->crc_32(audio_page, 27 + laces, 0);
+    if (rb->lseek(audio_fd, p->offset, SEEK_SET) != (off_t)p->offset)
+        return 0;
+    while (done < size)
+    {
+        ssize_t n = rb->read(audio_fd, audio_page_data,
+                             MIN(size - done, sizeof(audio_page_data)));
+
+        if (n <= 0)
+            return 0;
+        crc = rb->crc_32(audio_page_data, n, crc);
+        done += n;
+    }
+    for (unsigned i = 0; i < 4; i++)
+        audio_page[22 + i] = crc >> (8 * i);
+    audio_page_index = index;
+    return 27 + laces;
+}
+
 /* Read from the codec's view of a track of packets: the header in
- * memory, if any, then the packets */
+ * memory, if any, then the packets, of Opus each in its Ogg page */
 static ssize_t audio_packets_read(off_t position, void *destination,
                                   size_t size)
 {
@@ -287,11 +344,22 @@ static ssize_t audio_packets_read(off_t position, void *destination,
     while (copied < size)
     {
         uint32_t pos = position + copied;
-        const struct mp4v_audio_packet *p =
-            &audio_packets[audio_packet_at(pos)];
-        off_t offset = p->offset + (pos - p->start);
+        uint32_t index = audio_packet_at(pos);
+        const struct mp4v_audio_packet *p = &audio_packets[index];
+        uint32_t page = audio_opus ? audio_opus_page(index) : 0;
+        off_t offset = p->offset + (pos - p->start) - page;
         ssize_t n;
 
+        if (audio_opus && !page)
+            return -1;
+        if (pos - p->start < page)
+        {
+            n = MIN(size - copied, page - (pos - p->start));
+            rb->memcpy((uint8_t *)destination + copied,
+                       audio_page + (pos - p->start), n);
+            copied += n;
+            continue;
+        }
         if (rb->lseek(audio_fd, offset, SEEK_SET) != offset)
             return -1;
         n = rb->read(audio_fd, (uint8_t *)destination + copied,
@@ -307,10 +375,24 @@ static ssize_t audio_packets_read(off_t position, void *destination,
 
 /* Start a codec that passes the PCM in a row before the sample goal of
  * the decoded track: uncompressed audio at the goal itself, FLAC at the
- * frame of the goal */
+ * frame of the goal, Opus 400 ms before the goal after the pre-skip */
 static void audio_row_start(uint64_t goal)
 {
     video_id3.elapsed = 0;
+    if (audio_opus)
+    {
+        /* Opus the pre-skip and a pre-roll early: the decoder's state
+         * then settles as when it decodes the track through */
+        uint64_t early = audio_opus_preskip + AUDIO_OPUS_PREROLL;
+        uint32_t frame = goal > early ?
+            MIN((goal - early) / audio_frame_samples, audio_packet_count - 1) :
+            0;
+
+        audio_stream_sample = (uint64_t)frame * audio_frame_samples +
+                              audio_opus_preskip;
+        video_id3.offset = audio_packets[frame].start;
+        return;
+    }
     if (audio_flac)
     {
         uint32_t frame = MIN(goal / audio_frame_samples,
@@ -774,12 +856,15 @@ static void audio_codec_worker(void)
         rb->codec_load_file(audio_block_align ?
                             (audio_format == MAKEFOURCC('t', 'w', 'o', 's') ?
                              "aiff" : "wav") :
-                            audio_flac ? "flac" :
+                            audio_flac ? "flac" : audio_opus ? "opus" :
                             audio_ac3 ? "a52" :
                             audio_frame_samples ? "mpa" :
                             audio_alac ? "alac" : "aac", &video_ci);
     if (status >= 0)
         status = rb->codec_run_proc();
+    /* opus.codec fails at the end of the stream */
+    if (audio_opus && status < 0 && video_ci.curpos >= audio_file_size)
+        status = 0;
     rb->codec_close();
 #ifdef HAVE_PRIORITY_SCHEDULING
     rb->thread_set_priority(rb->thread_self(), old_priority);
@@ -836,7 +921,9 @@ int video_audio_init(const char *filepath,
     audio_format = demux->audio_format;
     audio_block_align = demux->audio_block_align;
     audio_flac = demux->audio_format == MAKEFOURCC('f', 'L', 'a', 'C');
-    audio_in_row = audio_block_align || audio_flac;
+    audio_opus = demux->audio_format == MAKEFOURCC('O', 'p', 'u', 's');
+    audio_in_row = audio_block_align || audio_flac || audio_opus;
+    audio_page_index = UINT32_MAX;
     if (demux->audio_frame_samples || demux->audio_table)
     {
         /* The codec reads the packets in the table, not the file */
@@ -924,10 +1011,14 @@ int video_audio_init(const char *filepath,
                            audio_block_align;
         audio_packets_start(audio_lead_trim);
     }
-    else if (audio_flac)
+    else if (audio_flac || audio_opus)
     {
-        /* frames of the block size, the last one maybe shorter */
-        video_id3.codectype = AFMT_FLAC;
+        /* frames of one length, the last one maybe shorter. The track
+         * starts after the pre-skip of Opus at the earliest. */
+        video_id3.codectype = audio_opus ? AFMT_OPUS : AFMT_FLAC;
+        audio_opus_preskip = audio_opus ? demux->audio_codecdata[2] << 8 |
+                                          demux->audio_codecdata[3] : 0;
+        audio_lead_trim = MAX(audio_lead_trim, audio_opus_preskip);
         video_id3.filesize = audio_file_size;
         video_id3.lead_trim = 0;
         video_id3.tail_trim = 0;
