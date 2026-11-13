@@ -572,7 +572,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             ctx->trak_format = format;
         if (i == 0 && (format == MAKEFOURCC('m','p','4','a') ||
                        format == MAKEFOURCC('.','m','p','3') ||
-                       format == MAKEFOURCC('a','l','a','c')))
+                       format == MAKEFOURCC('a','l','a','c') ||
+                       format == MAKEFOURCC('a','c','-','3')))
         {
             if (entry_remaining < 28)
                 return false;
@@ -687,6 +688,11 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
               (ctx->trak_object == 0x6b || ctx->trak_object == 0x69)) ||
              ctx->trak_format == MAKEFOURCC('.','m','p','3'))
         ctx->trak_audio = MAKEFOURCC('.','m','p','3');
+    /* AC-3, which a52.codec mixes down to stereo; not E-AC-3 */
+    else if (ctx->trak_format == MAKEFOURCC('a','c','-','3') ||
+             (ctx->trak_format == MAKEFOURCC('m','p','4','a') &&
+              ctx->trak_object == 0xa5))
+        ctx->trak_audio = MAKEFOURCC('a','c','-','3');
     /* ALAC of up to 4096 samples per frame, in mono or stereo, of 16 or
      * 24 bits: what alac.codec decodes */
     else if (ctx->trak_format == MAKEFOURCC('a','l','a','c') &&
@@ -2089,7 +2095,8 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     struct mp4v_demux_res *res = ctx->res;
     uint64_t table = (res->audio_num_samples + UINT64_C(1)) *
                      sizeof(struct mp4v_audio_packet);
-    bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3');
+    bool ac3 = res->audio_format == MAKEFOURCC('a','c','-','3');
+    bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3') || ac3;
     uint32_t header = mpeg ? 0 : audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
@@ -2097,14 +2104,18 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
         return false;
     if (mpeg)
     {
-        /* each packet one frame, read through mpa.codec; the second
-         * pass reads the layer from the first frame */
-        res->audio_frame_samples = 1152;
+        /* each packet one frame, read through mpa.codec or, of AC-3,
+         * 1536 samples, through a52.codec; the second pass reads the
+         * layer of MPEG audio from the first frame */
+        res->audio_frame_samples = ac3 ? 1536 : 1152;
         res->audio_prefix_size = table;
         if (!buf)
             return true;
         if (cap != table || !audio_packet_table(ctx, p, 0) ||
-            !mpeg_audio_layer(ctx, p[0].offset))
+            (!ac3 && !mpeg_audio_layer(ctx, p[0].offset)) ||
+            (ac3 && ctx->audio_timescale && ctx->a_delta &&
+             (uint64_t)ctx->a_delta * res->audio_sample_rate !=
+             1536ull * ctx->audio_timescale))
             return false;
         res->audio_prefix = buf;
         return true;

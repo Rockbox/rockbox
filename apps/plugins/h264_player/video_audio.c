@@ -81,6 +81,13 @@ static uint32_t audio_aac_frame;        /* output samples per AAC frame */
 /* An ALAC track: alac.codec neither trims nor drops a frame, and starts
  * at the frame its elapsed time falls in */
 static bool audio_alac;
+/* An AC-3 track: a52.codec passes each frame as six blocks once the frame
+ * is complete, which is at the end of a packet (audio_request_buffer()
+ * serves no more), and the blocks follow each other in the frame of the
+ * packet at the read position. */
+static bool audio_ac3;
+static uint32_t audio_ac3_packet;
+static uint64_t audio_ac3_sample;
 static uint32_t audio_lead_trim;
 static uint32_t audio_seek_goal_frames;
 static uint32_t audio_discard_frames;
@@ -303,6 +310,7 @@ static void audio_packets_start(uint64_t goal)
            audio_packets[target].start - audio_packets[first].start < 1024))
         first--;
     audio_next_sample = goal;
+    audio_ac3_packet = UINT32_MAX;
     audio_discard_frames = audio_padding_frames = 0;
     video_id3.offset = audio_packets[first].start;
     video_id3.elapsed = (uint64_t)first * audio_frame_samples * 1000 /
@@ -373,6 +381,9 @@ static void *audio_request_buffer(size_t *real_size, size_t requested)
     }
 
     remaining = audio_file_size - video_ci.curpos;
+    if (audio_ac3)
+        remaining = audio_packets[audio_packet_at(video_ci.curpos) + 1].start -
+                    video_ci.curpos;
     needed = requested;
     if ((off_t)needed > remaining)
         needed = (size_t)remaining;
@@ -553,8 +564,21 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
         uint64_t end = (uint64_t)(audio_packet_at(MAX(video_ci.curpos, 1) -
                                                   1) + 1) *
                        audio_frame_samples;
-        uint64_t last = MIN(end, audio_end_sample);
-        uint64_t first = MIN(end - MIN(end, (uint64_t)count), last);
+        uint64_t last, first;
+
+        if (audio_ac3)
+        {
+            uint32_t packet = audio_packet_at(video_ci.curpos);
+
+            if (packet != audio_ac3_packet)
+            {
+                audio_ac3_packet = packet;
+                audio_ac3_sample = (uint64_t)packet * audio_frame_samples;
+            }
+            end = audio_ac3_sample += count;
+        }
+        last = MIN(end, audio_end_sample);
+        first = MIN(end - MIN(end, (uint64_t)count), last);
 
         if (last <= audio_next_sample)
             return;
@@ -709,7 +733,8 @@ static void audio_codec_worker(void)
     audio_write_silence(audio_padding_frames +
         (uint64_t)audio_padding_ms * audio_sample_rate / 1000u);
     status = audio_action == CODEC_ACTION_HALT ? -1 :
-        rb->codec_load_file(audio_frame_samples ? "mpa" :
+        rb->codec_load_file(audio_ac3 ? "a52" :
+                            audio_frame_samples ? "mpa" :
                             audio_alac ? "alac" : "aac", &video_ci);
     if (status >= 0)
         status = rb->codec_run_proc();
@@ -765,6 +790,7 @@ int video_audio_init(const char *filepath,
     audio_start_ms = demux->audio_start_ms;
     audio_packets = NULL;
     audio_frame_samples = 0;
+    audio_ac3 = false;
     if (demux->audio_frame_samples || demux->audio_table)
     {
         /* The codec reads the packets in the table, not the file */
@@ -844,8 +870,18 @@ int video_audio_init(const char *filepath,
     {
         /* '.mp1' to '.mp3'. The codec would trim the tail from the start
          * of the last PCM it passes: audio_end_sample trims it instead. */
+        audio_ac3 = demux->audio_format == MAKEFOURCC('a', 'c', '-', '3');
         video_id3.layer = (demux->audio_format & 0xff) - '1';
         video_id3.codectype = AFMT_MPA_L1 + video_id3.layer;
+        if (audio_ac3)
+        {
+            /* a52.codec counts the start position in frames of this
+             * size; the frames are placed by packet instead */
+            video_id3.codectype = AFMT_A52;
+            video_id3.layer = 0;
+            video_id3.bytesperframe = audio_packets[1].start -
+                                      audio_packets[0].start;
+        }
         video_id3.filesize = audio_file_size;
         video_id3.tail_trim = 0;
         audio_end_sample = (uint64_t)audio_packet_count *
