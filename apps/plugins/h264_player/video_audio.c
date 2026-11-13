@@ -44,7 +44,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#define AUDIO_FILE_BUFFER_SIZE 8192
+/* An ALAC frame of 4096 stereo 24-bit samples needs up to 24.6 KiB */
+#define AUDIO_FILE_BUFFER_SIZE 32768
 #define AUDIO_PCM_FRAMES       1024
 #define AUDIO_START_BUFFER_MS  1000
 /* libm4a's sample_offset_t stores a uint32_t sample and file offset. Keep a
@@ -77,6 +78,9 @@ static bool audio_initialized;
  * first decoded one, so that the audio clock matches the target. */
 #define AUDIO_AAC_FRAME        1024
 static uint32_t audio_aac_frame;        /* output samples per AAC frame */
+/* An ALAC track: alac.codec neither trims nor drops a frame, and starts
+ * at the frame its elapsed time falls in */
+static bool audio_alac;
 static uint32_t audio_lead_trim;
 static uint32_t audio_seek_goal_frames;
 static uint32_t audio_discard_frames;
@@ -705,7 +709,8 @@ static void audio_codec_worker(void)
     audio_write_silence(audio_padding_frames +
         (uint64_t)audio_padding_ms * audio_sample_rate / 1000u);
     status = audio_action == CODEC_ACTION_HALT ? -1 :
-        rb->codec_load_file(audio_frame_samples ? "mpa" : "aac", &video_ci);
+        rb->codec_load_file(audio_frame_samples ? "mpa" :
+                            audio_alac ? "alac" : "aac", &video_ci);
     if (status >= 0)
         status = rb->codec_run_proc();
     rb->codec_close();
@@ -733,7 +738,7 @@ int video_audio_init(const char *filepath,
         required_workspace == 0 ||
         workspace_size < required_workspace ||
         (demux->audio_format != MAKEFOURCC('m', 'p', '4', 'a') &&
-         !demux->audio_frame_samples) ||
+         !demux->audio_frame_samples && !demux->audio_table) ||
         demux->audio_sample_rate == 0 || demux->audio_num_samples == 0)
         return -1;
 
@@ -793,7 +798,20 @@ int video_audio_init(const char *filepath,
     video_id3.tail_trim = demux->audio_tail_trim;
     audio_lead_trim = demux->audio_lead_trim;
     audio_aac_frame = AUDIO_AAC_FRAME;
-    if (!audio_frame_samples)
+    audio_alac = demux->audio_format == MAKEFOURCC('a', 'l', 'a', 'c');
+    if (audio_alac)
+    {
+        /* frames of the configuration's length, whole: the service
+         * discards the lead itself */
+        const uint8_t *c = demux->audio_codecdata + 12;
+
+        video_id3.codectype = AFMT_MP4_ALAC;
+        video_id3.lead_trim = 0;
+        audio_aac_frame = (uint32_t)c[0] << 24 | c[1] << 16 | c[2] << 8 |
+                          c[3];
+        audio_discard_frames = audio_lead_trim;
+    }
+    else if (!audio_frame_samples)
     {
         /* With SBR the decoder outputs two samples for each one of the
          * track's rate and of its 1024-sample frames, and the lead trim
@@ -814,10 +832,12 @@ int video_audio_init(const char *filepath,
         video_id3.lead_trim = audio_lead_trim;
         video_id3.frequency = audio_sample_rate = rate;
     }
-    audio_seek_goal_frames = audio_discard_frames = 0;
+    audio_seek_goal_frames = 0;
+    if (!audio_alac)
+        audio_discard_frames = 0;
     /* The AAC decoder drops its first frame, which a lead trim of a
      * frame covers; without it the timeline keeps that interval. */
-    audio_padding_frames = audio_aac_frame > audio_lead_trim ?
+    audio_padding_frames = !audio_alac && audio_aac_frame > audio_lead_trim ?
         audio_aac_frame - audio_lead_trim : 0;
     audio_padding_ms = audio_start_ms;
     if (audio_frame_samples)
@@ -906,6 +926,18 @@ void video_audio_seek(uint32_t target_ms)
         first > audio_seek_goal_frames ? first - audio_seek_goal_frames : 0;
     if (audio_frame_samples)
         audio_packets_start(audio_seek_goal_frames);
+    if (audio_alac)
+    {
+        /* an elapsed time within the goal's frame, and the samples of
+         * the frame before the goal */
+        uint64_t frame = audio_seek_goal_frames / audio_aac_frame;
+
+        video_id3.elapsed = (frame * audio_aac_frame * 1000 +
+                             audio_sample_rate - 1) / audio_sample_rate;
+        audio_discard_frames = audio_seek_goal_frames -
+                               frame * audio_aac_frame;
+        audio_padding_frames = 0;
+    }
     video_pcm_flush(target_ms, audio_sample_rate);
     video_audio_play();
     audio_paused = was_paused;

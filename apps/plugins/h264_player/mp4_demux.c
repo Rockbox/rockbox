@@ -571,7 +571,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (i == 0)
             ctx->trak_format = format;
         if (i == 0 && (format == MAKEFOURCC('m','p','4','a') ||
-                       format == MAKEFOURCC('.','m','p','3')))
+                       format == MAKEFOURCC('.','m','p','3') ||
+                       format == MAKEFOURCC('a','l','a','c')))
         {
             if (entry_remaining < 28)
                 return false;
@@ -641,6 +642,17 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                     entry_remaining -= 8;
                     continue;
                 }
+                else if (sub_id == MAKEFOURCC('a','l','a','c') &&
+                         sub_len == 36)
+                {
+                    /* the ALAC configuration atom, as aac.codec's demuxer
+                     * hands it to alac.codec */
+                    rb->memcpy(ctx->res->audio_codecdata, "\0\0\0$alac", 8);
+                    if (!stream_read(&ctx->stream,
+                                     ctx->res->audio_codecdata + 8, 28))
+                        return false;
+                    ctx->res->audio_codecdata_len = 36;
+                }
                 else
                 {
                     stream_skip(&ctx->stream, sub_len - 8);
@@ -675,6 +687,25 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
               (ctx->trak_object == 0x6b || ctx->trak_object == 0x69)) ||
              ctx->trak_format == MAKEFOURCC('.','m','p','3'))
         ctx->trak_audio = MAKEFOURCC('.','m','p','3');
+    /* ALAC of up to 4096 samples per frame, in mono or stereo, of 16 or
+     * 24 bits: what alac.codec decodes */
+    else if (ctx->trak_format == MAKEFOURCC('a','l','a','c') &&
+             ctx->res->audio_codecdata_len == 36)
+    {
+        const uint8_t *c = ctx->res->audio_codecdata + 12;
+        uint32_t frame = (uint32_t)c[0] << 24 | c[1] << 16 | c[2] << 8 |
+                         c[3];
+        uint32_t rate = (uint32_t)c[20] << 24 | c[21] << 16 | c[22] << 8 |
+                        c[23];
+
+        if (frame && frame <= 4096 && (c[5] == 16 || c[5] == 24) &&
+            (c[9] == 1 || c[9] == 2) && rate)
+        {
+            ctx->trak_audio = MAKEFOURCC('a','l','a','c');
+            ctx->res->audio_sample_rate = rate;
+            ctx->a_entry_channels = c[9];
+        }
+    }
     ctx->trak_supported = ctx->trak_audio;
     return !ctx->stream.eof;
 }
@@ -1917,8 +1948,9 @@ static void box_close(struct header_writer *w, uint32_t start)
 }
 
 /* The MP4 header the audio codec reads in front of the packet stream: one
- * sound track of version 0 sample description, all packets in one chunk
- * of one frame each. With a NULL buffer only its size is returned. */
+ * sound track of version 0 sample description, AAC or ALAC, all packets
+ * in one chunk of one frame each. With a NULL buffer only its size is
+ * returned. */
 static uint32_t audio_header(struct mp4_parse_ctx *ctx,
                              const struct mp4v_audio_packet *p,
                              uint8_t *buf, uint32_t cap)
@@ -1927,6 +1959,7 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     struct header_writer w = { buf, 0, cap };
     uint32_t n = res->audio_num_samples, len = res->audio_codecdata_len;
     uint32_t moov, trak, mdia, minf, stbl, box, entry, esds;
+    bool alac = res->audio_format == MAKEFOURCC('a','l','a','c');
 
     moov = box_open(&w, MAKEFOURCC('m','o','o','v'));
     trak = box_open(&w, MAKEFOURCC('t','r','a','k'));
@@ -1939,7 +1972,7 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     box = box_open(&w, MAKEFOURCC('s','t','s','d'));
     put_bytes(&w, 0, 4);
     put_bytes(&w, 1, 4);
-    entry = box_open(&w, MAKEFOURCC('m','p','4','a'));
+    entry = box_open(&w, res->audio_format);
     put_bytes(&w, 0, 6);
     put_bytes(&w, 1, 2);                /* data reference */
     put_bytes(&w, 0, 8);
@@ -1947,27 +1980,36 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     put_bytes(&w, 16, 2);
     put_bytes(&w, 0, 4);
     put_bytes(&w, res->audio_sample_rate << 16, 4);
-    /* ES_Descriptor, DecoderConfigDescriptor (MPEG-4 audio),
-     * DecoderSpecificInfo and SLConfigDescriptor */
-    esds = box_open(&w, MAKEFOURCC('e','s','d','s'));
-    put_bytes(&w, 0, 4);
-    put_bytes(&w, 3, 1);
-    put_bytes(&w, 23 + len, 1);
-    put_bytes(&w, 1, 2);
-    put_bytes(&w, 0, 1);
-    put_bytes(&w, 4, 1);
-    put_bytes(&w, 15 + len, 1);
-    put_bytes(&w, 0x40, 1);
-    put_bytes(&w, 0x15, 1);
-    put_bytes(&w, 0, 11);
-    put_bytes(&w, 5, 1);
-    put_bytes(&w, len, 1);
-    for (uint32_t i = 0; i < len; i++)
-        put_bytes(&w, res->audio_codecdata[i], 1);
-    put_bytes(&w, 6, 1);
-    put_bytes(&w, 1, 1);
-    put_bytes(&w, 2, 1);
-    box_close(&w, esds);
+    if (alac)
+    {
+        /* the configuration atom */
+        for (uint32_t i = 0; i < len; i++)
+            put_bytes(&w, res->audio_codecdata[i], 1);
+    }
+    else
+    {
+        /* ES_Descriptor, DecoderConfigDescriptor (MPEG-4 audio),
+         * DecoderSpecificInfo and SLConfigDescriptor */
+        esds = box_open(&w, MAKEFOURCC('e','s','d','s'));
+        put_bytes(&w, 0, 4);
+        put_bytes(&w, 3, 1);
+        put_bytes(&w, 23 + len, 1);
+        put_bytes(&w, 1, 2);
+        put_bytes(&w, 0, 1);
+        put_bytes(&w, 4, 1);
+        put_bytes(&w, 15 + len, 1);
+        put_bytes(&w, 0x40, 1);
+        put_bytes(&w, 0x15, 1);
+        put_bytes(&w, 0, 11);
+        put_bytes(&w, 5, 1);
+        put_bytes(&w, len, 1);
+        for (uint32_t i = 0; i < len; i++)
+            put_bytes(&w, res->audio_codecdata[i], 1);
+        put_bytes(&w, 6, 1);
+        put_bytes(&w, 1, 1);
+        put_bytes(&w, 2, 1);
+        box_close(&w, esds);
+    }
     box_close(&w, entry);
     box_close(&w, box);
     /* the frames follow each other without gaps */
@@ -1975,7 +2017,10 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     put_bytes(&w, 0, 4);
     put_bytes(&w, 1, 4);
     put_bytes(&w, n, 4);
-    put_bytes(&w, 1024, 4);
+    put_bytes(&w, alac ? (uint32_t)res->audio_codecdata[12] << 24 |
+                         res->audio_codecdata[13] << 16 |
+                         res->audio_codecdata[14] << 8 |
+                         res->audio_codecdata[15] : 1024, 4);
     box_close(&w, box);
     box = box_open(&w, MAKEFOURCC('s','t','s','c'));
     put_bytes(&w, 0, 4);
