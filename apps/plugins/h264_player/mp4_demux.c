@@ -218,6 +218,46 @@ static void note_box(struct mp4_parse_ctx *ctx, uint32_t id)
     ctx->res->fail_pos = (uint32_t)(ctx->stream.pos - 8);
 }
 
+/* n bits of an AudioSpecificConfig from bit pos on, 0 past its end */
+static uint32_t asc_bits(const uint8_t *asc, uint32_t len, unsigned *pos,
+                         unsigned n)
+{
+    uint32_t v = 0;
+
+    while (n--)
+    {
+        unsigned byte = *pos / 8;
+
+        v = v << 1 | (byte < len ? (asc[byte] >> (7 - *pos % 8)) & 1 : 0);
+        (*pos)++;
+    }
+    return v;
+}
+
+/* The channels of the program_config_element that follows the
+ * GASpecificConfig of a channelConfiguration of 0 */
+static unsigned aac_pce_channels(const uint8_t *asc, uint32_t len,
+                                 unsigned pos)
+{
+    unsigned front, side, back, lfe, channels = 0;
+
+    if (asc_bits(asc, len, &pos, 2) & 1)    /* frameLength, coreCoder */
+        pos += 14;
+    pos += 1 + 4 + 2 + 4;                   /* extension, tag, object, rate */
+    front = asc_bits(asc, len, &pos, 4);
+    side = asc_bits(asc, len, &pos, 4);
+    back = asc_bits(asc, len, &pos, 4);
+    lfe = asc_bits(asc, len, &pos, 2);
+    pos += 3 + 4;                           /* assoc data, valid cc */
+    for (int i = 0; i < 3; i++)             /* mixdowns */
+        if (asc_bits(asc, len, &pos, 1))
+            pos += i == 2 ? 3 : 4;
+    for (unsigned i = 0; i < front + side + back; i++)
+        channels += asc_bits(asc, len, &pos, 5) >> 4 ? 2 : 1;
+    channels += lfe;
+    return pos <= len * 8 ? channels : 0;
+}
+
 /* An AAC AudioSpecificConfig that aac.codec decodes: low complexity, or
  * SBR or parametric stereo over it, in mono or stereo */
 static bool aac_config_supported(const uint8_t *asc, uint32_t len)
@@ -258,6 +298,8 @@ static bool aac_config_supported(const uint8_t *asc, uint32_t len)
             bits = bits << 8 | (pos / 8 + i < len ? asc[pos / 8 + i] : 0);
         object = (bits >> (11 - (pos & 7))) & 31;
     }
+    if (object == 2 && channels == 0 && pos == 13)
+        channels = aac_pce_channels(asc, len, pos);
     return object == 2 && (channels == 1 || channels == 2);
 }
 
