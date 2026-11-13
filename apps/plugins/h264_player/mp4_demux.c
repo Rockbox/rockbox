@@ -177,6 +177,16 @@ struct mp4_parse_ctx {
     bool unsupported_audio;       /* a sound trak that cannot be played */
     uint32_t trak_format;         /* its first sample entry */
     uint8_t trak_object;          /* esds objectTypeIndication */
+    /* Edit lists: the empty edits before the media, in the movie's
+     * timescale, then the media time the one edit starts at */
+    uint32_t movie_timescale;
+    uint64_t pending_empty;
+    uint32_t pending_media_time;
+    uint64_t video_empty, audio_empty;
+    uint32_t video_media_time, audio_timescale;
+    /* Composition offsets of the video track */
+    off_t ctts_pos;
+    uint32_t ctts_entries, raw_stts;
 };
 
 /* Remember the box being parsed, for the error report */
@@ -1075,6 +1085,16 @@ static bool read_chunk_stbl(struct mp4_parse_ctx *ctx, size_t chunk_len)
                 if (!read_chunk_stss(ctx, sub_len))
                     return false;
                 break;
+            case MAKEFOURCC('c','t','t','s'):
+                /* read once the other tables are */
+                stream_read_uint32(&ctx->stream);
+                ctx->ctts_entries = stream_read_uint32(&ctx->stream);
+                ctx->ctts_pos = ctx->stream.pos;
+                if (sub_len < 16 ||
+                    ctx->ctts_entries > (sub_len - 16) / 8)
+                    return false;
+                stream_skip(&ctx->stream, sub_len - 16);
+                break;
             default:
                 stream_skip(&ctx->stream, sub_len - 8);
                 break;
@@ -1310,58 +1330,57 @@ static bool read_chunk_tkhd(struct mp4_parse_ctx *ctx, size_t chunk_len)
 }
 
 /* edts/elst - edit list (extract media_time for encoder priming offset) */
+/* An edit list that plays the media once at its rate after empty edits:
+ * the media time of that edit is the track's start, in the media; any
+ * other list cannot be followed */
 static bool read_chunk_elst(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
-    size_t size_remaining;
-    uint32_t version_flags;
-    uint32_t entry_count, i;
+    uint32_t version, count, i;
+    size_t entry_size;
+    bool media = false;
 
     if (chunk_len < 16)
         return false;
-    size_remaining = chunk_len - 8;
-    version_flags = stream_read_uint32(&ctx->stream);
-    size_remaining -= 4;
-
-    entry_count = stream_read_uint32(&ctx->stream);
-    size_remaining -= 4;
-
+    version = stream_read_uint32(&ctx->stream) >> 24;
+    count = stream_read_uint32(&ctx->stream);
+    entry_size = version == 0 ? 12 : 20;
+    if (version > 1 || count > (chunk_len - 16) / entry_size)
+        return false;
+    for (i = 0; i < count; i++)
     {
-        size_t entry_size = ((version_flags >> 24) == 0) ? 12 : 20;
+        uint64_t duration;
+        int64_t time;
 
-        if ((version_flags >> 24) > 1 ||
-            entry_count > size_remaining / entry_size)
-            return false;
-        for (i = 0; i < entry_count; i++)
+        if (version == 0)
         {
-            int32_t media_time;
-
-            if ((version_flags >> 24) == 0)
-            {
-                stream_skip(&ctx->stream, 4); /* segment_duration */
-                media_time = (int32_t)stream_read_uint32(&ctx->stream);
-                stream_skip(&ctx->stream, 4); /* media_rate (16.16) */
-                size_remaining -= 12;
-            }
-            else
-            {
-                stream_skip(&ctx->stream, 8); /* segment_duration (64-bit) */
-                stream_skip(&ctx->stream, 4); /* media_time high */
-                media_time = (int32_t)stream_read_uint32(&ctx->stream);
-                stream_skip(&ctx->stream, 4); /* media_rate */
-                size_remaining -= 20;
-            }
-
-            /* First non-empty edit: media_time > 0 = priming offset.
-             * Save until the track type is known. */
-            if (i == 0 && media_time > 0)
-                ctx->pending_lead_trim = (uint32_t)media_time;
+            duration = stream_read_uint32(&ctx->stream);
+            time = (int32_t)stream_read_uint32(&ctx->stream);
+        }
+        else
+        {
+            duration = (uint64_t)stream_read_uint32(&ctx->stream) << 32;
+            duration |= stream_read_uint32(&ctx->stream);
+            time = (int64_t)((uint64_t)stream_read_uint32(&ctx->stream)
+                             << 32);
+            time |= stream_read_uint32(&ctx->stream);
+        }
+        stream_skip(&ctx->stream, 4); /* media_rate */
+        if (time == -1)
+        {
+            /* empty: before the media, or after it, where it ends */
+            if (!media)
+                ctx->pending_empty += duration;
+        }
+        else if (!media && time >= 0 && time <= UINT32_MAX)
+        {
+            /* the first media edit; later ones and its rate are not
+             * followed */
+            media = true;
+            ctx->pending_media_time = time;
         }
     }
-
-    if (size_remaining > 0)
-        stream_skip(&ctx->stream, size_remaining);
-
-    return true;
+    stream_skip(&ctx->stream, chunk_len - 16 - count * entry_size);
+    return !ctx->stream.eof;
 }
 
 /* edts container: walk for elst */
@@ -1427,6 +1446,8 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
     ctx->in_audio_trak = false;
     ctx->pending_timescale = 0;
     ctx->pending_lead_trim = 0;
+    ctx->pending_empty = 0;
+    ctx->pending_media_time = 0;
     ctx->tkhd_dw = 0;
     ctx->tkhd_dh = 0;
     ctx->trak_enabled = ctx->trak_supported = false;
@@ -1481,12 +1502,22 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
         ctx->res->display_width = ctx->tkhd_dw;
         ctx->res->display_height = ctx->tkhd_dh;
         ctx->res->timescale = ctx->pending_timescale;
+        ctx->video_empty = ctx->pending_empty;
+        ctx->video_media_time = ctx->pending_media_time;
+        /* Presentation times need an entry per sample */
+        if (ctx->ctts_entries)
+        {
+            ctx->raw_stts = ctx->res->num_stts;
+            ctx->res->num_stts = ctx->res->num_samples;
+        }
     }
 
     if (ctx->in_audio_trak && ctx->res->audio_format != 0)
     {
         ctx->found_audio = true;
-        ctx->res->audio_lead_trim = ctx->pending_lead_trim;
+        ctx->audio_empty = ctx->pending_empty;
+        ctx->audio_timescale = ctx->pending_timescale;
+        ctx->res->audio_lead_trim = ctx->pending_media_time;
     }
 
     return !ctx->stream.eof && size_remaining == 0;
@@ -1520,6 +1551,19 @@ static bool walk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
                 {
                     stream_skip(&ctx->stream, sub_len - 8);
                 }
+                break;
+            case MAKEFOURCC('m','v','h','d'):
+                /* the timescale of empty edits */
+                if (sub_len >= 32)
+                {
+                    bool v1 = stream_read_uint32(&ctx->stream) >> 24 == 1;
+
+                    stream_skip(&ctx->stream, v1 ? 16 : 8);
+                    ctx->movie_timescale = stream_read_uint32(&ctx->stream);
+                    stream_skip(&ctx->stream, sub_len - (v1 ? 32 : 24));
+                }
+                else
+                    stream_skip(&ctx->stream, sub_len - 8);
                 break;
             default:
                 stream_skip(&ctx->stream, sub_len - 8);
@@ -1555,6 +1599,123 @@ static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
         return false;
     ctx->stream.pos = start;
     return walk_moov(ctx, chunk_len);
+}
+
+/* A presentation time kept in an stts entry */
+static int64_t entry_time(const struct mp4v_stts_entry *e)
+{
+    return (int64_t)((uint64_t)e->sample_delta << 32 | e->sample_count);
+}
+
+static int compare_time(const void *a, const void *b)
+{
+    int64_t x = entry_time(a), y = entry_time(b);
+
+    return x < y ? -1 : x > y;
+}
+
+/* Turn the stts table into the durations of the pictures in the order
+ * the decoder outputs them, presentation order, and return the earliest
+ * presentation time */
+static bool composition_times(struct mp4_parse_ctx *ctx, int64_t *first)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    struct mp4v_stts_entry *t = res->stts;
+    uint32_t n = res->num_samples, raw = ctx->raw_stts, k = n, left = 0;
+    uint32_t entries = ctx->ctts_entries, last, have = 0, used = 0;
+    int32_t offset = 0;
+    uint64_t dts = 0;
+    uint8_t buf[512];
+
+    if (res->stts_cap < n || !raw || raw > n)
+        return false;
+    last = t[raw - 1].sample_delta;
+    /* one duration per sample, expanded from the end */
+    for (uint32_t i = raw; i-- > 0; )
+    {
+        uint32_t count = t[i].sample_count, delta = t[i].sample_delta;
+
+        if (count > k - i)
+            return false;
+        while (count--)
+            t[--k].sample_delta = delta;
+    }
+    if (k != 0 ||
+        rb->lseek(ctx->stream.fd, ctx->ctts_pos, SEEK_SET) != ctx->ctts_pos)
+        return false;
+    ctx->stream.pos = ctx->ctts_pos;
+    for (k = 0; k < n; k++)
+    {
+        int64_t pts;
+
+        while (!left)
+        {
+            if (used == have)
+            {
+                have = MIN(entries, sizeof(buf) / 8);
+                if (!have || !stream_read(&ctx->stream, buf, have * 8))
+                    return false;
+                entries -= have;
+                used = 0;
+            }
+            left = (uint32_t)buf[used * 8] << 24 | buf[used * 8 + 1] << 16 |
+                   buf[used * 8 + 2] << 8 | buf[used * 8 + 3];
+            offset = (int32_t)((uint32_t)buf[used * 8 + 4] << 24 |
+                               buf[used * 8 + 5] << 16 |
+                               buf[used * 8 + 6] << 8 | buf[used * 8 + 7]);
+            used++;
+        }
+        left--;
+        pts = (int64_t)dts + offset;
+        dts += t[k].sample_delta;
+        t[k].sample_count = (uint32_t)pts;
+        t[k].sample_delta = (uint32_t)((uint64_t)pts >> 32);
+    }
+    rb->qsort(t, n, sizeof(*t), compare_time);
+    *first = entry_time(&t[0]);
+    for (k = 0; k < n; k++)
+    {
+        int64_t delta = k + 1 < n ? entry_time(&t[k + 1]) -
+                                    entry_time(&t[k]) : last;
+
+        if (delta <= 0 || delta > UINT32_MAX)
+            return false;
+        t[k].sample_count = 1;
+        t[k].sample_delta = delta;
+    }
+    return true;
+}
+
+/* The tracks' starts on the movie timeline: the empty edits, then the
+ * earliest presentation of the media from the time its edit starts at.
+ * The earlier track starts the timeline. */
+static bool track_starts(struct mp4_parse_ctx *ctx)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    uint32_t movie = ctx->movie_timescale;
+    int64_t first = 0, video, audio, base;
+
+    if (ctx->ctts_entries && res->stts &&
+        !composition_times(ctx, &first))
+        return false;
+    video = (movie ? (int64_t)(ctx->video_empty * 1000 / movie) : 0) +
+            (first - (int64_t)ctx->video_media_time) * 1000 /
+            (int64_t)MAX(res->timescale, 1u);
+    audio = movie ? (int64_t)(ctx->audio_empty * 1000 / movie) : 0;
+    base = ctx->found_audio ? MIN(video, audio) : video;
+    if (video - base > UINT32_MAX || audio - base > UINT32_MAX)
+        return false;
+    res->start_ms = video - base;
+    if (ctx->found_audio)
+    {
+        res->audio_start_ms = audio - base;
+        /* the edit's media time is in the track's timescale */
+        if (ctx->audio_timescale)
+            res->audio_lead_trim = (uint64_t)res->audio_lead_trim *
+                                   res->audio_sample_rate /
+                                   ctx->audio_timescale;
+    }
+    return true;
 }
 
 int mp4v_demux_open(const char *filepath,
@@ -1684,6 +1845,8 @@ int mp4v_demux_open(const char *filepath,
     }
 
 done:
+    if (!ctx.stream.eof && ctx.found_video && !track_starts(&ctx))
+        ctx.stream.eof = true;
     rb->close(fd);
 
     if (ctx.stream.eof || !ctx.found_video || res->format == 0)
