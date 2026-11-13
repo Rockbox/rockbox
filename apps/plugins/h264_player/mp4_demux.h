@@ -139,6 +139,13 @@ struct mp4v_demux_res {
      * header and the packets as one stream */
     bool audio_table;
     uint32_t audio_header_size;
+    /* Uncompressed audio, played by wav.codec ('sowt': little-endian,
+     * unsigned 8-bit, A-law or mu-law samples behind a WAVE header) or by
+     * aiff.codec ('twos': big-endian or signed 8-bit samples behind an
+     * AIFF-C header): the bytes of a frame of all channels. The table in
+     * audio_prefix then has an entry for each chunk, and
+     * audio_num_samples counts the chunks. */
+    uint32_t audio_block_align;
 };
 
 /* A packet's position in the file and in the stream of all packets; the

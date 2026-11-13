@@ -76,6 +76,15 @@ struct header_writer {
     uint32_t pos, cap;
 };
 
+/* What a sound description tells of uncompressed audio */
+struct pcm_description {
+    uint32_t bits;              /* per sample */
+    uint32_t frame_bytes;       /* of all channels; 0 if not given */
+    uint32_t channels, rate;    /* of a version 2 description */
+    uint32_t flags;             /* of 'lpcm' */
+    int little;                 /* 'enda' or 'pcmC': 1 little endian */
+};
+
 static void stream_init(struct mp4_stream *s, int fd, off_t size)
 {
     s->fd = fd;
@@ -205,6 +214,9 @@ struct mp4_parse_ctx {
     uint32_t a_stsz_default, a_stco_width;
     uint32_t a_entry_channels;    /* of its sample description */
     uint32_t a_delta;             /* the first packet's duration */
+    /* Uncompressed audio: the WAVE format tag or the AIFF-C compression
+     * type, and the bits of a sample, in its header */
+    uint32_t a_pcm_tag, a_pcm_bits;
     uint32_t trak_audio;          /* the audio_format it plays as */
     /* Composition offsets of the video track */
     off_t ctts_pos;
@@ -580,6 +592,145 @@ static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len)
     return !ctx->stream.eof && ctx->stream.pos == box_end;
 }
 
+/* The sample rates up to 48 kHz the target plays */
+static bool audio_rate_plays(uint32_t rate)
+{
+    static const uint32_t rates[] =
+    {
+        HW_HAVE_8_(8000,) HW_HAVE_11_(11025,) HW_HAVE_12_(12000,)
+        HW_HAVE_16_(16000,) HW_HAVE_22_(22050,) HW_HAVE_24_(24000,)
+        HW_HAVE_32_(32000,) HW_HAVE_44_(44100,) HW_HAVE_48_(48000,)
+    };
+
+    for (unsigned i = 0; i < ARRAYLEN(rates); i++)
+        if (rates[i] == rate)
+            return true;
+    return false;
+}
+
+/* The integer value of an IEEE 754 double, or 0 */
+static uint32_t double_integer(uint32_t hi, uint32_t lo)
+{
+    int exponent = (int)((hi >> 20) & 0x7ff) - 1075;
+    uint64_t mantissa = ((uint64_t)(hi & 0xfffff) | 0x100000) << 32 | lo;
+
+    if (hi >> 31 || exponent > -21 || exponent < -52 ||
+        mantissa & ((UINT64_C(1) << -exponent) - 1))
+        return 0;
+    return mantissa >> -exponent;
+}
+
+/* A sample entry of uncompressed audio */
+static bool pcm_entry(uint32_t format)
+{
+    static const uint32_t formats[] =
+    {
+        MAKEFOURCC('r','a','w',' '), MAKEFOURCC('t','w','o','s'),
+        MAKEFOURCC('s','o','w','t'), MAKEFOURCC('i','n','2','4'),
+        MAKEFOURCC('i','n','3','2'), MAKEFOURCC('f','l','3','2'),
+        MAKEFOURCC('f','l','6','4'), MAKEFOURCC('u','l','a','w'),
+        MAKEFOURCC('a','l','a','w'), MAKEFOURCC('l','p','c','m'),
+        MAKEFOURCC('i','p','c','m'), MAKEFOURCC('f','p','c','m')
+    };
+
+    for (unsigned i = 0; i < ARRAYLEN(formats); i++)
+        if (formats[i] == format)
+            return true;
+    return false;
+}
+
+/* Uncompressed audio of a sample entry, as wav.codec or aiff.codec plays
+ * it: in mono or stereo, at a rate the target plays, of 8 to 32 bits a
+ * sample, or 32 or 64 bits of floating point. Returns 'sowt' for a WAVE
+ * header, 'twos' for an AIFF-C header, else 0. */
+static uint32_t pcm_audio(struct mp4_parse_ctx *ctx, uint32_t format,
+                          uint16_t version,
+                          const struct pcm_description *pcm)
+{
+    uint32_t channels = ctx->a_entry_channels, bits = pcm->bits;
+    uint32_t rate = ctx->res->audio_sample_rate;
+    bool little = pcm->little == 1, sign = true, real = false;
+    uint32_t tag = 1;
+
+    if (version == 2)
+    {
+        channels = pcm->channels;
+        rate = pcm->rate;
+    }
+    switch (format)
+    {
+        case MAKEFOURCC('r','a','w',' '):
+            bits = 8;
+            sign = false;
+            break;
+        case MAKEFOURCC('t','w','o','s'):
+            little = false;
+            break;
+        case MAKEFOURCC('s','o','w','t'):
+            little = true;
+            break;
+        case MAKEFOURCC('i','n','2','4'):
+            bits = 24;
+            break;
+        case MAKEFOURCC('i','n','3','2'):
+            bits = 32;
+            break;
+        case MAKEFOURCC('f','l','3','2'):
+            bits = 32;
+            real = true;
+            break;
+        case MAKEFOURCC('f','l','6','4'):
+            bits = 64;
+            real = true;
+            break;
+        case MAKEFOURCC('u','l','a','w'):
+        case MAKEFOURCC('a','l','a','w'):
+            bits = 8;
+            tag = format == MAKEFOURCC('u','l','a','w') ? 7 : 6;
+            little = true;
+            break;
+        case MAKEFOURCC('l','p','c','m'):
+            /* float, big endian, signed integer, not interleaved */
+            if (version != 2 || (pcm->flags & 32 && channels > 1))
+                return 0;
+            real = pcm->flags & 1;
+            little = !(pcm->flags & 2);
+            sign = pcm->flags & 4 || real;
+            break;
+        case MAKEFOURCC('i','p','c','m'):
+        case MAKEFOURCC('f','p','c','m'):
+            /* ISO sample entries of version 0 with a 'pcmC' */
+            if (version != 0 || pcm->little < 0)
+                return 0;
+            real = format == MAKEFOURCC('f','p','c','m');
+            break;
+        default:
+            return 0;
+    }
+    if (version == 2)
+        bits = pcm->bits;
+    if (channels < 1 || channels > 2 || !audio_rate_plays(rate) ||
+        (real ? bits != 32 && bits != 64 :
+                bits & 7 || bits < 8 || bits > 32 || (!sign && bits != 8)) ||
+        (pcm->frame_bytes && pcm->frame_bytes != channels * bits / 8))
+        return 0;
+    ctx->a_entry_channels = channels;
+    ctx->res->audio_sample_rate = rate;
+    ctx->res->audio_block_align = channels * bits / 8;
+    ctx->a_pcm_bits = bits;
+    /* a WAVE header for little-endian samples, which are unsigned in 8
+     * bits, and for A-law and mu-law; an AIFF-C header for the others */
+    if (tag != 1 || (bits == 8 ? !sign : little))
+    {
+        ctx->a_pcm_tag = real ? 3 : tag;
+        return MAKEFOURCC('s','o','w','t');
+    }
+    ctx->a_pcm_tag = !real ? MAKEFOURCC('N','O','N','E') :
+                     bits == 32 ? MAKEFOURCC('f','l','3','2') :
+                                  MAKEFOURCC('f','l','6','4');
+    return MAKEFOURCC('t','w','o','s');
+}
+
 /* Parse stsd for audio: expects mp4a sample entry.
  * mp4a layout: reserved(6) + data_ref_index(2) + reserved(8) +
  *   channels(2) + sample_size(2) + packet_size(2) + sample_rate(4, 16.16 FP) +
@@ -589,6 +740,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     size_t size_remaining;
     uint32_t numentries, i;
     uint16_t version = 0;
+    struct pcm_description pcm = { .little = -1 };
 
     if (chunk_len < 16)
         return false;
@@ -615,7 +767,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (i == 0 && (format == MAKEFOURCC('m','p','4','a') ||
                        format == MAKEFOURCC('.','m','p','3') ||
                        format == MAKEFOURCC('a','l','a','c') ||
-                       format == MAKEFOURCC('a','c','-','3')))
+                       format == MAKEFOURCC('a','c','-','3') ||
+                       pcm_entry(format)))
         {
             if (entry_remaining < 28)
                 return false;
@@ -634,7 +787,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             /* channelCount(2) + sampleSize(2) + compressionID(2) +
                packetSize(2) = 8 bytes */
             ctx->a_entry_channels = stream_read_uint16(&ctx->stream);
-            stream_skip(&ctx->stream, 6);
+            pcm.bits = stream_read_uint16(&ctx->stream);
+            stream_skip(&ctx->stream, 4);
             entry_remaining -= 8;
 
             /* sampleRate: 16.16 fixed-point, 4 bytes */
@@ -650,7 +804,34 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
                 if (entry_remaining < extra)
                     return false;
-                stream_skip(&ctx->stream, extra);
+                if (version == 1)
+                {
+                    /* samples and bytes per packet, bytes per frame and
+                     * per sample */
+                    stream_skip(&ctx->stream, 8);
+                    pcm.frame_bytes = stream_read_uint32(&ctx->stream);
+                    stream_skip(&ctx->stream, 4);
+                }
+                else
+                {
+                    /* its size, the rate as a double, the channels, a
+                     * constant, the bits, flags, then bytes and frames of
+                     * a packet */
+                    uint32_t hi, frames;
+
+                    stream_skip(&ctx->stream, 4);
+                    hi = stream_read_uint32(&ctx->stream);
+                    pcm.rate = double_integer(hi,
+                                              stream_read_uint32(&ctx->stream));
+                    pcm.channels = stream_read_uint32(&ctx->stream);
+                    stream_skip(&ctx->stream, 4);
+                    pcm.bits = stream_read_uint32(&ctx->stream);
+                    pcm.flags = stream_read_uint32(&ctx->stream);
+                    pcm.frame_bytes = stream_read_uint32(&ctx->stream);
+                    frames = stream_read_uint32(&ctx->stream);
+                    if (frames != 1)
+                        pcm.frame_bytes = UINT32_MAX;
+                }
                 entry_remaining -= extra;
             }
 
@@ -696,6 +877,21 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                         return false;
                     ctx->res->audio_codecdata_len = 36;
                 }
+                else if (sub_id == MAKEFOURCC('e','n','d','a') &&
+                         sub_len == 10)
+                {
+                    /* QuickTime's byte order of the samples */
+                    pcm.little = stream_read_uint16(&ctx->stream) != 0;
+                }
+                else if (sub_id == MAKEFOURCC('p','c','m','C') &&
+                         sub_len == 14)
+                {
+                    /* ISO PCM: version and flags, format flags (bit 0:
+                     * little endian), bits of a sample */
+                    stream_read_uint32(&ctx->stream);
+                    pcm.little = stream_read_uint8(&ctx->stream) & 1;
+                    pcm.bits = stream_read_uint8(&ctx->stream);
+                }
                 else
                 {
                     stream_skip(&ctx->stream, sub_len - 8);
@@ -737,6 +933,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         ctx->trak_audio = MAKEFOURCC('a','c','-','3');
     /* ALAC of up to 4096 samples per frame, in mono or stereo, of 16 or
      * 24 bits: what alac.codec decodes */
+    else if (pcm_entry(ctx->trak_format))
+        ctx->trak_audio = pcm_audio(ctx, ctx->trak_format, version, &pcm);
     else if (ctx->trak_format == MAKEFOURCC('a','l','a','c') &&
              ctx->res->audio_codecdata_len == 36)
     {
@@ -1736,6 +1934,7 @@ static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
     res->avc_profile = res->avc_level = res->nalu_len_size = 0;
     res->num_sps = res->num_pps = 0;
     res->audio_sample_rate = 0;
+    res->audio_block_align = 0;
     res->audio_unsupported = ctx->unsupported_audio && !ctx->audio_trak;
     if (rb->lseek(ctx->stream.fd, start, SEEK_SET) != start)
         return false;
@@ -1943,6 +2142,19 @@ static bool audio_packet_table(struct mp4_parse_ctx *ctx,
         }
         if (!table_next(&offsets, &offset))
             return false;
+        if (res->audio_block_align)
+        {
+            /* uncompressed: an entry for the frames of each chunk */
+            uint64_t bytes = (uint64_t)per_chunk * res->audio_block_align;
+
+            if (!per_chunk || offset + bytes > res->file_size)
+                return false;
+            p[chunk - 1].offset = offset;
+            p[chunk - 1].start = start;
+            start += bytes;
+            k += per_chunk;
+            continue;
+        }
         for (uint32_t j = 0; j < per_chunk && k < n; j++, k++)
         {
             if (!ctx->a_stsz_default && !table_next(&sizes, &size))
@@ -1958,6 +2170,13 @@ static bool audio_packet_table(struct mp4_parse_ctx *ctx,
     }
     if (k != n || start > INT32_MAX)
         return false;
+    if (res->audio_block_align)
+    {
+        /* every chunk holds frames */
+        if (chunk != res->audio_num_stco + 1)
+            return false;
+        n = res->audio_num_stco;
+    }
     p[n].offset = 0;
     p[n].start = start;
     return true;
@@ -1969,6 +2188,16 @@ static void put_bytes(struct header_writer *w, uint32_t value, unsigned n)
     {
         if (w->buf && w->pos < w->cap)
             w->buf[w->pos] = value >> (8 * n);
+        w->pos++;
+    }
+}
+
+static void put_le(struct header_writer *w, uint32_t value, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++)
+    {
+        if (w->buf && w->pos < w->cap)
+            w->buf[w->pos] = value >> (8 * i);
         w->pos++;
     }
 }
@@ -2098,6 +2327,60 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     return w.pos;
 }
 
+/* The header in front of the chunks of uncompressed audio: a WAVE header
+ * for wav.codec or an AIFF-C header for aiff.codec. With a NULL buffer
+ * only its size is returned. */
+static uint32_t pcm_header(struct mp4_parse_ctx *ctx,
+                           const struct mp4v_audio_packet *p,
+                           uint8_t *buf, uint32_t cap)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    struct header_writer w = { buf, 0, cap };
+    uint32_t data = p ? p[res->audio_num_stco].start - p[0].start : 0;
+    uint32_t rate = res->audio_sample_rate, block = res->audio_block_align;
+    unsigned exponent = 0;
+
+    if (res->audio_format == MAKEFOURCC('s','o','w','t'))
+    {
+        put_bytes(&w, MAKEFOURCC('R','I','F','F'), 4);
+        put_le(&w, 36 + data, 4);
+        put_bytes(&w, MAKEFOURCC('W','A','V','E'), 4);
+        put_bytes(&w, MAKEFOURCC('f','m','t',' '), 4);
+        put_le(&w, 16, 4);
+        put_le(&w, ctx->a_pcm_tag, 2);
+        put_le(&w, ctx->a_entry_channels, 2);
+        put_le(&w, rate, 4);
+        put_le(&w, rate * block, 4);
+        put_le(&w, block, 2);
+        put_le(&w, ctx->a_pcm_bits, 2);
+        put_bytes(&w, MAKEFOURCC('d','a','t','a'), 4);
+        put_le(&w, data, 4);
+        return w.pos;
+    }
+    /* COMM: the channels, frames, bits, the rate as an 80-bit extended
+     * float, and the compression type with an empty name; SSND: no
+     * offset or block size */
+    while (rate >> (exponent + 1))
+        exponent++;
+    put_bytes(&w, MAKEFOURCC('F','O','R','M'), 4);
+    put_bytes(&w, 4 + 32 + 16 + data, 4);
+    put_bytes(&w, MAKEFOURCC('A','I','F','C'), 4);
+    put_bytes(&w, MAKEFOURCC('C','O','M','M'), 4);
+    put_bytes(&w, 24, 4);
+    put_bytes(&w, ctx->a_entry_channels, 2);
+    put_bytes(&w, data / block, 4);
+    put_bytes(&w, ctx->a_pcm_bits, 2);
+    put_bytes(&w, 0x3fff + exponent, 2);
+    put_bytes(&w, rate << (31 - exponent), 4);
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, ctx->a_pcm_tag, 4);
+    put_bytes(&w, 0, 2);
+    put_bytes(&w, MAKEFOURCC('S','S','N','D'), 4);
+    put_bytes(&w, 8 + data, 4);
+    put_bytes(&w, 0, 8);
+    return w.pos;
+}
+
 /* The layer and frame length of MPEG audio from its first frame header,
  * which must agree with the track's rate and packet durations */
 static bool mpeg_audio_layer(struct mp4_parse_ctx *ctx, uint32_t offset)
@@ -2135,14 +2418,27 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
                         uint32_t cap)
 {
     struct mp4v_demux_res *res = ctx->res;
-    uint64_t table = (res->audio_num_samples + UINT64_C(1)) *
+    uint32_t block = res->audio_block_align;
+    /* an entry for each chunk of uncompressed audio */
+    uint32_t entries = block ? res->audio_num_stco : res->audio_num_samples;
+    uint64_t table = (entries + UINT64_C(1)) *
                      sizeof(struct mp4v_audio_packet);
     bool ac3 = res->audio_format == MAKEFOURCC('a','c','-','3');
     bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3') || ac3;
-    uint32_t header = mpeg ? 0 : audio_header(ctx, NULL, NULL, 0);
+    uint32_t header = mpeg ? 0 : block ? pcm_header(ctx, NULL, NULL, 0) :
+                      audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
     if (!res->audio_num_samples || table + header > UINT32_MAX / 2)
+        return false;
+    /* a sample is a frame, of the sample size or, in old QuickTime
+     * movies, of size 1; aiff.codec reads the header with 1 KiB */
+    if (block &&
+        ((ctx->a_stsz_default != block && ctx->a_stsz_default != 1) ||
+         (uint64_t)res->audio_num_samples * block < 1024 ||
+         (ctx->audio_timescale && ctx->a_delta &&
+          (uint64_t)ctx->a_delta * res->audio_sample_rate !=
+          ctx->audio_timescale)))
         return false;
     if (mpeg)
     {
@@ -2166,12 +2462,21 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     res->audio_header_size = header;
     res->audio_prefix_size = table + header;
     if (!buf)
+    {
+        res->audio_num_samples = entries;
         return true;
+    }
     if (cap != res->audio_prefix_size ||
         !audio_packet_table(ctx, p, header))
         return false;
-    audio_header(ctx, p, buf + table, header);
     res->audio_prefix = buf;
+    if (block)
+    {
+        pcm_header(ctx, p, buf + table, header);
+        res->audio_num_samples = entries;
+        return true;
+    }
+    audio_header(ctx, p, buf + table, header);
     /* the codec reads one chunk */
     res->audio_num_stco = res->audio_num_stsc = 1;
     return true;

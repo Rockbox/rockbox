@@ -111,6 +111,14 @@ static uint32_t audio_packet_count;
 static uint32_t audio_frame_samples;
 static uint64_t audio_next_sample;
 static uint64_t audio_end_sample;
+/* Uncompressed audio, through wav.codec or aiff.codec ('sowt' or 'twos'):
+ * the bytes of a frame. Such a codec starts where it is told and passes
+ * the PCM of the track in a row from there: audio_stream_sample is the
+ * position of the next PCM it passes. */
+static uint32_t audio_format;
+static uint32_t audio_block_align;
+static bool audio_in_row;
+static uint64_t audio_stream_sample;
 
 /* The rate aac.codec outputs for an AudioSpecificConfig, found as the
  * metadata parser finds it: SBR doubles the core rate, whether it is
@@ -296,6 +304,16 @@ static ssize_t audio_packets_read(off_t position, void *destination,
     return copied;
 }
 
+/* Start a codec that passes the PCM in a row before the sample goal of
+ * the decoded track: uncompressed audio at the goal itself */
+static void audio_row_start(uint64_t goal)
+{
+    audio_stream_sample = MIN(goal, audio_end_sample);
+    video_id3.offset = audio_packets[0].start +
+                       audio_stream_sample * audio_block_align;
+    video_id3.elapsed = 0;
+}
+
 /* Restart the MPEG audio codec for the sample goal of the decoded track.
  * The bit reservoir reaches up to 511 bytes back from a frame, and the
  * frame before the goal must decode in full to rebuild the overlap, so
@@ -303,15 +321,21 @@ static ssize_t audio_packets_read(off_t position, void *destination,
  * then discarded. */
 static void audio_packets_start(uint64_t goal)
 {
-    uint32_t target = MIN(goal / audio_frame_samples, audio_packet_count);
-    uint32_t first = target;
+    uint32_t target, first;
 
+    audio_ac3_packet = UINT32_MAX;
+    audio_discard_frames = audio_padding_frames = 0;
+    audio_next_sample = goal;
+    if (audio_in_row)
+    {
+        audio_row_start(goal);
+        return;
+    }
+    target = MIN(goal / audio_frame_samples, audio_packet_count);
+    first = target;
     while (first > 0 && (target - first < 2 ||
            audio_packets[target].start - audio_packets[first].start < 1024))
         first--;
-    audio_next_sample = goal;
-    audio_ac3_packet = UINT32_MAX;
-    audio_discard_frames = audio_padding_frames = 0;
     video_id3.offset = audio_packets[first].start;
     video_id3.elapsed = (uint64_t)first * audio_frame_samples * 1000 /
                         audio_sample_rate;
@@ -555,18 +579,18 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
 {
     int consumed = 0;
 
-    if (audio_frame_samples)
+    if (audio_frame_samples || audio_block_align)
     {
         /* The codec passes the PCM of the frame that ends at its read
-         * position, after any samples it skipped at the start. Fill a
-         * frame that did not decode with silence, and drop what lies
-         * before the next sample or after the end. */
-        uint64_t end = (uint64_t)(audio_packet_at(MAX(video_ci.curpos, 1) -
-                                                  1) + 1) *
-                       audio_frame_samples;
-        uint64_t last, first;
+         * position, after any samples it skipped at the start, or
+         * passes them in a row. Fill a frame that did not decode
+         * with silence, and drop what lies before the next sample or
+         * after the end. */
+        uint64_t end, last, first;
 
-        if (audio_ac3)
+        if (audio_in_row)
+            end = audio_stream_sample += count;
+        else if (audio_ac3)
         {
             uint32_t packet = audio_packet_at(video_ci.curpos);
 
@@ -577,6 +601,9 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
             }
             end = audio_ac3_sample += count;
         }
+        else
+            end = (uint64_t)(audio_packet_at(MAX(video_ci.curpos, 1) - 1) +
+                             1) * audio_frame_samples;
         last = MIN(end, audio_end_sample);
         first = MIN(end - MIN(end, (uint64_t)count), last);
 
@@ -733,7 +760,10 @@ static void audio_codec_worker(void)
     audio_write_silence(audio_padding_frames +
         (uint64_t)audio_padding_ms * audio_sample_rate / 1000u);
     status = audio_action == CODEC_ACTION_HALT ? -1 :
-        rb->codec_load_file(audio_ac3 ? "a52" :
+        rb->codec_load_file(audio_block_align ?
+                            (audio_format == MAKEFOURCC('t', 'w', 'o', 's') ?
+                             "aiff" : "wav") :
+                            audio_ac3 ? "a52" :
                             audio_frame_samples ? "mpa" :
                             audio_alac ? "alac" : "aac", &video_ci);
     if (status >= 0)
@@ -791,6 +821,9 @@ int video_audio_init(const char *filepath,
     audio_packets = NULL;
     audio_frame_samples = 0;
     audio_ac3 = false;
+    audio_format = demux->audio_format;
+    audio_block_align = demux->audio_block_align;
+    audio_in_row = audio_block_align != 0;
     if (demux->audio_frame_samples || demux->audio_table)
     {
         /* The codec reads the packets in the table, not the file */
@@ -837,7 +870,7 @@ int video_audio_init(const char *filepath,
                           c[3];
         audio_discard_frames = audio_lead_trim;
     }
-    else if (!audio_frame_samples)
+    else if (!audio_frame_samples && !audio_block_align)
     {
         /* With SBR the decoder outputs two samples for each one of the
          * track's rate and of its 1024-sample frames, and the lead trim
@@ -866,7 +899,19 @@ int video_audio_init(const char *filepath,
     audio_padding_frames = !audio_alac && audio_aac_frame > audio_lead_trim ?
         audio_aac_frame - audio_lead_trim : 0;
     audio_padding_ms = audio_start_ms;
-    if (audio_frame_samples)
+    if (audio_block_align)
+    {
+        /* frames from the lead on, all through the codec */
+        video_id3.codectype = audio_format == MAKEFOURCC('t', 'w', 'o', 's') ?
+                              AFMT_AIFF : AFMT_PCM_WAV;
+        video_id3.filesize = audio_file_size;
+        video_id3.lead_trim = 0;
+        video_id3.tail_trim = 0;
+        audio_end_sample = (audio_file_size - audio_packets[0].start) /
+                           audio_block_align;
+        audio_packets_start(audio_lead_trim);
+    }
+    else if (audio_frame_samples)
     {
         /* '.mp1' to '.mp3'. The codec would trim the tail from the start
          * of the last PCM it passes: audio_end_sample trims it instead. */
@@ -963,7 +1008,7 @@ void video_audio_seek(uint32_t target_ms)
         audio_seek_goal_frames > first ? audio_seek_goal_frames - first : 0;
     audio_padding_frames = !video_id3.elapsed &&
         first > audio_seek_goal_frames ? first - audio_seek_goal_frames : 0;
-    if (audio_frame_samples)
+    if (audio_frame_samples || audio_block_align)
         audio_packets_start(audio_seek_goal_frames);
     if (audio_alac)
     {
