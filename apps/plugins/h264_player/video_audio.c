@@ -76,6 +76,7 @@ static bool audio_initialized;
 /* AAC frames decoded before a seek target, and zero frames before the
  * first decoded one, so that the audio clock matches the target. */
 #define AUDIO_AAC_FRAME        1024
+static uint32_t audio_aac_frame;        /* output samples per AAC frame */
 static uint32_t audio_lead_trim;
 static uint32_t audio_seek_goal_frames;
 static uint32_t audio_discard_frames;
@@ -99,6 +100,70 @@ static uint32_t audio_packet_count;
 static uint32_t audio_frame_samples;
 static uint64_t audio_next_sample;
 static uint64_t audio_end_sample;
+
+/* The rate aac.codec outputs for an AudioSpecificConfig, found as the
+ * metadata parser finds it: SBR doubles the core rate, whether it is
+ * signalled or implied by a core rate of at most 24 kHz */
+static uint32_t audio_aac_rate(const uint8_t *asc, uint32_t len,
+                               uint32_t rate, bool *sbr)
+{
+    static const uint32_t rates[] =
+    {
+        96000, 88200, 64000, 48000, 44100, 32000,
+        24000, 22050, 16000, 12000, 11025, 8000
+    };
+    uint8_t buf[8] = { 0 };
+    uint32_t bits, index, type, core;
+    bool signalled = false;
+
+    rb->memcpy(buf, asc, MIN(len, sizeof(buf)));
+    bits = (uint32_t)buf[0] << 24 | buf[1] << 16 | buf[2] << 8 | buf[3];
+    type = bits >> 27;
+    index = (bits >> 23) & 15;
+    if (index < ARRAYLEN(rates))
+        rate = rates[index];
+    core = index;
+    *sbr = false;
+    if (type == 5 || type == 29)
+    {
+        *sbr = true;
+        index = (bits >> 15) & 15;
+        if (index == 15)
+            rate = (((uint32_t)buf[2] << 24 | buf[3] << 16 | buf[4] << 8 |
+                     buf[5]) >> 7) & 0xffffff;
+        else if (index < ARRAYLEN(rates))
+            rate = rates[index];
+        if (index == core)
+            rate *= 2;
+    }
+    else if (len >= 4 && ((bits >> 5) & 0x7ff) == 0x2b7)
+    {
+        /* a backward compatible extension: SBR when its flag is set */
+        type = bits & 31;
+        bits = (uint32_t)buf[4] << 24 | buf[5] << 16 | buf[6] << 8 | buf[7];
+        if (type == 5)
+        {
+            signalled = true;
+            *sbr = bits >> 31;
+            if (*sbr)
+            {
+                index = (bits >> 27) & 15;
+                if (index == 15)
+                    rate = (bits >> 3) & 0xffffff;
+                else if (index < ARRAYLEN(rates))
+                    rate = rates[index];
+                if (index == core)
+                    rate *= 2;
+            }
+        }
+    }
+    if (!*sbr && !signalled && rate <= 24000)
+    {
+        rate *= 2;
+        *sbr = true;
+    }
+    return rate;
+}
 
 size_t video_audio_workspace_size(const struct mp4v_demux_res *demux)
 {
@@ -369,10 +434,10 @@ static void audio_seek_complete(void)
      * from the first frame it decodes. */
     uint64_t first = (uint64_t)video_id3.elapsed * audio_sample_rate / 1000;
     if (first)
-        first = (first + AUDIO_AAC_FRAME - 1) / AUDIO_AAC_FRAME *
-                AUDIO_AAC_FRAME + audio_lead_trim;
+        first = (first + audio_aac_frame - 1) / audio_aac_frame *
+                audio_aac_frame + audio_lead_trim;
     else
-        first = MAX(audio_lead_trim, AUDIO_AAC_FRAME);
+        first = MAX(audio_lead_trim, audio_aac_frame);
     audio_discard_frames = first < audio_seek_goal_frames ?
         audio_seek_goal_frames - first : 0;
 }
@@ -727,11 +792,33 @@ int video_audio_init(const char *filepath,
     video_id3.lead_trim = demux->audio_lead_trim;
     video_id3.tail_trim = demux->audio_tail_trim;
     audio_lead_trim = demux->audio_lead_trim;
+    audio_aac_frame = AUDIO_AAC_FRAME;
+    if (!audio_frame_samples)
+    {
+        /* With SBR the decoder outputs two samples for each one of the
+         * track's rate and of its 1024-sample frames, and the lead trim
+         * is in output samples */
+        bool sbr;
+        uint32_t rate = audio_aac_rate(demux->audio_codecdata,
+                                       demux->audio_codecdata_len,
+                                       demux->audio_sample_rate, &sbr);
+
+        if (sbr)
+        {
+            video_id3.codectype = AFMT_MP4_AAC_HE;
+            video_id3.needs_upsampling_correction = true;
+            audio_aac_frame = 2 * AUDIO_AAC_FRAME;
+        }
+        audio_lead_trim = (uint64_t)audio_lead_trim * rate /
+                          demux->audio_sample_rate;
+        video_id3.lead_trim = audio_lead_trim;
+        video_id3.frequency = audio_sample_rate = rate;
+    }
     audio_seek_goal_frames = audio_discard_frames = 0;
     /* The AAC decoder drops its first frame, which a lead trim of a
      * frame covers; without it the timeline keeps that interval. */
-    audio_padding_frames = AUDIO_AAC_FRAME > audio_lead_trim ?
-        AUDIO_AAC_FRAME - audio_lead_trim : 0;
+    audio_padding_frames = audio_aac_frame > audio_lead_trim ?
+        audio_aac_frame - audio_lead_trim : 0;
     audio_padding_ms = audio_start_ms;
     if (audio_frame_samples)
     {
@@ -786,7 +873,7 @@ void video_audio_resume(void)
 void video_audio_seek(uint32_t target_ms)
 {
     bool was_paused = audio_paused;
-    uint32_t first = MAX(AUDIO_AAC_FRAME, audio_lead_trim);
+    uint32_t first = MAX(audio_aac_frame, audio_lead_trim);
 
     if (!audio_initialized)
         return;
@@ -810,8 +897,8 @@ void video_audio_seek(uint32_t target_ms)
     audio_padding_ms = target_ms < audio_start_ms ?
                        audio_start_ms - target_ms : 0;
     /* Start at least one AAC frame early to rebuild the overlap state. */
-    video_id3.elapsed = audio_seek_goal_frames > AUDIO_AAC_FRAME ?
-        (uint64_t)(audio_seek_goal_frames - AUDIO_AAC_FRAME) * 1000 /
+    video_id3.elapsed = audio_seek_goal_frames > audio_aac_frame ?
+        (uint64_t)(audio_seek_goal_frames - audio_aac_frame) * 1000 /
         audio_sample_rate : 0;
     audio_discard_frames = !video_id3.elapsed &&
         audio_seek_goal_frames > first ? audio_seek_goal_frames - first : 0;
