@@ -883,6 +883,9 @@ int video_audio_init(const char *filepath,
                                       audio_packets[0].start;
         }
         video_id3.filesize = audio_file_size;
+        /* The codec would skip the lead from the frames it decodes first,
+         * the placement already drops what lies before it */
+        video_id3.lead_trim = 0;
         video_id3.tail_trim = 0;
         audio_end_sample = (uint64_t)audio_packet_count *
                            audio_frame_samples - demux->audio_tail_trim;
