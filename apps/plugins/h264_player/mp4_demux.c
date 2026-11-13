@@ -214,6 +214,10 @@ struct mp4_parse_ctx {
     uint32_t a_stsz_default, a_stco_width;
     uint32_t a_entry_channels;    /* of its sample description */
     uint32_t a_delta;             /* the first packet's duration */
+    /* The packets before the last that last a_delta from the first on,
+     * and the duration of the last packet if these are all the others,
+     * else 0 */
+    uint32_t a_delta_count, a_last_delta;
     /* Uncompressed audio: the WAVE format tag or the AIFF-C compression
      * type, and the bits of a sample, in its header */
     uint32_t a_pcm_tag, a_pcm_bits;
@@ -768,6 +772,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                        format == MAKEFOURCC('.','m','p','3') ||
                        format == MAKEFOURCC('a','l','a','c') ||
                        format == MAKEFOURCC('a','c','-','3') ||
+                       format == MAKEFOURCC('f','L','a','C') ||
                        pcm_entry(format)))
         {
             if (entry_remaining < 28)
@@ -877,6 +882,28 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                         return false;
                     ctx->res->audio_codecdata_len = 36;
                 }
+                else if (sub_id == MAKEFOURCC('d','f','L','a') &&
+                         sub_len >= 8 + 4 + 4 + 34)
+                {
+                    /* version and flags, then FLAC metadata blocks, the
+                     * first one STREAMINFO: in front of the frames, as
+                     * the only block, it starts the stream for
+                     * flac.codec */
+                    uint8_t *c = ctx->res->audio_codecdata;
+
+                    stream_read_uint32(&ctx->stream);
+                    rb->memcpy(c, "fLaC", 4);
+                    if (!stream_read(&ctx->stream, c + 4, 4 + 34))
+                        return false;
+                    ctx->res->audio_codecdata_len = 0;
+                    if ((c[4] & 0x7f) == 0 && c[5] == 0 && c[6] == 0 &&
+                        c[7] == 34)
+                    {
+                        c[4] = 0x80;
+                        ctx->res->audio_codecdata_len = 4 + 4 + 34;
+                    }
+                    stream_skip(&ctx->stream, sub_len - 8 - 4 - 4 - 34);
+                }
                 else if (sub_id == MAKEFOURCC('e','n','d','a') &&
                          sub_len == 10)
                 {
@@ -935,6 +962,25 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
      * 24 bits: what alac.codec decodes */
     else if (pcm_entry(ctx->trak_format))
         ctx->trak_audio = pcm_audio(ctx, ctx->trak_format, version, &pcm);
+    /* FLAC of a fixed block size of up to 8192 samples, in mono or
+     * stereo, of up to 24 bits, at a rate the target plays */
+    else if (ctx->trak_format == MAKEFOURCC('f','L','a','C') &&
+             ctx->res->audio_codecdata_len == 42)
+    {
+        const uint8_t *c = ctx->res->audio_codecdata + 8;
+        uint32_t block = c[0] << 8 | c[1], largest = c[2] << 8 | c[3];
+        uint32_t rate = (uint32_t)c[10] << 12 | c[11] << 4 | c[12] >> 4;
+        uint32_t channels = ((c[12] >> 1) & 7) + 1;
+        uint32_t bits = ((c[12] & 1) << 4 | c[13] >> 4) + 1;
+
+        if (block >= 16 && block <= 8192 && block == largest &&
+            channels <= 2 && bits <= 24 && audio_rate_plays(rate))
+        {
+            ctx->trak_audio = MAKEFOURCC('f','L','a','C');
+            ctx->res->audio_sample_rate = rate;
+            ctx->a_entry_channels = channels;
+        }
+    }
     else if (ctx->trak_format == MAKEFOURCC('a','l','a','c') &&
              ctx->res->audio_codecdata_len == 36)
     {
@@ -1075,23 +1121,41 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
                     return false;
                 break;
             case MAKEFOURCC('s','t','t','s'):
-                /* the duration of the first packet */
-                ctx->a_delta = 0;
+            {
+                /* the duration of the first packet, and whether all but
+                 * the last one last as long */
+                uint32_t entries, count;
+
+                ctx->a_delta = ctx->a_delta_count = ctx->a_last_delta = 0;
                 if (sub_len < 24)
                 {
                     stream_skip(&ctx->stream, sub_len - 8);
                     break;
                 }
                 stream_read_uint32(&ctx->stream);
-                if (stream_read_uint32(&ctx->stream))
+                entries = stream_read_uint32(&ctx->stream);
+                count = stream_read_uint32(&ctx->stream);
+                ctx->a_delta = stream_read_uint32(&ctx->stream);
+                if (!entries)
+                    ctx->a_delta = 0;
+                else if (entries == 1 && count)
                 {
-                    stream_read_uint32(&ctx->stream);
-                    ctx->a_delta = stream_read_uint32(&ctx->stream);
+                    ctx->a_delta_count = count - 1;
+                    ctx->a_last_delta = ctx->a_delta;
                 }
-                else
-                    stream_skip(&ctx->stream, 8);
+                else if (entries == 2 && sub_len >= 32)
+                {
+                    ctx->a_delta_count = count;
+                    if (stream_read_uint32(&ctx->stream) == 1)
+                        ctx->a_last_delta = stream_read_uint32(&ctx->stream);
+                    else
+                        stream_skip(&ctx->stream, 4);
+                    stream_skip(&ctx->stream, sub_len - 32);
+                    break;
+                }
                 stream_skip(&ctx->stream, sub_len - 24);
                 break;
+            }
             /* No stss for audio; all AAC frames are sync samples */
             default:
                 stream_skip(&ctx->stream, sub_len - 8);
@@ -2412,6 +2476,25 @@ static bool mpeg_audio_layer(struct mp4_parse_ctx *ctx, uint32_t offset)
     return true;
 }
 
+/* Packets of frames of one duration, frame samples at the track's rate,
+ * but for the last one, which may be shorter: note the frame and the
+ * samples trimmed from the last */
+static bool steady_frames(struct mp4_parse_ctx *ctx, uint32_t frame)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    uint32_t scale = ctx->audio_timescale;
+    uint64_t last = (uint64_t)ctx->a_last_delta * res->audio_sample_rate;
+
+    if (!scale || ctx->a_delta_count + 1 != res->audio_num_samples ||
+        (uint64_t)ctx->a_delta * res->audio_sample_rate !=
+        (uint64_t)frame * scale ||
+        !last || last % scale || last / scale > frame)
+        return false;
+    res->audio_frame_samples = frame;
+    res->audio_tail_trim = frame - last / scale;
+    return true;
+}
+
 /* The audio index in audio_prefix: the packet table, then the header.
  * With a NULL buffer only its size is set. */
 static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
@@ -2425,11 +2508,16 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
                      sizeof(struct mp4v_audio_packet);
     bool ac3 = res->audio_format == MAKEFOURCC('a','c','-','3');
     bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3') || ac3;
+    /* FLAC: the stream header, then the frames, of the block size */
+    bool flac = res->audio_format == MAKEFOURCC('f','L','a','C');
+    const uint8_t *c = res->audio_codecdata;
     uint32_t header = mpeg ? 0 : block ? pcm_header(ctx, NULL, NULL, 0) :
+                      flac ? res->audio_codecdata_len :
                       audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
-    if (!res->audio_num_samples || table + header > UINT32_MAX / 2)
+    if (!res->audio_num_samples || table + header > UINT32_MAX / 2 ||
+        (flac && !steady_frames(ctx, c[8] << 8 | c[9])))
         return false;
     /* a sample is a frame, of the sample size or, in old QuickTime
      * movies, of size 1; aiff.codec reads the header with 1 KiB */
@@ -2474,6 +2562,11 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     {
         pcm_header(ctx, p, buf + table, header);
         res->audio_num_samples = entries;
+        return true;
+    }
+    if (flac)
+    {
+        rb->memcpy(buf + table, c, header);
         return true;
     }
     audio_header(ctx, p, buf + table, header);

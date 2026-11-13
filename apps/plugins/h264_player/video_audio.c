@@ -112,11 +112,12 @@ static uint32_t audio_frame_samples;
 static uint64_t audio_next_sample;
 static uint64_t audio_end_sample;
 /* Uncompressed audio, through wav.codec or aiff.codec ('sowt' or 'twos'):
- * the bytes of a frame. Such a codec starts where it is told and passes
- * the PCM of the track in a row from there: audio_stream_sample is the
- * position of the next PCM it passes. */
+ * the bytes of a frame. A FLAC track, through flac.codec. Such a codec
+ * starts where it is told and passes the PCM of the track in a row from
+ * there: audio_stream_sample is the position of the next PCM it passes. */
 static uint32_t audio_format;
 static uint32_t audio_block_align;
+static bool audio_flac;
 static bool audio_in_row;
 static uint64_t audio_stream_sample;
 
@@ -305,13 +306,23 @@ static ssize_t audio_packets_read(off_t position, void *destination,
 }
 
 /* Start a codec that passes the PCM in a row before the sample goal of
- * the decoded track: uncompressed audio at the goal itself */
+ * the decoded track: uncompressed audio at the goal itself, FLAC at the
+ * frame of the goal */
 static void audio_row_start(uint64_t goal)
 {
+    video_id3.elapsed = 0;
+    if (audio_flac)
+    {
+        uint32_t frame = MIN(goal / audio_frame_samples,
+                             audio_packet_count - 1);
+
+        audio_stream_sample = (uint64_t)frame * audio_frame_samples;
+        video_id3.offset = audio_packets[frame].start;
+        return;
+    }
     audio_stream_sample = MIN(goal, audio_end_sample);
     video_id3.offset = audio_packets[0].start +
                        audio_stream_sample * audio_block_align;
-    video_id3.elapsed = 0;
 }
 
 /* Restart the MPEG audio codec for the sample goal of the decoded track.
@@ -763,6 +774,7 @@ static void audio_codec_worker(void)
         rb->codec_load_file(audio_block_align ?
                             (audio_format == MAKEFOURCC('t', 'w', 'o', 's') ?
                              "aiff" : "wav") :
+                            audio_flac ? "flac" :
                             audio_ac3 ? "a52" :
                             audio_frame_samples ? "mpa" :
                             audio_alac ? "alac" : "aac", &video_ci);
@@ -823,7 +835,8 @@ int video_audio_init(const char *filepath,
     audio_ac3 = false;
     audio_format = demux->audio_format;
     audio_block_align = demux->audio_block_align;
-    audio_in_row = audio_block_align != 0;
+    audio_flac = demux->audio_format == MAKEFOURCC('f', 'L', 'a', 'C');
+    audio_in_row = audio_block_align || audio_flac;
     if (demux->audio_frame_samples || demux->audio_table)
     {
         /* The codec reads the packets in the table, not the file */
@@ -909,6 +922,17 @@ int video_audio_init(const char *filepath,
         video_id3.tail_trim = 0;
         audio_end_sample = (audio_file_size - audio_packets[0].start) /
                            audio_block_align;
+        audio_packets_start(audio_lead_trim);
+    }
+    else if (audio_flac)
+    {
+        /* frames of the block size, the last one maybe shorter */
+        video_id3.codectype = AFMT_FLAC;
+        video_id3.filesize = audio_file_size;
+        video_id3.lead_trim = 0;
+        video_id3.tail_trim = 0;
+        audio_end_sample = (uint64_t)audio_packet_count *
+                           audio_frame_samples - demux->audio_tail_trim;
         audio_packets_start(audio_lead_trim);
     }
     else if (audio_frame_samples)

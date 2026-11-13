@@ -136,7 +136,9 @@ struct mp4v_demux_res {
     uint32_t audio_frame_samples;
     /* An MP4 audio track: audio_prefix holds the packet table, then an MP4
      * header of audio_header_size bytes for aac.codec, which reads the
-     * header and the packets as one stream */
+     * header and the packets as one stream. For FLAC ('fLaC') the header
+     * is the stream's STREAMINFO, and audio_frame_samples the block size
+     * of each packet. */
     bool audio_table;
     uint32_t audio_header_size;
     /* Uncompressed audio, played by wav.codec ('sowt': little-endian,
