@@ -135,6 +135,8 @@ struct video_read_cache
     uint32_t capacity, file_size, offset, count, used;
 };
 
+/* The display shape of pictures with non-square samples, or 0 */
+static int video_aspect_w, video_aspect_h;
 #ifdef HAVE_HW_VIDEO_DISPLAY
 static int video_flip; /* hardware picture turned by 180 degrees */
 static struct configdata video_config[] = {
@@ -885,17 +887,19 @@ static int vcodec;
 static void video_display_hardware(const struct hw_video_frame *frame)
 {
     const struct hw_video_display_api *hw = rb->hw_video_display;
-    int w, h;
+    int w, h, aspect_w, aspect_h;
 
     if (frame->width < 2 || frame->height < 2 ||
         frame->width > 4096 || frame->height > 4096 || hw->finish() < 0)
         return;
+    aspect_w = video_aspect_w ? video_aspect_w : frame->width;
+    aspect_h = video_aspect_w ? video_aspect_h : frame->height;
     w = SCREEN_W;
-    h = frame->height * SCREEN_W / frame->width;
+    h = aspect_h * SCREEN_W / aspect_w;
     if (h > SCREEN_H)
     {
         h = SCREEN_H;
-        w = frame->width * SCREEN_H / frame->height;
+        w = aspect_w * SCREEN_H / aspect_h;
     }
     w &= ~1;
     h &= ~1;
@@ -974,7 +978,8 @@ static void video_draw_frame(const struct hw_video_frame *frame,
 #else
     unsigned char *planes[3];
 
-    if (video_frame_scale(frame, scaled, SCREEN_W, SCREEN_H) < 0)
+    if (video_frame_scale(frame, scaled, SCREEN_W, SCREEN_H,
+                          video_aspect_w, video_aspect_h) < 0)
         return;
     planes[0] = scaled;
     planes[1] = scaled + SCREEN_W * SCREEN_H;
@@ -1216,6 +1221,15 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
                     "MP4 table parse failed");
         goto cleanup;
+    }
+    /* The track's display size gives the shape of anamorphic video */
+    video_aspect_w = video_aspect_h = 0;
+    if (demux.display_width && demux.display_height &&
+        (uint64_t)demux.display_width * demux.height * 100 / demux.width /
+        demux.display_height - 99 > 2)
+    {
+        video_aspect_w = demux.display_width;
+        video_aspect_h = demux.display_height;
     }
     duration_ms = video_duration_ms(&demux);
     sample = video_resume_load(filepath, demux.num_samples);

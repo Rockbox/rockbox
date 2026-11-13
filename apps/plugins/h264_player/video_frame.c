@@ -37,7 +37,7 @@ int video_frame_acquire(const struct hw_video_decoder_api *api,
 
 #ifndef HAVE_HW_VIDEO_DISPLAY
 int video_frame_scale(const struct hw_video_frame *f, uint8_t *out,
-                      int width, int height)
+                      int width, int height, int aspect_w, int aspect_h)
 {
     int dw = width, dh, x, y, row, col;
     uint32_t sx, sy, dx, dy;
@@ -54,11 +54,16 @@ int video_frame_scale(const struct hw_video_frame *f, uint8_t *out,
         (!interleaved && (!f->plane[2] || f->stride[2] < f->width / 2)) ||
         f->format > HW_VIDEO_NV21)
         return -1;
-    dh = f->height * width / f->width;
+    if (aspect_w <= 0 || aspect_h <= 0)
+    {
+        aspect_w = f->width;
+        aspect_h = f->height;
+    }
+    dh = aspect_h * width / aspect_w;
     if (dh > height)
     {
         dh = height;
-        dw = f->width * height / f->height;
+        dw = aspect_w * height / aspect_h;
     }
     dw &= ~1;
     dh &= ~1;
