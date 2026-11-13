@@ -204,6 +204,8 @@ struct mp4_parse_ctx {
     off_t a_stsz_pos, a_stsc_pos, a_stco_pos, table_pos;
     uint32_t a_stsz_default, a_stco_width;
     uint32_t a_entry_channels;    /* of its sample description */
+    uint32_t a_delta;             /* the first packet's duration */
+    uint32_t trak_audio;          /* the audio_format it plays as */
     /* Composition offsets of the video track */
     off_t ctts_pos;
     uint32_t ctts_entries, raw_stts;
@@ -568,7 +570,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
         if (i == 0)
             ctx->trak_format = format;
-        if (i == 0 && format == MAKEFOURCC('m','p','4','a'))
+        if (i == 0 && (format == MAKEFOURCC('m','p','4','a') ||
+                       format == MAKEFOURCC('.','m','p','3')))
         {
             if (entry_remaining < 28)
                 return false;
@@ -661,11 +664,18 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         stream_skip(&ctx->stream, size_remaining);
 
     (void)version;
-    ctx->trak_supported =
-        ctx->trak_format == MAKEFOURCC('m','p','4','a') &&
+    ctx->trak_audio = 0;
+    if (ctx->trak_format == MAKEFOURCC('m','p','4','a') &&
         (ctx->trak_object == 0x40 || ctx->trak_object == 0x67) &&
         aac_config_supported(ctx->res->audio_codecdata,
-                             ctx->res->audio_codecdata_len);
+                             ctx->res->audio_codecdata_len))
+        ctx->trak_audio = MAKEFOURCC('m','p','4','a');
+    /* MPEG-1 and MPEG-2 audio; the layer is in the frames */
+    else if ((ctx->trak_format == MAKEFOURCC('m','p','4','a') &&
+              (ctx->trak_object == 0x6b || ctx->trak_object == 0x69)) ||
+             ctx->trak_format == MAKEFOURCC('.','m','p','3'))
+        ctx->trak_audio = MAKEFOURCC('.','m','p','3');
+    ctx->trak_supported = ctx->trak_audio;
     return !ctx->stream.eof;
 }
 
@@ -786,6 +796,24 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
             case MAKEFOURCC('c','o','6','4'):
                 if (!read_chunk_co64_audio(ctx, sub_len))
                     return false;
+                break;
+            case MAKEFOURCC('s','t','t','s'):
+                /* the duration of the first packet */
+                ctx->a_delta = 0;
+                if (sub_len < 24)
+                {
+                    stream_skip(&ctx->stream, sub_len - 8);
+                    break;
+                }
+                stream_read_uint32(&ctx->stream);
+                if (stream_read_uint32(&ctx->stream))
+                {
+                    stream_read_uint32(&ctx->stream);
+                    ctx->a_delta = stream_read_uint32(&ctx->stream);
+                }
+                else
+                    stream_skip(&ctx->stream, 8);
+                stream_skip(&ctx->stream, sub_len - 24);
                 break;
             /* No stss for audio; all AAC frames are sync samples */
             default:
@@ -1552,6 +1580,7 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
         ctx->audio_empty = ctx->pending_empty;
         ctx->audio_timescale = ctx->pending_timescale;
         ctx->res->audio_lead_trim = ctx->pending_media_time;
+        ctx->res->audio_format = ctx->trak_audio;
     }
 
     return !ctx->stream.eof && size_remaining == 0;
@@ -1976,6 +2005,37 @@ static uint32_t audio_header(struct mp4_parse_ctx *ctx,
     return w.pos;
 }
 
+/* The layer and frame length of MPEG audio from its first frame header,
+ * which must agree with the track's rate and packet durations */
+static bool mpeg_audio_layer(struct mp4_parse_ctx *ctx, uint32_t offset)
+{
+    static const uint32_t rates[3] = { 44100, 48000, 32000 };
+    struct mp4v_demux_res *res = ctx->res;
+    uint8_t h[4];
+    unsigned version, layer, index;
+    uint32_t rate, samples;
+
+    if (rb->lseek(ctx->stream.fd, offset, SEEK_SET) != (off_t)offset ||
+        rb->read(ctx->stream.fd, h, 4) != 4 ||
+        h[0] != 0xff || (h[1] & 0xe0) != 0xe0)
+        return false;
+    version = (h[1] >> 3) & 3;              /* 3: MPEG-1, 2: 2, 0: 2.5 */
+    layer = 4 - ((h[1] >> 1) & 3);
+    index = (h[2] >> 2) & 3;
+    if (version == 1 || layer == 4 || index == 3)
+        return false;
+    rate = rates[index] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+    samples = layer == 1 ? 384 : layer == 2 || version == 3 ? 1152 : 576;
+    if (ctx->audio_timescale && ctx->a_delta &&
+        (uint64_t)ctx->a_delta * rate != (uint64_t)samples *
+                                          ctx->audio_timescale)
+        return false;
+    res->audio_format = MAKEFOURCC('.','m','p','0' + layer);
+    res->audio_sample_rate = rate;
+    res->audio_frame_samples = samples;
+    return true;
+}
+
 /* The audio index in audio_prefix: the packet table, then the header.
  * With a NULL buffer only its size is set. */
 static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
@@ -1984,11 +2044,26 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
     struct mp4v_demux_res *res = ctx->res;
     uint64_t table = (res->audio_num_samples + UINT64_C(1)) *
                      sizeof(struct mp4v_audio_packet);
-    uint32_t header = audio_header(ctx, NULL, NULL, 0);
+    bool mpeg = res->audio_format == MAKEFOURCC('.','m','p','3');
+    uint32_t header = mpeg ? 0 : audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
     if (!res->audio_num_samples || table + header > UINT32_MAX / 2)
         return false;
+    if (mpeg)
+    {
+        /* each packet one frame, read through mpa.codec; the second
+         * pass reads the layer from the first frame */
+        res->audio_frame_samples = 1152;
+        res->audio_prefix_size = table;
+        if (!buf)
+            return true;
+        if (cap != table || !audio_packet_table(ctx, p, 0) ||
+            !mpeg_audio_layer(ctx, p[0].offset))
+            return false;
+        res->audio_prefix = buf;
+        return true;
+    }
     res->audio_table = true;
     res->audio_header_size = header;
     res->audio_prefix_size = table + header;
