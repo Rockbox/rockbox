@@ -164,6 +164,19 @@ struct mp4_parse_ctx {
     /* Pending per-trak fields (committed at end of trak once type is known) */
     uint32_t pending_timescale;   /* from mdhd (parsed before hdlr) */
     uint32_t pending_lead_trim;   /* from edts/elst (parsed before mdia) */
+    /* The tracks are chosen by a survey of every trak, before a second
+     * walk reads the tables of the chosen ones: the first enabled track
+     * of each kind that can be played, else the first disabled one.
+     * Traks count from 1; 0 is none. */
+    bool survey;
+    uint32_t trak;                /* the trak being read */
+    uint32_t video_trak, audio_trak;
+    bool video_enabled, audio_enabled;
+    bool trak_enabled;            /* tkhd flags of the trak being read */
+    bool trak_supported;          /* its sample description */
+    bool unsupported_audio;       /* a sound trak that cannot be played */
+    uint32_t trak_format;         /* its first sample entry */
+    uint8_t trak_object;          /* esds objectTypeIndication */
 };
 
 /* Remember the box being parsed, for the error report */
@@ -171,6 +184,49 @@ static void note_box(struct mp4_parse_ctx *ctx, uint32_t id)
 {
     ctx->res->fail_box = id;
     ctx->res->fail_pos = (uint32_t)(ctx->stream.pos - 8);
+}
+
+/* An AAC AudioSpecificConfig that aac.codec decodes: low complexity, or
+ * SBR or parametric stereo over it, in mono or stereo */
+static bool aac_config_supported(const uint8_t *asc, uint32_t len)
+{
+    unsigned object, index, channels, pos;
+
+    if (len < 2)
+        return false;
+    object = asc[0] >> 3;
+    index = ((asc[0] & 7) << 1) | (asc[1] >> 7);
+    channels = (asc[1] >> 3) & 15;
+    pos = 13;
+    if (index == 15)
+    {
+        if (len < 5)
+            return false;
+        channels = (asc[4] >> 3) & 15;
+        pos += 24;
+    }
+    if (object == 5 || object == 29)
+    {
+        /* extensionSamplingFrequencyIndex, then the core object type */
+        uint32_t bits = 0;
+        unsigned skip = 4;
+
+        if (len < (pos + 4 + 5 + 7) / 8)
+            return false;
+        for (unsigned i = 0; i < 4; i++)
+            bits = bits << 8 | (pos / 8 + i < len ? asc[pos / 8 + i] : 0);
+        bits <<= pos & 7;
+        if ((bits >> 28) == 15)
+            skip += 24;
+        if (pos + skip + 5 > len * 8)
+            return false;
+        bits = 0;
+        pos += skip;
+        for (unsigned i = 0; i < 2; i++)
+            bits = bits << 8 | (pos / 8 + i < len ? asc[pos / 8 + i] : 0);
+        object = (bits >> (11 - (pos & 7))) & 31;
+    }
+    return object == 2 && (channels == 1 || channels == 2);
 }
 
 /* Parse avcC box - H.264 decoder configuration record.
@@ -257,12 +313,12 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (entry_size <= 8 || entry_size > size_remaining)
             return false;
 
-        if (format == MAKEFOURCC('a','v','c','1')
+        /* Only the first entry is played */
+        if (i == 0)
+            ctx->trak_format = format;
+        if (i == 0 && (format == MAKEFOURCC('a','v','c','1')
             || format == MAKEFOURCC('a','v','c','3')
-#if (HAVE_HW_VIDEO_DECODER & VIDEO_MPEG4)
-            || format == MAKEFOURCC('m','p','4','v')
-#endif
-           )
+            || format == MAKEFOURCC('m','p','4','v')))
         {
             if (entry_remaining < 78)
                 return false;
@@ -337,7 +393,11 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
     if (size_remaining > 0)
         stream_skip(&ctx->stream, size_remaining);
 
-    return ctx->res->format != 0;
+    if (!numentries)
+        ctx->trak_format = 0;
+    ctx->trak_supported = ctx->res->format != 0 &&
+        ctx->trak_format == ctx->res->format;
+    return !ctx->stream.eof;
 }
 
 /* Read MPEG-4 descriptor length (variable length, 7 bits per byte,
@@ -412,7 +472,8 @@ static bool read_chunk_esds(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
     /* objectTypeIndication(1) + streamType(1) + bufferSizeDB(3) +
        maxBitrate(4) + avgBitrate(4) = 13 bytes */
-    stream_skip(&ctx->stream, 13);
+    ctx->trak_object = stream_read_uint8(&ctx->stream);
+    stream_skip(&ctx->stream, 12);
 
     /* DecoderSpecificInfo (tag 0x05) = AudioSpecificConfig */
     tag = stream_read_uint8(&ctx->stream);
@@ -453,7 +514,7 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
     size_t size_remaining;
     uint32_t numentries, i;
-    uint16_t version;
+    uint16_t version = 0;
 
     if (chunk_len < 16)
         return false;
@@ -475,7 +536,9 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (entry_size <= 8 || entry_size > size_remaining)
             return false;
 
-        if (format == MAKEFOURCC('m','p','4','a'))
+        if (i == 0)
+            ctx->trak_format = format;
+        if (i == 0 && format == MAKEFOURCC('m','p','4','a'))
         {
             if (entry_remaining < 28)
                 return false;
@@ -566,7 +629,14 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     if (size_remaining > 0)
         stream_skip(&ctx->stream, size_remaining);
 
-    return true;
+    /* aac.codec reads the sample description itself: QuickTime's
+     * versions 1 and 2 of it are not understood there */
+    ctx->trak_supported =
+        ctx->trak_format == MAKEFOURCC('m','p','4','a') && version == 0 &&
+        (ctx->trak_object == 0x40 || ctx->trak_object == 0x67) &&
+        aac_config_supported(ctx->res->audio_codecdata,
+                             ctx->res->audio_codecdata_len);
+    return !ctx->stream.eof;
 }
 
 static bool read_chunk_stsz_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
@@ -648,6 +718,9 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
 
+        /* the survey reads only the sample description */
+        if (ctx->survey && sub_id != MAKEFOURCC('s','t','s','d'))
+            sub_id = 0;
         switch (sub_id)
         {
             case MAKEFOURCC('s','t','s','d'):
@@ -970,6 +1043,8 @@ static bool read_chunk_stbl(struct mp4_parse_ctx *ctx, size_t chunk_len)
         if (sub_len < 8 || sub_len > size_remaining)
             return false;
 
+        if (ctx->survey && sub_id != MAKEFOURCC('s','t','s','d'))
+            sub_id = 0;
         switch (sub_id)
         {
             case MAKEFOURCC('s','t','s','d'):
@@ -1197,6 +1272,7 @@ static bool read_chunk_tkhd(struct mp4_parse_ctx *ctx, size_t chunk_len)
     version = stream_read_uint32(&ctx->stream); /* version + flags */
     size_remaining -= 4;
 
+    ctx->trak_enabled = version & 1;
     if ((version >> 24) == 0)
     {
         /* Version 0: creation(4)+modification(4)+track_id(4)+reserved(4)+
@@ -1318,6 +1394,28 @@ static bool read_chunk_edts(struct mp4_parse_ctx *ctx, size_t chunk_len)
     return !ctx->stream.eof && size_remaining == 0;
 }
 
+/* Note what the survey found in a trak: choose it if it can be played */
+static void survey_trak(struct mp4_parse_ctx *ctx)
+{
+    bool video = ctx->in_video_trak;
+    uint32_t *chosen = video ? &ctx->video_trak : &ctx->audio_trak;
+    bool *enabled = video ? &ctx->video_enabled : &ctx->audio_enabled;
+
+    if (!video && !ctx->in_audio_trak)
+        return;
+    if (!ctx->trak_supported)
+    {
+        if (!video)
+            ctx->unsupported_audio = true;
+        return;
+    }
+    if (!*chosen || (ctx->trak_enabled && !*enabled))
+    {
+        *chosen = ctx->trak;
+        *enabled = ctx->trak_enabled;
+    }
+}
+
 /* trak - track container */
 static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
@@ -1331,6 +1429,9 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
     ctx->pending_lead_trim = 0;
     ctx->tkhd_dw = 0;
     ctx->tkhd_dh = 0;
+    ctx->trak_enabled = ctx->trak_supported = false;
+    ctx->trak_format = 0;
+    ctx->trak_object = 0;
 
     while (size_remaining >= 8)
     {
@@ -1366,6 +1467,11 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
         size_remaining -= sub_len;
     }
 
+    if (ctx->survey)
+    {
+        survey_trak(ctx);
+        return !ctx->stream.eof && size_remaining == 0;
+    }
     /* Commit pending per-trak fields now that track type is known.
      * mdhd timescale and edts/elst are parsed before hdlr identifies
      * the track type, so they were saved to pending fields above. */
@@ -1387,7 +1493,7 @@ static bool read_chunk_trak(struct mp4_parse_ctx *ctx, size_t chunk_len)
 }
 
 /* moov - movie container */
-static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
+static bool walk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
     size_t size_remaining = chunk_len - 8;
 
@@ -1403,8 +1509,9 @@ static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
         switch (sub_id)
         {
             case MAKEFOURCC('t','r','a','k'):
-                /* Parse until we have both video and audio (or all traks) */
-                if (!ctx->found_video || !ctx->found_audio)
+                ctx->trak++;
+                if (ctx->survey || ctx->trak == ctx->video_trak ||
+                    ctx->trak == ctx->audio_trak)
                 {
                     if (!read_chunk_trak(ctx, sub_len))
                         return false;
@@ -1423,6 +1530,31 @@ static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
     }
 
     return !ctx->stream.eof && size_remaining == 0;
+}
+
+/* Survey the traks, then read the chosen ones */
+static bool read_chunk_moov(struct mp4_parse_ctx *ctx, size_t chunk_len)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    off_t start = ctx->stream.pos;
+
+    ctx->survey = true;
+    if (!walk_moov(ctx, chunk_len))
+        return false;
+    ctx->survey = false;
+    ctx->trak = 0;
+    /* forget the sample descriptions of the survey */
+    res->format = res->audio_format = 0;
+    res->width = res->height = 0;
+    res->codecdata_len = res->audio_codecdata_len = 0;
+    res->avc_profile = res->avc_level = res->nalu_len_size = 0;
+    res->num_sps = res->num_pps = 0;
+    res->audio_sample_rate = 0;
+    res->audio_unsupported = ctx->unsupported_audio && !ctx->audio_trak;
+    if (rb->lseek(ctx->stream.fd, start, SEEK_SET) != start)
+        return false;
+    ctx->stream.pos = start;
+    return walk_moov(ctx, chunk_len);
 }
 
 int mp4v_demux_open(const char *filepath,

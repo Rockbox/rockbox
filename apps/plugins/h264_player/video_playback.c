@@ -1035,6 +1035,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     struct mp4v_stts_entry *video_stts;
     uint8_t *audio_prefix = NULL;
     int parsed;
+    bool audio_failure_shown = false;
     uint8_t *decoder_buffer;
     uint8_t *read_buffer;
     uint8_t *scale_buffer;
@@ -1276,6 +1277,10 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             audio_master = false;
         }
     }
+    /* An audio track that did not start plays the video alone */
+    if (!have_audio && !demux.audio_unsupported && demux.audio_format)
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "Audio unsupported; playing video");
 
     /* Discard the launch button and wheel events queued while loading */
     rb->button_clear_queue();
@@ -1444,6 +1449,13 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             {
                 /* The audio service stays available for a seek back. */
                 audio_master = false;
+                /* A decoding error ends the audio: say so, once */
+                if (video_audio_failed() && !audio_failure_shown)
+                {
+                    audio_failure_shown = true;
+                    rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                                "Audio unsupported; playing video");
+                }
                 start_tick = (*rb->current_tick) -
                     (long)((uint64_t)clock_ms * HZ / 1000u);
             }
