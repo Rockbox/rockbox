@@ -1228,6 +1228,65 @@ bool iap_chapter_skip(bool next)
     return true;
 }
 
+/* The number of chapters of a track, by its index in play order. Only the
+ * playing track's chapters are known, so any other track has none.
+ */
+int iap_chapter_count(uint32_t index)
+{
+    struct iap_chapters ch;
+
+    if (!iap_get_chapters(&ch) || ch.track != index)
+        return 0;
+    return ch.cue->track_count;
+}
+
+/* The length of a chapter in ms. The last chapter runs to the end of the
+ * track.
+ */
+uint32_t iap_chapter_length(const struct iap_chapters *ch, int chapter)
+{
+    unsigned long start = ch->cue->tracks[chapter].offset;
+    unsigned long end;
+
+    if (chapter + 1 < ch->cue->track_count)
+        end = ch->cue->tracks[chapter + 1].offset;
+    else
+        end = ch->length;
+    return end > start ? end - start : 0;
+}
+
+/* The Display Remote chapter state: the current chapter, the playing
+ * track in *track and the chapter count in *count, from one snapshot.
+ * 0xFFFF and a count of 0 when the playing track has no chapters.
+ */
+uint16_t iap_get_chapter_state(uint32_t *track, uint16_t *count)
+{
+    struct iap_chapters ch;
+
+    if (iap_get_chapters(&ch))
+    {
+        *track = ch.track;
+        *count = ch.cue->track_count;
+        return ch.current;
+    }
+    *track = iap_get_trackindex();
+    *count = 0;
+    return 0xFFFF;
+}
+
+/* Put the Display Remote playing track, chapter count and current
+ * chapter */
+void iap_put_chapter_state(void)
+{
+    uint32_t track;
+    uint16_t count;
+    uint16_t chapter = iap_get_chapter_state(&track, &count);
+
+    IAP_TX_PUT_U32(track);
+    IAP_TX_PUT_U16(count);
+    IAP_TX_PUT_U16(chapter);
+}
+
 /* PlayStatusChangeNotification without extra data */
 static void send_play_status(unsigned char status)
 {
@@ -1718,25 +1777,32 @@ void iap_periodic(void)
         }
     }
 
-    /* Chapter index */
+    /* Chapter index, sent when the track, its chapter or its chapter
+     * count changes. It keeps its own track index: the track index
+     * notification above has already updated device.track_index. */
     if (device.notifications & BIT_N(2))
     {
         uint32_t index;
+        uint16_t count;
+        uint16_t chapter;
 
-        index = iap_get_trackindex();
+        chapter = iap_get_chapter_state(&index, &count);
 
-        if (device.track_index != index)
+        if (device.chapter_track != index || device.chapter_index != chapter ||
+            device.chapter_count != count)
         {
             IAP_TX_INIT(0x03, 0x09);
             IAP_TX_PUT(0x02);
             IAP_TX_PUT_U32(index);
-            IAP_TX_PUT_U16(0);
-            IAP_TX_PUT_U16(0xFFFF);
+            IAP_TX_PUT_U16(count);
+            IAP_TX_PUT_U16(chapter);
             device.changed_notifications |= BIT_N(2);
 
             iap_send_tx();
 
-            device.track_index = index;
+            device.chapter_track = index;
+            device.chapter_index = chapter;
+            device.chapter_count = count;
         }
     }
 

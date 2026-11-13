@@ -26,6 +26,7 @@
 #include "playback.h"
 #include "string-extra.h"
 #include "iap-db.h"
+#include "cuesheet.h"
 
 /*
  * This macro is meant to be used inside an IAP mode message handler.
@@ -566,15 +567,25 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              *  5   0x02  Command ID (bits 7:0)
              *  6   0xF7  Telegram payload checksum byte
              *
-             * We Return that the track does not have chapter information by
-             * returning chapter index -1 (0xFFFFFFFF) and chapter count 0
+             * The chapters are those of the track's cuesheet. Without one
+             * we return chapter index -1 (0xFFFFFFFF) and chapter count 0
              * (0x00000000)
              */
         {
-            unsigned char data[] = {0x04, 0x00, 0x03,
-                                    0xFF, 0xFF, 0xFF, 0xFF,
-                                    0x00, 0x00, 0x00, 0x00};
-            iap_send_pkt(data, sizeof(data));
+            struct iap_chapters ch;
+
+            IAP_TX_INIT4(0x04, 0x0003);
+            if (iap_get_chapters(&ch))
+            {
+                IAP_TX_PUT_U32(ch.current);
+                IAP_TX_PUT_U32(ch.cue->track_count);
+            }
+            else
+            {
+                IAP_TX_PUT_U32(0xFFFFFFFF);
+                IAP_TX_PUT_U32(0);
+            }
+            iap_send_tx();
             break;
         }
         case 0x0003: /* ReturnCurrentPlayingTrackChapterInfo. See Above */
@@ -640,11 +651,23 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              *  9   0xNN  Chapter index (bits 7:0)
              * 10   0xNN  Telegram payload checksum byte
              *
-             * We don't do anything with this as we don't support chapters,
-             * so just return BAD_PARAM
+             * The chapters are those of the track's cuesheet.
              */
         {
-            cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+            struct iap_chapters ch;
+            uint32_t chapter;
+
+            CHECKLEN(7);
+            chapter = get_u32(&buf[3]);
+            if (!iap_get_chapters(&ch) ||
+                chapter >= (uint32_t)ch.cue->track_count)
+            {
+                cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                break;
+            }
+            audio_pre_ff_rewind();
+            audio_ff_rewind(ch.cue->tracks[chapter].offset);
+            cmd_ok(cmd);
             break;
         }
         case 0x0005: /* GetCurrentPlayingTrackChapterPlayStatus */
@@ -678,11 +701,30 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * The returned data includes 4 bytes for Chapter Length followed
              * by 4 bytes of elapsed time If there is no currently playing
              * chapter, length and elapsed are 0
-             * We don't do anything with this as we don't support chapters,
-             * so just return BAD_PARAM
+             * The chapters are those of the track's cuesheet. A chapter
+             * that isn't playing has no elapsed time.
              */
         {
-            cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+            struct iap_chapters ch;
+            uint32_t chapter;
+            uint32_t elapsed = 0;
+
+            CHECKLEN(7);
+            chapter = get_u32(&buf[3]);
+            if (!iap_get_chapters(&ch) ||
+                chapter >= (uint32_t)ch.cue->track_count)
+            {
+                cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                break;
+            }
+            if ((int)chapter == ch.current &&
+                ch.elapsed > ch.cue->tracks[chapter].offset)
+                elapsed = ch.elapsed - ch.cue->tracks[chapter].offset;
+
+            IAP_TX_INIT4(0x04, 0x0006);
+            IAP_TX_PUT_U32(iap_chapter_length(&ch, chapter));
+            IAP_TX_PUT_U32(elapsed);
+            iap_send_tx();
             break;
         }
         case 0x0006: /* ReturnCurrentPlayingTrackChapterPlayStatus. See Above */
@@ -742,11 +784,23 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              *  9   0xNN  Chapter index (bits 7:0)
              * 10   0xNN  Telegram payload checksum byte
              *
-             * We don't do anything with this as we don't support chapters,
-             * so just return BAD_PARAM
+             * The chapters are those of the track's cuesheet.
              */
         {
-            cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+            struct iap_chapters ch;
+            uint32_t chapter;
+
+            CHECKLEN(7);
+            chapter = get_u32(&buf[3]);
+            if (!iap_get_chapters(&ch) ||
+                chapter >= (uint32_t)ch.cue->track_count)
+            {
+                cmd_ack(cmd, IAP_ACK_BAD_PARAM);
+                break;
+            }
+            IAP_TX_INIT4(0x04, 0x0008);
+            IAP_TX_PUT_STRLCPY(cue_str(ch.cue, ch.cue->tracks[chapter].title));
+            iap_send_tx();
             break;
         }
         case 0x0008: /* ReturnCurrentPlayingTrackChapterName. See Above */
@@ -990,10 +1044,13 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                 case 0x00:
                 {
                     /* Track Capabilities 10Bytes Data */
-                    IAP_TX_PUT_U32(id3.year > 0 ? 0x20 : 0); /* Has release
-                                                               * date */
+                    int chapters = iap_chapter_count(index);
+
+                    /* Has release date, has chapters */
+                    IAP_TX_PUT_U32((id3.year > 0 ? 0x20 : 0) |
+                                   (chapters ? 0x02 : 0));
                     IAP_TX_PUT_U32(id3.length);  /* Track Length */
-                    IAP_TX_PUT_U16(0x00);        /* Chapter Count */
+                    IAP_TX_PUT_U16(chapters);    /* Chapter Count */
                     break;
                 }
                 case 0x02:

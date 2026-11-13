@@ -130,6 +130,8 @@ struct device_t {
     uint32_t trackpos_ms;           /* These fields are to save the current state */
     uint32_t track_index;           /* of various fields so we can send a notification */
     uint32_t chapter_index;         /* if they change */
+    uint32_t chapter_track;         /* track of chapter_index */
+    uint16_t chapter_count;         /* chapters of chapter_track */
     unsigned char play_status;
     bool mute;
     bool mute_notified;
@@ -290,6 +292,10 @@ struct iap_chapters {
 };
 bool iap_get_chapters(struct iap_chapters *ch);
 bool iap_chapter_skip(bool next);
+int iap_chapter_count(uint32_t index);
+uint32_t iap_chapter_length(const struct iap_chapters *ch, int chapter);
+uint16_t iap_get_chapter_state(uint32_t *track, uint16_t *count);
+void iap_put_chapter_state(void);
 void iap_get_trackinfo(const unsigned int track, struct mp3entry* id3);
 
 #endif

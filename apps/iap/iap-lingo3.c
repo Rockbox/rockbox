@@ -37,6 +37,7 @@
 #include "settings.h"
 #include "metadata.h"
 #include "playback.h"
+#include "cuesheet.h"
 #if CONFIG_TUNER
 #include "ipod_remote_tuner.h"
 #endif
@@ -260,7 +261,9 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
             /* Save the current state of the various attributes we track */
             device.trackpos_ms = iap_get_trackpos();
             device.track_index = iap_get_trackindex();
-            device.chapter_index = 0;
+            device.chapter_index =
+                iap_get_chapter_state(&device.chapter_track,
+                                      &device.chapter_count);
             device.play_status = audio_status();
             device.mute_notified = device.mute;
             device.volume = iap_volume_to_ui_byte(global_status.volume);
@@ -396,10 +399,8 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x02:
                 {
-                    IAP_TX_PUT_U32(iap_get_trackindex());
-                    /* Indicate that track does not have chapters */
-                    IAP_TX_PUT_U16(0x0000);
-                    IAP_TX_PUT_U16(0xFFFF);
+                    /* Track index, chapter count and current chapter */
+                    iap_put_chapter_state();
 
                     iap_send_tx();
                     break;
@@ -1162,15 +1163,17 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x00:
                 {
+                    int chapters = iap_chapter_count(track_index);
+
                     iap_get_trackinfo(track_index, &id3);
-                    /* Track capabilities. None of these are supported, yet */
-                    IAP_TX_PUT_U32(0x00);
+                    /* Track capabilities. Only chapters are reported */
+                    IAP_TX_PUT_U32(chapters ? 0x02 : 0x00);
 
                     /* Track length in ms */
                     IAP_TX_PUT_U32(id3.length);
 
-                    /* Chapter count, stays at 0 */
-                    IAP_TX_PUT_U16(0x00);
+                    /* Chapter count */
+                    IAP_TX_PUT_U16(chapters);
 
                     iap_send_tx();
                     break;
@@ -1181,11 +1184,24 @@ void iap_handlepkt_mode3(const unsigned int len, const unsigned char *buf)
                  */
                 case 0x01:
                 {
-                    /* Chapter length, set at 0 (no chapters) */
-                    IAP_TX_PUT_U32(0x00);
+                    struct iap_chapters ch;
+                    unsigned int chapter = get_u16(&buf[0x07]);
 
-                    /* Chapter name, empty */
-                    IAP_TX_PUT_STRING("");
+                    if (iap_get_chapters(&ch) && ch.track == track_index &&
+                        chapter < (unsigned int)ch.cue->track_count)
+                    {
+                        /* Chapter length and name */
+                        IAP_TX_PUT_U32(iap_chapter_length(&ch, chapter));
+                        IAP_TX_PUT_STRLCPY(cue_str(ch.cue,
+                                     ch.cue->tracks[chapter].title));
+                    }
+                    else
+                    {
+                        /* Chapter length 0 and an empty name: no
+                         * chapters */
+                        IAP_TX_PUT_U32(0x00);
+                        IAP_TX_PUT_STRING("");
+                    }
 
                     iap_send_tx();
                     break;
