@@ -715,10 +715,9 @@ int video_audio_init(const char *filepath,
     video_id3.tail_trim = demux->audio_tail_trim;
     audio_lead_trim = demux->audio_lead_trim;
     audio_seek_goal_frames = audio_discard_frames = 0;
-    /* The AAC decoder drops its first frame, which MP4 priming covers;
-     * a Matroska timeline keeps that interval. */
-    audio_padding_frames = demux->matroska &&
-        AUDIO_AAC_FRAME > audio_lead_trim ?
+    /* The AAC decoder drops its first frame, which a lead trim of a
+     * frame covers; without it the timeline keeps that interval. */
+    audio_padding_frames = AUDIO_AAC_FRAME > audio_lead_trim ?
         AUDIO_AAC_FRAME - audio_lead_trim : 0;
     audio_padding_ms = audio_start_ms;
     if (audio_packets)
