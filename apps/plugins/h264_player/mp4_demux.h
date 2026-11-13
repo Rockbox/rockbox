@@ -134,6 +134,11 @@ struct mp4v_demux_res {
      * struct mp4v_audio_packet, and the MPEG audio codec reads the packets
      * as one stream. */
     uint32_t audio_frame_samples;
+    /* An MP4 audio track: audio_prefix holds the packet table, then an MP4
+     * header of audio_header_size bytes for aac.codec, which reads the
+     * header and the packets as one stream */
+    bool audio_table;
+    uint32_t audio_header_size;
 };
 
 /* A packet's position in the file and in the stream of all packets; the
@@ -157,6 +162,8 @@ struct mp4v_audio_packet {
  * sync_cap:         number of entries in sync_buf
  * stts_buf:         buffer for video time-to-sample entries
  * stts_cap:         number of entries in stts_buf
+ * audio_prefix:     buffer for the audio index, audio_prefix_size bytes
+ *                   from the first pass, or NULL in it
  *
  * Returns 0 on success (video found), -1 on error.
  * Audio track is optional; check res->audio_format != 0. */
@@ -166,7 +173,8 @@ int mp4v_demux_open(const char *filepath,
                     uint32_t *chunk_buf, uint32_t chunk_cap,
                     struct mp4v_stsc_entry *stsc_buf, uint32_t stsc_cap,
                     uint32_t *sync_buf, uint32_t sync_cap,
-                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap);
+                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap,
+                    uint8_t *audio_prefix, uint32_t audio_cap);
 
 /* Get the file offset and size of video sample N (0-based).
  * Returns 0 on success, -1 on error. */

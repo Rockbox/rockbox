@@ -60,6 +60,22 @@ struct mp4_stream {
     bool eof;
 };
 
+/* Sequential reads of a sample table in the file */
+struct table_reader {
+    int fd;
+    off_t pos;
+    uint32_t left;               /* values not read into buf */
+    uint8_t width;               /* bytes per value: 4 or 8 */
+    uint8_t buf[512];
+    uint32_t have, used;         /* bytes */
+};
+
+/* An MP4 header written to memory */
+struct header_writer {
+    uint8_t *buf;
+    uint32_t pos, cap;
+};
+
 static void stream_init(struct mp4_stream *s, int fd, off_t size)
 {
     s->fd = fd;
@@ -184,6 +200,10 @@ struct mp4_parse_ctx {
     uint32_t pending_media_time;
     uint64_t video_empty, audio_empty;
     uint32_t video_media_time, audio_timescale;
+    /* The audio track's sample tables: where they are in the file */
+    off_t a_stsz_pos, a_stsc_pos, a_stco_pos, table_pos;
+    uint32_t a_stsz_default, a_stco_width;
+    uint32_t a_entry_channels;    /* of its sample description */
     /* Composition offsets of the video track */
     off_t ctts_pos;
     uint32_t ctts_entries, raw_stts;
@@ -566,7 +586,8 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 
             /* channelCount(2) + sampleSize(2) + compressionID(2) +
                packetSize(2) = 8 bytes */
-            stream_skip(&ctx->stream, 8);
+            ctx->a_entry_channels = stream_read_uint16(&ctx->stream);
+            stream_skip(&ctx->stream, 6);
             entry_remaining -= 8;
 
             /* sampleRate: 16.16 fixed-point, 4 bytes */
@@ -639,10 +660,9 @@ static bool read_chunk_stsd_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     if (size_remaining > 0)
         stream_skip(&ctx->stream, size_remaining);
 
-    /* aac.codec reads the sample description itself: QuickTime's
-     * versions 1 and 2 of it are not understood there */
+    (void)version;
     ctx->trak_supported =
-        ctx->trak_format == MAKEFOURCC('m','p','4','a') && version == 0 &&
+        ctx->trak_format == MAKEFOURCC('m','p','4','a') &&
         (ctx->trak_object == 0x40 || ctx->trak_object == 0x67) &&
         aac_config_supported(ctx->res->audio_codecdata,
                              ctx->res->audio_codecdata_len);
@@ -671,6 +691,8 @@ static bool read_chunk_stsz_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     if (default_size == 0 && numsizes > size_remaining / 4)
         return false;
     ctx->res->audio_num_samples = numsizes;
+    ctx->a_stsz_default = default_size;
+    ctx->a_stsz_pos = ctx->stream.pos;
     stream_skip(&ctx->stream, size_remaining);
     return !ctx->stream.eof;
 }
@@ -692,26 +714,38 @@ static bool read_audio_table_count(struct mp4_parse_ctx *ctx,
     if (entry_size == 0 || numentries > size_remaining / entry_size)
         return false;
     *count = numentries;
+    ctx->table_pos = ctx->stream.pos;
     stream_skip(&ctx->stream, size_remaining);
     return !ctx->stream.eof;
 }
 
 static bool read_chunk_stsc_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
-    return read_audio_table_count(ctx, chunk_len, 12,
-                                  &ctx->res->audio_num_stsc);
+    bool ok = read_audio_table_count(ctx, chunk_len, 12,
+                                     &ctx->res->audio_num_stsc);
+
+    ctx->a_stsc_pos = ctx->table_pos;
+    return ok;
 }
 
 static bool read_chunk_stco_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
-    return read_audio_table_count(ctx, chunk_len, 4,
-                                  &ctx->res->audio_num_stco);
+    bool ok = read_audio_table_count(ctx, chunk_len, 4,
+                                     &ctx->res->audio_num_stco);
+
+    ctx->a_stco_pos = ctx->table_pos;
+    ctx->a_stco_width = 4;
+    return ok;
 }
 
 static bool read_chunk_co64_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
-    return read_audio_table_count(ctx, chunk_len, 8,
-                                  &ctx->res->audio_num_stco);
+    bool ok = read_audio_table_count(ctx, chunk_len, 8,
+                                     &ctx->res->audio_num_stco);
+
+    ctx->a_stco_pos = ctx->table_pos;
+    ctx->a_stco_width = 8;
+    return ok;
 }
 
 /* Audio sample table container */
@@ -1718,13 +1752,266 @@ static bool track_starts(struct mp4_parse_ctx *ctx)
     return true;
 }
 
+static bool table_init(struct table_reader *t, int fd, off_t pos,
+                       uint32_t count, unsigned width)
+{
+    t->fd = fd;
+    t->pos = pos;
+    t->left = count;
+    t->width = width;
+    t->have = t->used = 0;
+    return pos > 0;
+}
+
+/* The next value of the table; 64-bit values must fit 32 bits */
+static bool table_next(struct table_reader *t, uint32_t *value)
+{
+    const uint8_t *p;
+
+    if (t->used == t->have)
+    {
+        uint32_t n = MIN(t->left, sizeof(t->buf) / t->width);
+
+        if (!n || rb->lseek(t->fd, t->pos, SEEK_SET) != t->pos ||
+            rb->read(t->fd, t->buf, n * t->width) != (ssize_t)(n * t->width))
+            return false;
+        t->left -= n;
+        t->pos += n * t->width;
+        t->have = n * t->width;
+        t->used = 0;
+    }
+    p = t->buf + t->used;
+    t->used += t->width;
+    if (t->width == 8)
+    {
+        if (p[0] | p[1] | p[2] | p[3])
+            return false;
+        p += 4;
+    }
+    *value = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+    return true;
+}
+
+/* The audio packets in the order of the stream: their file offsets, and
+ * their positions in the stream that starts with the header */
+static bool audio_packet_table(struct mp4_parse_ctx *ctx,
+                               struct mp4v_audio_packet *p, uint32_t header)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    struct table_reader sizes, chunks, offsets;
+    uint32_t n = res->audio_num_samples, k = 0, runs, chunk, next = 0;
+    uint32_t per_chunk = 0, value, size = ctx->a_stsz_default;
+    uint64_t start = header;
+    int fd = ctx->stream.fd;
+
+    if (!table_init(&chunks, fd, ctx->a_stsc_pos, res->audio_num_stsc * 3,
+                    4) ||
+        !table_init(&offsets, fd, ctx->a_stco_pos, res->audio_num_stco,
+                    ctx->a_stco_width) ||
+        !table_init(&sizes, fd, ctx->a_stsz_pos, size ? 0 : n, 4))
+        return false;
+    runs = res->audio_num_stsc;
+    /* stsc runs: first chunk, samples per chunk, description */
+    for (chunk = 1; chunk <= res->audio_num_stco && k < n; chunk++)
+    {
+        uint32_t offset;
+
+        if (chunk == 1 || chunk == next)
+        {
+            uint32_t desc;
+            struct table_reader peek;
+
+            if (!runs || !table_next(&chunks, &value) ||
+                !table_next(&chunks, &per_chunk) ||
+                !table_next(&chunks, &desc) || value != chunk)
+                return false;
+            next = 0;
+            if (--runs)
+            {
+                peek = chunks;
+                if (!table_next(&peek, &next) || next <= chunk)
+                    return false;
+            }
+        }
+        if (!table_next(&offsets, &offset))
+            return false;
+        for (uint32_t j = 0; j < per_chunk && k < n; j++, k++)
+        {
+            if (!ctx->a_stsz_default && !table_next(&sizes, &size))
+                return false;
+            if (!size || size > 65536 ||
+                (uint64_t)offset + size > res->file_size)
+                return false;
+            p[k].offset = offset;
+            p[k].start = start;
+            offset += size;
+            start += size;
+        }
+    }
+    if (k != n || start > INT32_MAX)
+        return false;
+    p[n].offset = 0;
+    p[n].start = start;
+    return true;
+}
+
+static void put_bytes(struct header_writer *w, uint32_t value, unsigned n)
+{
+    while (n--)
+    {
+        if (w->buf && w->pos < w->cap)
+            w->buf[w->pos] = value >> (8 * n);
+        w->pos++;
+    }
+}
+
+static uint32_t box_open(struct header_writer *w, uint32_t type)
+{
+    uint32_t start = w->pos;
+
+    put_bytes(w, 0, 4);
+    put_bytes(w, type, 4);
+    return start;
+}
+
+static void box_close(struct header_writer *w, uint32_t start)
+{
+    if (w->buf && start + 4 <= w->cap)
+    {
+        uint32_t n = w->pos - start;
+
+        w->buf[start] = n >> 24;
+        w->buf[start + 1] = n >> 16;
+        w->buf[start + 2] = n >> 8;
+        w->buf[start + 3] = n;
+    }
+}
+
+/* The MP4 header the audio codec reads in front of the packet stream: one
+ * sound track of version 0 sample description, all packets in one chunk
+ * of one frame each. With a NULL buffer only its size is returned. */
+static uint32_t audio_header(struct mp4_parse_ctx *ctx,
+                             const struct mp4v_audio_packet *p,
+                             uint8_t *buf, uint32_t cap)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    struct header_writer w = { buf, 0, cap };
+    uint32_t n = res->audio_num_samples, len = res->audio_codecdata_len;
+    uint32_t moov, trak, mdia, minf, stbl, box, entry, esds;
+
+    moov = box_open(&w, MAKEFOURCC('m','o','o','v'));
+    trak = box_open(&w, MAKEFOURCC('t','r','a','k'));
+    mdia = box_open(&w, MAKEFOURCC('m','d','i','a'));
+    minf = box_open(&w, MAKEFOURCC('m','i','n','f'));
+    box = box_open(&w, MAKEFOURCC('s','m','h','d'));
+    put_bytes(&w, 0, 8);
+    box_close(&w, box);
+    stbl = box_open(&w, MAKEFOURCC('s','t','b','l'));
+    box = box_open(&w, MAKEFOURCC('s','t','s','d'));
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, 1, 4);
+    entry = box_open(&w, MAKEFOURCC('m','p','4','a'));
+    put_bytes(&w, 0, 6);
+    put_bytes(&w, 1, 2);                /* data reference */
+    put_bytes(&w, 0, 8);
+    put_bytes(&w, ctx->a_entry_channels, 2);
+    put_bytes(&w, 16, 2);
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, res->audio_sample_rate << 16, 4);
+    /* ES_Descriptor, DecoderConfigDescriptor (MPEG-4 audio),
+     * DecoderSpecificInfo and SLConfigDescriptor */
+    esds = box_open(&w, MAKEFOURCC('e','s','d','s'));
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, 3, 1);
+    put_bytes(&w, 23 + len, 1);
+    put_bytes(&w, 1, 2);
+    put_bytes(&w, 0, 1);
+    put_bytes(&w, 4, 1);
+    put_bytes(&w, 15 + len, 1);
+    put_bytes(&w, 0x40, 1);
+    put_bytes(&w, 0x15, 1);
+    put_bytes(&w, 0, 11);
+    put_bytes(&w, 5, 1);
+    put_bytes(&w, len, 1);
+    for (uint32_t i = 0; i < len; i++)
+        put_bytes(&w, res->audio_codecdata[i], 1);
+    put_bytes(&w, 6, 1);
+    put_bytes(&w, 1, 1);
+    put_bytes(&w, 2, 1);
+    box_close(&w, esds);
+    box_close(&w, entry);
+    box_close(&w, box);
+    /* the frames follow each other without gaps */
+    box = box_open(&w, MAKEFOURCC('s','t','t','s'));
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, 1, 4);
+    put_bytes(&w, n, 4);
+    put_bytes(&w, 1024, 4);
+    box_close(&w, box);
+    box = box_open(&w, MAKEFOURCC('s','t','s','c'));
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, 1, 4);
+    put_bytes(&w, 1, 4);
+    put_bytes(&w, n, 4);
+    put_bytes(&w, 1, 4);
+    box_close(&w, box);
+    box = box_open(&w, MAKEFOURCC('s','t','s','z'));
+    put_bytes(&w, 0, 8);
+    put_bytes(&w, n, 4);
+    for (uint32_t i = 0; i < n; i++)
+        put_bytes(&w, p ? p[i + 1].start - p[i].start : 0, 4);
+    box_close(&w, box);
+    box = box_open(&w, MAKEFOURCC('s','t','c','o'));
+    put_bytes(&w, 0, 4);
+    put_bytes(&w, 1, 4);
+    put_bytes(&w, p ? p[0].start : 0, 4);
+    box_close(&w, box);
+    box_close(&w, stbl);
+    box_close(&w, minf);
+    box_close(&w, mdia);
+    box_close(&w, trak);
+    box_close(&w, moov);
+    put_bytes(&w, p ? p[n].start - p[0].start + 8 : 0, 4);
+    put_bytes(&w, MAKEFOURCC('m','d','a','t'), 4);
+    return w.pos;
+}
+
+/* The audio index in audio_prefix: the packet table, then the header.
+ * With a NULL buffer only its size is set. */
+static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
+                        uint32_t cap)
+{
+    struct mp4v_demux_res *res = ctx->res;
+    uint64_t table = (res->audio_num_samples + UINT64_C(1)) *
+                     sizeof(struct mp4v_audio_packet);
+    uint32_t header = audio_header(ctx, NULL, NULL, 0);
+    struct mp4v_audio_packet *p = (void *)buf;
+
+    if (!res->audio_num_samples || table + header > UINT32_MAX / 2)
+        return false;
+    res->audio_table = true;
+    res->audio_header_size = header;
+    res->audio_prefix_size = table + header;
+    if (!buf)
+        return true;
+    if (cap != res->audio_prefix_size ||
+        !audio_packet_table(ctx, p, header))
+        return false;
+    audio_header(ctx, p, buf + table, header);
+    res->audio_prefix = buf;
+    /* the codec reads one chunk */
+    res->audio_num_stco = res->audio_num_stsc = 1;
+    return true;
+}
+
 int mp4v_demux_open(const char *filepath,
                     struct mp4v_demux_res *res,
                     uint32_t *sample_buf, uint32_t sample_cap,
                     uint32_t *chunk_buf, uint32_t chunk_cap,
                     struct mp4v_stsc_entry *stsc_buf, uint32_t stsc_cap,
                     uint32_t *sync_buf, uint32_t sync_cap,
-                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap)
+                    struct mp4v_stts_entry *stts_buf, uint32_t stts_cap,
+                    uint8_t *audio_prefix, uint32_t audio_cap)
 {
     struct mp4_parse_ctx ctx;
     off_t file_size;
@@ -1753,7 +2040,7 @@ int mp4v_demux_open(const char *filepath,
             return mkv_demux_open(filepath, res, sample_buf, sample_cap,
                                   chunk_buf, chunk_cap, stsc_buf, stsc_cap,
                                   sync_buf, sync_cap, stts_buf, stts_cap,
-                                  NULL, 0);
+                                  audio_prefix, audio_cap);
         }
         if (rb->lseek(fd, 0, SEEK_SET) != 0)
         {
@@ -1847,6 +2134,10 @@ int mp4v_demux_open(const char *filepath,
 done:
     if (!ctx.stream.eof && ctx.found_video && !track_starts(&ctx))
         ctx.stream.eof = true;
+    /* An audio index that cannot be made leaves the video alone */
+    if (!ctx.stream.eof && ctx.found_audio && !res->audio_unsupported &&
+        !audio_index(&ctx, audio_prefix, audio_cap))
+        res->audio_unsupported = true;
     rb->close(fd);
 
     if (ctx.stream.eof || !ctx.found_video || res->format == 0)

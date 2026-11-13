@@ -1086,7 +1086,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         probe_video_sample, 1,
                         probe_video_chunk, 1, NULL, 0,
                         probe_video_sync, 1,
-                        NULL, 0) < 0)
+                        NULL, 0, NULL, 0) < 0)
     {
         if (demux.file_size == 0)
             rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
@@ -1208,7 +1208,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                                  video_chunks, demux.num_stco,
                                  video_stsc, demux.num_stsc,
                                  video_sync, demux.num_stss,
-                                 video_stts, demux.num_stts);
+                                 video_stts, demux.num_stts,
+                                 audio_prefix, demux.audio_prefix_size);
     if (parsed < 0 ||
         !video_tables_sane(&demux) || !video_stsc_sane(&demux))
     {
