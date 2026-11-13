@@ -354,9 +354,15 @@ static bool audio_seek_buffer(size_t position)
 static void audio_seek_complete(void)
 {
     /* AAC's sparse seek index can return an earlier packet. Discard that
-     * pre-roll instead of assigning it the requested PCM clock position. */
-    uint32_t first = (uint64_t)video_id3.elapsed * audio_sample_rate / 1000;
-    if (!first)
+     * pre-roll instead of assigning it the requested PCM clock position.
+     * elapsed is the start of that packet's frame in whole milliseconds:
+     * round it up to the frame. The codec, started anew, trims the lead
+     * from the first frame it decodes. */
+    uint64_t first = (uint64_t)video_id3.elapsed * audio_sample_rate / 1000;
+    if (first)
+        first = (first + AUDIO_AAC_FRAME - 1) / AUDIO_AAC_FRAME *
+                AUDIO_AAC_FRAME + audio_lead_trim;
+    else
         first = MAX(audio_lead_trim, AUDIO_AAC_FRAME);
     audio_discard_frames = first < audio_seek_goal_frames ?
         audio_seek_goal_frames - first : 0;
