@@ -1,0 +1,48 @@
+% iriver E150 bootloader installation
+The Rockbox bootloader is installed with the update function of the
+\playerman{} firmware. It takes the place of the boot logo
+(\fname{WELCOME.BIN}) in the firmware update file and keeps the original
+logo, which is still shown before the original firmware starts. The
+original firmware itself, its settings and its files stay on the \dap{},
+and you can start it at any time (see \reference{ref:Dualboot}).
+
+We cannot distribute the patched firmware, so you need to patch a copy of
+the original firmware update yourself.
+
+\begin{enumerate}
+\item Download the Rockbox bootloader, \fname{bootloader.e150}, from
+  \download{bootloader/iriver/}.
+
+\item Get the original firmware update for the \playertype{} from iriver.
+  The update file is called \fname{E150.HEX}. Rockbox has been tested with
+  version 1.16 of the original firmware.
+
+\item Compile \fname{atjboottool} in \fname{utils/atj2137/atjboottool/} of
+  the Rockbox source (run \fname{make} in that directory).
+
+\item Run
+\begin{code}
+    atjboottool --e150-patch bootloader.e150 -o patched/E150.HEX E150.HEX
+\end{code}
+  The patched update is written to \fname{patched/E150.HEX}; the file name
+  must stay \fname{E150.HEX}.
+
+\item Charge the battery fully. The original firmware does not update
+  itself when the battery is low.
+
+\item Start the original firmware and connect the \dap{} to your computer.
+  If an earlier version of the Rockbox bootloader is installed, hold
+  \ButtonVolDown{} while turning the \dap{} on to start the original
+  firmware.
+
+\item Copy the patched \fname{E150.HEX} to the root of the internal memory
+  of the \dap{}.
+
+\item Safely eject / unmount the \dap{} and unplug the USB cable. The
+  original firmware now finds the update and installs it. Do not turn the
+  \dap{} off while it updates. When it is done it restarts and Rockbox
+  loads.
+\end{enumerate}
+
+\note{The original firmware renames the update file to \fname{E150\_f.hex}
+  before it installs it. You can delete that file afterwards.}

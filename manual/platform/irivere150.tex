@@ -1,0 +1,24 @@
+\def\UseOption{irivere150}
+\edef\UseOption{\UseOption,IRIVER_E150_PAD}
+\edef\UseOption{\UseOption,HAVE_BACKLIGHT}
+\edef\UseOption{\UseOption,HAVE_RB_BL_IN_FLASH}
+
+\newcommand{\playerman}{iriver}
+\newcommand{\playertype}{E150}
+\newcommand{\playerlongtype}{\playertype}
+\newcommand{\dapdisplaywidth}{240}
+\newcommand{\dapdisplayheight}{320}
+\newcommand{\dapdisplaydepth}{16}
+\newcommand{\specimg}{irivere150}
+%Used to name the player, e.g. ...to the \dap
+\newcommand{\dap}{player}
+%For use when referring to the player. E.g. the \daps\ capacity ...
+\newcommand{\daps}{player's}
+\newcommand{\firmwarefilename}{\fname{rockbox.e150}}
+\newcommand{\bootfilename}{\fname{bootloader.e150}}
+\newcommand{\firmwareextension}{\fname{e150}}
+\newcommand{\screenshotsize}{8cm}
+\newcommand{\disk}{internal memory}
+
+% link external keymap file
+\input{platform/keymap-irivere150.tex}

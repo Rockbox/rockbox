@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- iriver E150, white, from the front: simplified. 49 x 95 mm body at
+     6.56 px/mm, the 240x320 screen at 52,47. Lock switch low on the left
+     edge, volume rocker high and power button low on the right edge. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="345" height="647" viewBox="0 0 345 647">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.6" stop-color="#f6f6f6"/>
+      <stop offset="1" stop-color="#e4e4e4"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d0d0d0"/>
+      <stop offset="0.5" stop-color="#f2f2f2"/>
+      <stop offset="1" stop-color="#c4c4c4"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2a2a"/>
+      <stop offset="0.45" stop-color="#101010"/>
+      <stop offset="1" stop-color="#050505"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8e8e8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- side keys, behind the body: lock switch (left), volume rocker and
+       power (right) -->
+  <rect x="6" y="455" width="9" height="36" rx="3" fill="url(#edge)" stroke="#b4b4b4"/>
+  <rect x="330" y="74" width="9" height="128" rx="3" fill="url(#edge)" stroke="#b4b4b4"/>
+  <line x1="330" y1="138" x2="339" y2="138" stroke="#b4b4b4"/>
+  <rect x="330" y="457" width="9" height="30" rx="3" fill="url(#edge)" stroke="#b4b4b4"/>
+  <rect x="337" y="463" width="3" height="18" rx="1.5" fill="#f08a24"/>
+
+  <!-- body -->
+  <rect x="12" y="12" width="321" height="623" rx="28" fill="url(#body)" stroke="#bdbdbd" stroke-width="1.5"/>
+  <rect x="15" y="15" width="315" height="617" rx="25" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- screen glass and screen -->
+  <rect x="39" y="27" width="267" height="348" rx="6" fill="url(#glass)"/>
+  <rect x="52" y="47" width="240" height="320" fill="#1c1c1c"/>
+  <path d="M39 33 Q39 27 45 27 L200 27 L120 375 L45 375 Q39 375 39 369 Z" fill="#ffffff" opacity="0.05"/>
+
+  <!-- logo -->
+  <text x="292" y="403" font-family="Helvetica, Arial, sans-serif" font-size="18" fill="#a0a0a0" text-anchor="end" letter-spacing="0.5">iriver</text>
+
+  <!-- Select with the arrow keys around it, marked very pale -->
+  <rect x="154" y="490" width="38" height="38" rx="6" fill="url(#key)" stroke="#b0b0b0" stroke-width="1.5"/>
+  <g fill="none" stroke="#d8d8d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M168 455 L173 450 L178 455"/>
+    <path d="M168 563 L173 568 L178 563"/>
+    <path d="M119 504 L114 509 L119 514"/>
+    <path d="M227 504 L232 509 L227 514"/>
+  </g>
+</svg>

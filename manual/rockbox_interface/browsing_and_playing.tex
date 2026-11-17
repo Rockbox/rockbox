@@ -65,7 +65,7 @@ the \setting{Show Files} setting to all.
          & If there is an audio file playing, return to the
          \setting{While Playing Screen} (WPS) without stopping playback.\\
       %
-      \nopt{player,SANSA_C200_PAD,erosqnative}%
+      \nopt{player,SANSA_C200_PAD,erosqnative,irivere150}%
         {%
           \ActionTreeStop
           \opt{HAVEREMOTEKEYMAP}{& \ActionRCTreeStop}
@@ -76,11 +76,17 @@ the \setting{Show Files} setting to all.
       \opt{HAVEREMOTEKEYMAP}{& \ActionRCStdContext}
       & Enter the \setting{Context Menu}.\\
       %
-      \ActionStdMenu{}
-      \opt{HAVEREMOTEKEYMAP}{& \ActionRCStdMenu}
-      & Enter the \setting{Main Menu}.\\
+      \nopt{irivere150}{
+        \ActionStdMenu{}
+        \opt{HAVEREMOTEKEYMAP}{& \ActionRCStdMenu}
+        & Enter the \setting{Main Menu}.\\
+      }
+      \opt{irivere150}{
+        \ActionTreeParentDirectory{} in the top directory
+        & Return to the \setting{Main Menu}.\\
+      }
       %
-      \nopt{erosqnative}{
+      \nopt{erosqnative,irivere150}{
         \opt{quickscreen}{
           \ActionStdQuickScreen
           \opt{HAVEREMOTEKEYMAP}{& \ActionRCStdQuickScreen}
@@ -249,6 +255,12 @@ on the Rockbox website at \wikilink{LoadableKeyboardLayouts}.
             &
         \opt{HAVEREMOTEKEYMAP}{
             &}
+        Delete the character before the line cursor.
+            \\
+    }%
+    \opt{IRIVER_E150_PAD}{
+        \ActionKbdBackSpace
+            &
         Delete the character before the line cursor.
             \\
     }%

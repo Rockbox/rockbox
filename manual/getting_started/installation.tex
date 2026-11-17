@@ -370,7 +370,7 @@ It is also worth noting that data transfer rates are not likely to be improved w
   \end{itemize}
 }
 
-\opt{gigabeats,fiiom3k,shanlingq1,ipodnano3g,creativezen}{
+\opt{gigabeats,fiiom3k,shanlingq1,ipodnano3g,creativezen,irivere150}{
   \note{The automated install is not yet available for the
   \playerlongtype{}. For now you can use the manual method to install Rockbox.
   Please still read the section on the automatic install as it explains
@@ -443,7 +443,7 @@ in installing.
 
 \subsection{Automated Installation}
 
-\opt{gigabeats,ondavx777,fiiom3k,shanlingq1,erosqnative,creativezen}{
+\opt{gigabeats,ondavx777,fiiom3k,shanlingq1,erosqnative,creativezen,irivere150}{
 \note{Rockbox Utility does not currently support the \playertype{} and you will
 therefore need to follow the manual install instructions.}}
 \nopt{erosqnative}{
@@ -680,7 +680,12 @@ data partition.}}
  \opt{cowond2}{either an SD card or the internal memory of }%
  \opt{ondavx777}{the MicroSD of }%
  \opt{rgnano}{the root of the microSD card of }%
+ \opt{irivere150}{the internal memory of }%
  your \dap{}.
+ \opt{irivere150}{\note{Rockbox can also be extracted to an SD card. It
+     starts from there when it is not on the internal memory; when it is on
+     both, hold \ButtonVolUp{} while turning the \dap{} on to start the one
+     on the SD card.}}
  \opt{cowond2}{\note{If you have chosen to extract to the internal memory, it
      will not be possible to save settings.}}
 \end{enumerate}
@@ -726,6 +731,7 @@ by Rockbox, in the main directory of your \daps{} drive.
         \opt{xduoox3ii,xduoox20,agptekrocker,aigoerosq}{\input{getting_started/hibyos_install.tex}}
         \opt{fiiom3k,shanlingq1}{\input{getting_started/jztool_install.tex}}
         \opt{creativezen}{\input{getting_started/creativezen_install.tex}}
+        \opt{irivere150}{\input{getting_started/irivere150_install.tex}}
     }
 }
 
@@ -936,9 +942,9 @@ need to be updated.\\
 }
 
 \subsection{Automatic Uninstallation}
-\opt{gigabeats,erosqnative,rgnano,creativezen}{\note{Rockbox can only be uninstalled manually from the \playername{} for now.}}
+\opt{gigabeats,erosqnative,rgnano,creativezen,irivere150}{\note{Rockbox can only be uninstalled manually from the \playername{} for now.}}
 
-\nopt{erosqnative,rgnano}{
+\nopt{erosqnative,rgnano,irivere150}{
   You can uninstall Rockbox automatically by using Rockbox Utility. If you
   installed Rockbox manually you can still use Rockbox Utility for uninstallation
   but will not be able to do this selectively.
@@ -1016,6 +1022,18 @@ completely follow the manual uninstallation instructions below.}}
 \opt{mpiohd200}{
     If you want to remove the Rockbox bootloader, simply flash an unpatched
     \playerman{} firmware.
+}
+
+\opt{irivere150}{
+    To remove the Rockbox bootloader, install an unmodified \fname{E150.HEX}
+    the same way as the patched one: start the original firmware by holding
+    \ButtonVolDown{} while turning the \dap{} on, connect it to your
+    computer, copy \fname{E150.HEX} to the root of the internal memory, then
+    safely eject the \dap{} and unplug the USB cable. The original firmware
+    installs the update and restarts.
+
+    Then delete the \fname{.rockbox} directory from the internal memory
+    (and from the SD card, if you installed Rockbox there too).
 }
 
 \opt{fiiom3k,shanlingq1}{
@@ -1107,6 +1125,16 @@ completely follow the manual uninstallation instructions below.}}
   For more detailed information about this device, please see the wiki page AIGOErosQK
   at \url{https://www.rockbox.org/wiki/AIGOErosQK}.}
 \begin{description}
+
+\opt{irivere150}{
+  \item[Recovery mode]
+  If the \dap{} does not start any more, hold \ButtonVolUp{} and
+  \ButtonVolDown{} while plugging in the USB cable. The \dap{} then enters
+  the recovery mode of its boot ROM, in which it shows up on the computer as
+  a USB device with the ID \texttt{10d6:ff96}, and its firmware can be
+  written again with a flashing tool for Actions based players. The tools
+  in \fname{utils/atj2137/} of the Rockbox source work with this mode.
+}
 
 \opt{sansa,ipod}{
   \item[Bootloader install problems]
