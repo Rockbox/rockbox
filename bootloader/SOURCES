@@ -91,4 +91,6 @@ x1600/utils.c
 echoplayer.c
 #elif defined(SONY_PSP)
 psp.c
+#elif defined(IRIVER_E150)
+iriver_e150.c
 #endif

@@ -228,6 +228,8 @@ struct sound_settings_info
 #include "es9218.h"
 #elif defined(HAVE_CS43131)
 #include "cs43131.h"
+#elif defined(HAVE_ATJ213X_CODEC)
+#include "atj213x-codec.h"
 #elif (CONFIG_PLATFORM & PLATFORM_ANDROID)
 #include "android_codec.h"
 #elif ((CONFIG_PLATFORM & PLATFORM_SDL) | defined(RG_NANO))

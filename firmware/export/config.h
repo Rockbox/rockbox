@@ -129,6 +129,7 @@
 #define STM32H743   32743
 #define N10480H     10480
 #define TACHYON     4000
+#define ATJ213X      2130
 
 /* platforms
  * bit fields to allow PLATFORM_HOSTED to be OR'ed e.g. with a
@@ -205,6 +206,7 @@
 #define HIBY_R3PROII_PAD   79
 #define HIDIZS_AP80MAX_PAD 80
 #define PSP_PAD            81
+#define IRIVER_E150_PAD    82
 
 /* CONFIG_REMOTE_KEYPAD */
 #define H100_REMOTE   1
@@ -323,6 +325,7 @@
 #define LCD_ECHO_R1       72 /* ILI9342, as used by the Echo R1 */
 #define LCD_AGPTEK_ROCKER 73 /* ST7735S, as used by the Agptek Rocker (native) */
 #define LCD_HIBY_R1       74 /* as used by the HiBy R1 (native) */
+#define LCD_HX8347D       75 /* as used in the iriver E150 */
 
 /* LCD_PIXELFORMAT */
 #define HORIZONTAL_PACKING 1
@@ -361,6 +364,7 @@ Lyre prototype 1 */
 #define I2C_IMX233  17
 #define I2C_RK27XX  18
 #define I2C_X1000   19
+#define I2C_ATJ213X 20
 
 /* CONFIG_LED */
 #define LED_REAL     1 /* SW controlled LED (Archos recorders, player) */
@@ -374,6 +378,7 @@ Lyre prototype 1 */
 #define NAND_RK27XX  5
 #define NAND_IMX233  6
 #define NAND_S5L8720 7 /* Apple S5L8720 FMI controller (iPod nano 4G) */
+#define NAND_ATJ213X 8
 
 /* CONFIG_RK27XX_FTL: the on-flash format of an rk27xx target's NAND. A
  * target that does not define it builds only the FTL scheme finder. */
@@ -408,6 +413,7 @@ Lyre prototype 1 */
 #define RTC_NANO4G   26 /* Dialog Semiconductor D1759 ??? */
 #define RTC_STM32H743 27
 #define RTC_X1600    28 /* Ingenic X1600 */
+#define RTC_ATJ213X  29
 
 /* USB On-the-go */
 #define USBOTG_M66591   6591 /* M:Robe 500 */
@@ -422,6 +428,7 @@ Lyre prototype 1 */
 #define USBOTG_DESIGNWARE 6401 /* Synopsys DesignWare OTG, used in S5L8701/S5L8702/S5L8720/AS3252v2 */
 #define USBOTG_RK27XX   2700 /* Rockchip rk27xx */
 #define USBOTG_TNETV105 105  /* TI TNETV105 */
+#define USBOTG_ATJ213X  2130 /* CUSB2.0 core in ATJ213X */
 
 /* Multiple cores */
 #define CPU 0
@@ -647,6 +654,8 @@ Lyre prototype 1 */
 #include "config/hibyr1.h"
 #elif defined(HIDIZS_AP80MAX)
 #include "config/hidizsap80max.h"
+#elif defined(IRIVER_E150)
+#include "config/irivere150.h"
 #elif defined(SONY_PSP)
 #include "config/sonypsp.h"
 #elif defined(HIBY_R1_NATIVE)
@@ -1065,6 +1074,9 @@ Lyre prototype 1 */
 
 #if (CONFIG_CPU == S5L8702) || (CONFIG_CPU == S5L8720)
 #define USB_DRIVER_CLOSE
+#elif CONFIG_CPU == ATJ213X
+/* no cable interrupt: usb_tick polls usb_detect() */
+#define USB_DETECT_BY_REQUEST
 #else
 #define USB_STATUS_BY_EVENT
 #define USB_DETECT_BY_REQUEST
@@ -1134,6 +1146,7 @@ Lyre prototype 1 */
     || defined(CPU_S5L87XX) || (CONFIG_CPU == S3C2440) \
     || defined(APPLICATION) || (CONFIG_CPU == PP5002) \
     || (CONFIG_CPU == RK27XX) || (CONFIG_CPU == IMX233) ||              \
+    (CONFIG_CPU == ATJ213X) ||                                          \
     (defined(HAVE_LCD_COLOR) && (LCD_STRIDEFORMAT == HORIZONTAL_STRIDE))
 #define HAVE_SEMAPHORE_OBJECTS
 #endif
@@ -1230,7 +1243,8 @@ Lyre prototype 1 */
 #if defined(CPU_COLDFIRE) || \
     defined(CPU_PP) || \
     defined(CPU_S5L87XX) || \
-    (CONFIG_CPU == TCC7801)
+    (CONFIG_CPU == TCC7801) || \
+    (CONFIG_CPU == ATJ213X) /* Actions ATJ213X */
 # define USE_IRAM
 
 /* AS3525 +2MB: core, plugins, codecs */
@@ -1438,6 +1452,10 @@ Lyre prototype 1 */
 #elif CONFIG_USBOTG == USBOTG_S3C6400X
 #define USB_HAS_BULK
 //#define USB_HAS_INTERRUPT -- seems to be broken
+#elif CONFIG_USBOTG == USBOTG_ATJ213X
+/* mass storage only: its endpoints take all 4KiB of the endpoint buffer
+ * RAM (usb-drv-atj213x.c) */
+#define USB_HAS_BULK
 #endif /* CONFIG_USBOTG */
 
 #if CONFIG_USBOTG == USBOTG_ARC

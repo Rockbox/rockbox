@@ -134,6 +134,15 @@ OUTPUT_FORMAT(elf32-littlemips)
 #define DRAMORIG STM32_SDRAM1_BASE
 #define DRAMSIZE (MEMORYSIZE * 0x100000) - PLUGIN_BUFFER_SIZE - CODEC_SIZE
 
+#elif CONFIG_CPU == ATJ213X
+#define DRAMORIG 0xc0000000
+#define DRAMSIZE (MEMORYSIZE * 0x100000) - PLUGIN_BUFFER_SIZE - CODEC_SIZE
+/* IRAM is 96KiB (crt0.S maps that much); the core has the first 40KiB
+ * (app.lds), codecs and plugins the rest. From 56KiB on, the mp3 codec's
+ * .ibss ran past the end of IRAM. */
+#define IRAMORIG (0xc1000000 + (40*1024))
+#define IRAMSIZE (56*1024)
+
 #else
 # error "DRAM/IRAM memory map not defined!"
 #endif

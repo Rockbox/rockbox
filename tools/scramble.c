@@ -344,6 +344,8 @@ int main (int argc, char** argv)
             modelnum = 118;
         else if (!strcmp(&argv[1][5], "hbr1")) /* HiBy R1 (native) */
             modelnum = 126;
+        else if (!strcmp(&argv[1][5], "e150")) /* Iriver e150 */
+            modelnum = 128;
         else {
             fprintf(stderr, "unsupported model: %s\n", &argv[1][5]);
             return 2;

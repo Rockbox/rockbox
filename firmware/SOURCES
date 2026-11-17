@@ -490,6 +490,8 @@ drivers/rtc/rtc_jz4740.c
 drivers/rtc/rtc_jz4760.c
 #elif (CONFIG_RTC == RTC_X1000) || (CONFIG_RTC == RTC_X1600)
 drivers/rtc/rtc_ingenic.c
+#elif (CONFIG_RTC == RTC_ATJ213X)
+target/mips/atj213x/rtc-atj213x.c
 #elif (CONFIG_RTC == RTC_S35390A)
 drivers/rtc/rtc_s35390a.c
 #elif (CONFIG_RTC == RTC_S35380A)
@@ -898,15 +900,19 @@ target/arm/crt0.S
 #endif /* defined(CPU_*) */
 
 #elif defined(CPU_MIPS) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if CONFIG_CPU != ATJ213X /* ATJ213X has its own exception handling in crt0.S */
 target/mips/exception-mips.S
-target/mips/mmu-mips.c
 target/mips/system-mips.c
+#endif
+target/mips/mmu-mips.c
 #if CONFIG_CPU==JZ4732 || CONFIG_CPU==JZ4760B
 target/mips/ingenic_jz47xx/crt0.S
 #elif CONFIG_CPU==X1000
 target/mips/ingenic_x1000/crt0.S
 #elif CONFIG_CPU==X1600
 target/mips/ingenic_x1600/crt0.S
+#elif CONFIG_CPU==ATJ213X
+target/mips/atj213x/crt0.S
 #endif
 
 #else
@@ -954,6 +960,8 @@ target/arm/rk27xx/ihifi2/lcd-ihifi800.c
 #elif CONFIG_LCD == LCD_IPOD6GNANO3G4G
 target/arm/s5l8702/lcd-s5l8702.c
 target/arm/s5l8702/lcd-asm-s5l8702.S
+#elif CONFIG_LCD == LCD_HX8347D
+target/mips/atj213x/iriver-e150/lcd-e150.c
 #endif
 
 /* USB Stack */
@@ -1002,6 +1010,10 @@ drivers/usb-designware.c
 drivers/isp1583.c
 #elif CONFIG_USBOTG == USBOTG_RK27XX
 target/arm/rk27xx/usb-drv-rk27xx.c
+#elif CONFIG_USBOTG == USBOTG_ATJ213X
+#if !defined(BOOTLOADER) || defined(HAVE_BOOTLOADER_USB_MODE)
+target/mips/atj213x/usb-drv-atj213x.c
+#endif
 #endif
 #else /* !defined(HAVE_USBSTACK) */
 #if CONFIG_USBOTG == USBOTG_ISP1362
@@ -1750,6 +1762,45 @@ target/arm/rk27xx/debug-rk27xx.c
 #endif
 #endif
 
+#if CONFIG_CPU == ATJ213X
+target/mips/atj213x/system-atj213x.c
+target/mips/atj213x/kernel-atj213x.c
+target/mips/atj213x/timer-rb-api.c
+target/mips/atj213x/intc-atj213x.c
+target/mips/atj213x/tmr-atj213x.c
+target/mips/atj213x/lradc-atj213x.c
+target/mips/atj213x/gpio-atj213x.c
+target/mips/atj213x/lcm-atj213x.c
+target/mips/atj213x/backlight-atj213x.c
+target/mips/atj213x/wdt-atj213x.c
+target/mips/atj213x/dma-atj213x.c
+#if CONFIG_STORAGE_HAS(SD)
+target/mips/atj213x/sdlib.c
+target/mips/atj213x/sd-drv-atj213x.c
+#endif
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_ATJ213X)
+target/mips/atj213x/nand-atj213x.c
+target/mips/atj213x/ftl-atj213x.c
+target/mips/atj213x/ata-nand-atj213x.c
+#endif
+target/mips/atj213x/powermgmt-atj213x.c
+target/mips/atj213x/power-atj213x.c
+target/mips/atj213x/pmu-atj213x.c
+target/mips/atj213x/pcm-atj213x.c
+target/mips/atj213x/cmu-atj213x.c
+target/mips/atj213x/usb-atj213x.c
+target/mips/atj213x/debug-atj213x.c
+#if INPUT_SRC_CAPS != 0
+target/mips/atj213x/audio-atj213x.c
+#endif
+#if defined (HAVE_ATJ213X_CODEC)
+drivers/audio/atj213x-codec.c
+#endif
+#if CONFIG_I2C == I2C_ATJ213X
+target/mips/atj213x/i2c-atj213x.c
+#endif
+#endif
+
 #if defined(RK27_GENERIC)
 target/arm/rk27xx/rk27generic/button-rk27generic.c
 target/arm/rk27xx/rk27generic/powermgmt-rk27generic.c
@@ -2078,6 +2129,13 @@ target/arm/stm32/timer-stm32h7.c
 #if defined(HAVE_USBSTACK)
 target/arm/stm32/usb-stm32h7.c
 #endif
+#endif
+
+#if defined(IRIVER_E150)
+target/mips/atj213x/iriver-e150/button-e150.c
+target/mips/atj213x/iriver-e150/power-e150.c
+target/mips/atj213x/iriver-e150/powermgmt-e150.c
+target/mips/atj213x/iriver-e150/i2c-e150.c
 #endif
 
 #if defined(ECHO_R1)

@@ -27,7 +27,8 @@
 #define FLAC_DECODED2_IRAM
 #endif
 
-#if (ARCH == ARCH_M68K) || defined(CPU_PP) || defined(CPU_TCC780X) || (MEMORYSIZE <= 2)
+#if (ARCH == ARCH_M68K) || defined(CPU_PP) || defined(CPU_TCC780X) || (MEMORYSIZE <= 2) || \
+    (CONFIG_CPU == ATJ213X) /* decoded0/1 must fit in 56k codec IRAM */
 #define MAX_BLOCKSIZE 4608
 #else
 #define MAX_BLOCKSIZE 8192

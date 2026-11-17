@@ -119,9 +119,7 @@ static int battery_capacity = BATTERY_CAPACITY_DEFAULT;
 /* Power history: power_history[0] is the newest sample */
 unsigned short power_history[POWER_HISTORY_LEN] = {0};
 
-#if (CONFIG_CPU == JZ4732) || (CONFIG_CPU == JZ4760B) || \
-    (CONFIG_CPU == X1000) || (CONFIG_CPU == X1600) || \
-    (CONFIG_PLATFORM & PLATFORM_HOSTED)
+#if defined(CPU_MIPS) || (CONFIG_PLATFORM & PLATFORM_HOSTED)
 static long power_stack[DEFAULT_STACK_SIZE/sizeof(long)];
 #else
 static long power_stack[DEFAULT_STACK_SIZE/2/sizeof(long)];

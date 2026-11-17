@@ -1726,7 +1726,7 @@ cat <<EOF
  12) iHP-100/110/115       22) Video             32) D2
  13) H10 20Gb              23) 3G                33) M3/M3L
  14) H10 5/6Gb             24) 4G Grayscale
-                           25) Mini 1G           ==SanDisk==
+ 16) E150                  25) Mini 1G           ==SanDisk==
  ==Toshiba==               26) Mini 2G           50) Sansa e200
  40) Gigabeat F/X          27) 1G, 2G            51) Sansa e200R (bl only)
  41) Gigabeat S            28) Nano 2G           52) Sansa c200
@@ -1958,6 +1958,29 @@ fi
     t_manufacturer="iriver"
     t_model="h10"
     ;;
+
+   16|irivere150)
+   target_id=128
+   modelname="irivere150"
+   target="IRIVER_E150"
+   # 8MB chip, but only lower 4MB is addressable (upper half aliases)
+   memory=4
+   mipsr2elcc
+   tool="$rootdir/tools/scramble -add=e150"
+   bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+   bmp2rb_native="$rootdir/tools/bmp2rb -f 4"
+   output="rockbox.e150"
+   appextra="recorder:gui:radio"
+   plugins="yes"
+   swcodec="yes"
+   bootoutput="bootloader.e150"
+   # no utf8proc (tag normalization): its tables take about 350KiB of RAM
+   no_utf8proc=1
+   # architecture, manufacturer and model for the target-tree build
+   t_cpu="mips"
+   t_manufacturer="atj213x"
+   t_model="iriver-e150"
+   ;;
 
    20|ipodcolor)
     target_id=13
@@ -4745,7 +4768,8 @@ if [ "$ARG_STACK_PROTECTOR" != "" ]; then
 fi
 
 # We generally want utf8proc.  Exceptions are:
-#   Bootloaders, checkwps, warble, <4MB RAM
+#   Bootloaders, checkwps, warble, <4MB RAM, targets that set
+#   no_utf8proc themselves
 #   and (temporarily) as3525 and the Sansa Fuze+
 if [ "$apps" = "bootloader" -o "$app_type" = "checkwps" -o "$app_type" = "warble" -o "$memory" -lt "4" ]; then
     no_utf8proc=1

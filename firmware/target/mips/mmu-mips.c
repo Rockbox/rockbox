@@ -29,6 +29,9 @@
     CONFIG_CPU == X1600
 /* XBurst core has 32 JTLB entries */
 #define NR_TLB_ENTRIES  32
+#elif CONFIG_CPU == ATJ213X
+/* MIPS 4KEc core has 16 JTLB entries */
+#define NR_TLB_ENTRIES  16
 #else
 #error please define NR_TLB_ENTRIES
 #endif

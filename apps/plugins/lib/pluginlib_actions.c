@@ -109,7 +109,8 @@ const struct button_mapping pla_main_ctx[] =
     || (CONFIG_KEYPAD == SONY_NWZ_PAD) \
     || (CONFIG_KEYPAD == CREATIVE_ZEN_PAD) \
     || (CONFIG_KEYPAD == CREATIVE_ZENV_PAD) \
-    || (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD))
+    || (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD) \
+    || (CONFIG_KEYPAD == IRIVER_E150_PAD))
     { PLA_UP,               BUTTON_UP,                          BUTTON_NONE },
     { PLA_DOWN,             BUTTON_DOWN,                        BUTTON_NONE },
     { PLA_LEFT,             BUTTON_LEFT,                        BUTTON_NONE },
@@ -460,7 +461,7 @@ const struct button_mapping pla_main_ctx[] =
     {PLA_SELECT,            BUTTON_SELECT,                      BUTTON_NONE},
     {PLA_SELECT_REL,        BUTTON_SELECT|BUTTON_REL,           BUTTON_SELECT},
     {PLA_SELECT_REPEAT,     BUTTON_SELECT|BUTTON_REPEAT,        BUTTON_NONE},
-#elif (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD)
+#elif (CONFIG_KEYPAD == AGPTEK_ROCKER_PAD) || (CONFIG_KEYPAD == IRIVER_E150_PAD)
     {PLA_CANCEL,            BUTTON_VOLUP,                       BUTTON_NONE},
     {PLA_EXIT,              BUTTON_POWER,                       BUTTON_NONE},
     {PLA_SELECT,            BUTTON_SELECT,                      BUTTON_NONE},
