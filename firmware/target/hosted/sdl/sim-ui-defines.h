@@ -166,6 +166,13 @@
 #define UI_REMOTE_POSY              615 /* y position of remote lcd */
 #endif
 
+#elif defined(IRIVER_E150)
+#define UI_TITLE                    "iriver E150"
+#define UI_WIDTH                    345 /* width of GUI window */
+#define UI_HEIGHT                   647 /* height of GUI window */
+#define UI_LCD_POSX                 52
+#define UI_LCD_POSY                 47
+
 #elif defined(IRIVER_H10)
 #define UI_TITLE                    "iriver H10 20Gb"
 #define UI_WIDTH                    392 /* width of GUI window */
