@@ -140,6 +140,11 @@ extern int (*tuner_get)(int setting);
 #include "ipod_remote_tuner.h"
 #endif
 
+/* Sanyo LV24230LP */
+#if (CONFIG_TUNER & LV24230LP)
+#include "lv24230.h"
+#endif
+
 /* SigmaTel/Freescale STFM1000 */
 #if (CONFIG_TUNER & STFM1000)
 #include "stfm1000.h"

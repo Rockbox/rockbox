@@ -528,6 +528,9 @@ drivers/tuner/ipod_remote_tuner.c
 #if (CONFIG_TUNER & RDA5802)
 drivers/tuner/rda5802.c
 #endif /* (CONFIG_TUNER & RDA5802) */
+#if (CONFIG_TUNER & LV24230LP)
+drivers/tuner/lv24230.c
+#endif /* (CONFIG_TUNER & LV24230LP) */
 #if (CONFIG_TUNER & STFM1000)
 drivers/tuner/stfm1000.c
 #endif /* (CONFIG_TUNER & STFM1000) */

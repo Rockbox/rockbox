@@ -120,6 +120,10 @@
 #define E150_REC_SRC_CAPS 0
 #endif
 
+/* FM tuner: Sanyo LV24230LP on I2C, audio through the codec analog mixer.
+ * Comment out CONFIG_TUNER to build without the radio. */
+#define CONFIG_TUNER LV24230LP
+
 #ifdef CONFIG_TUNER
 /* with HAVE_RECORDING the radio can be recorded as well */
 #define INPUT_SRC_CAPS (E150_REC_SRC_CAPS | SRC_CAP_FMRADIO)

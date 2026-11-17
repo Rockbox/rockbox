@@ -97,6 +97,7 @@
 #define IPOD_REMOTE_TUNER   0x40 /* Apple */
 #define RDA5802    0x80 /* RDA Microelectronics */
 #define STFM1000   0x100 /* Sigmatel */
+#define LV24230LP  0x200 /* Sanyo */
 
 /* CONFIG_CPU */
 #define MCF5249      5249

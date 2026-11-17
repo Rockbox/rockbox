@@ -2274,6 +2274,25 @@ static int radio_callback(int btn, struct gui_synclist *lists)
         simplelist_addline("chipid: 0x%lx", nfo.chipid);
     }
 #endif /* STFM1000 */
+#if (CONFIG_TUNER & LV24230LP)
+    IF_TUNER_TYPE(LV24230LP)
+    {
+        struct lv24230_dbg_info nfo;
+        lv24230_dbg_info(&nfo);
+        simplelist_setline("LV24230 regs:");
+        for (int i = 0; i < LV24230_NUM_REGS; i += 4)
+        {
+            char line[40];
+            int pos = 0;
+            for (int j = i; j < i + 4 && j < LV24230_NUM_REGS; j++)
+            {
+                pos += snprintf(line + pos, sizeof(line) - pos, " %02X:%02X",
+                                nfo.addr[j], nfo.regs[j] & 0xff);
+            }
+            simplelist_addline("%s", line);
+        }
+    }
+#endif /* LV24230LP */
 #if (CONFIG_TUNER & TEA5760)
     IF_TUNER_TYPE(TEA5760)
     {
