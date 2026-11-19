@@ -2060,7 +2060,7 @@ static bool dbg_tagcache_info(void)
 }
 #endif
 
-#if defined CPU_COLDFIRE
+#if defined(CPU_COLDFIRE) && !defined(RBVP) /* RBVP has no flash at 0 */
 static bool dbg_save_roms(void)
 {
     int fd;
@@ -3026,7 +3026,7 @@ static const struct {
     unsigned char *desc; /* string or ID */
     bool (*function) (void); /* return true if USB was connected */
 } menuitems[] = {
-#if defined(CPU_COLDFIRE) || \
+#if (defined(CPU_COLDFIRE) && !defined(RBVP)) || \
     (defined(CPU_PP) && !CONFIG_STORAGE_HAS(SD)) || \
     CONFIG_CPU == IMX31L || defined(CPU_TCC780X) || CONFIG_CPU == AS3525v2 || \
     CONFIG_CPU == AS3525 || CONFIG_CPU == RK27XX

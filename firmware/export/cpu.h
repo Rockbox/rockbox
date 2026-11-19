@@ -64,6 +64,8 @@
 #include "stm32h743.h"
 #elif CONFIG_CPU == ATJ213X
 #include "atj213x.h"
+#elif CONFIG_CPU == RBVP_CPU
+#include "rbvp.h"
 #endif
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) && (defined(CPU_ARM) || defined(CPU_MIPS))

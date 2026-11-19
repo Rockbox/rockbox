@@ -134,6 +134,25 @@ app_set_lcd_size () {
     app_lcd_height="#define LCD_HEIGHT $app_lcd_height"
 }
 
+# RBVP targets: LCD size and format options, shared by every architecture.
+rbvp_lcd_options () {
+  app_set_lcd_size 320 240
+  case "${ARG_LCDFORMAT:-rgb565}" in
+    rgb565)          rbvp_format=RGB565;               rbvp_depth=16; bmp2rb_format=4 ;;
+    rgb565swapped)   rbvp_format=RGB565SWAPPED;        rbvp_depth=16; bmp2rb_format=5 ;;
+    rgb888)          rbvp_format=RGB888;               rbvp_depth=24; bmp2rb_format=9 ;;
+    xrgb8888)        rbvp_format=XRGB8888;             rbvp_depth=32; bmp2rb_format=10 ;;
+    mono)            rbvp_format=VERTICAL_PACKING;     rbvp_depth=1;  bmp2rb_format=0 ;;
+    greyvertical)    rbvp_format=VERTICAL_PACKING;     rbvp_depth=2;  bmp2rb_format=2 ;;
+    greyhorizontal)  rbvp_format=HORIZONTAL_PACKING;   rbvp_depth=2;  bmp2rb_format=6 ;;
+    greyinterleaved) rbvp_format=VERTICAL_INTERLEAVED; rbvp_depth=2;  bmp2rb_format=7 ;;
+    *) echo "Unknown --lcdformat: $ARG_LCDFORMAT"; exit 1 ;;
+  esac
+  rbvp_lcd_format="#define RBVP_LCD_PIXELFORMAT $rbvp_format"
+  rbvp_lcd_depth="#define RBVP_LCD_DEPTH $rbvp_depth"
+  bmp2rb_native="$rootdir/tools/bmp2rb -f $bmp2rb_format"
+}
+
 findarmgcc() {
   prefixtools arm-elf-eabi-
   gccchoice="9.5.0"
@@ -1529,6 +1548,10 @@ help() {
                       order. So --type=b stands for Bootloader build, while
                       --type=ab stands for "Backlight MOD" build.
 
+    --lcdformat=F     Sets the LCD pixel format for RBVP targets: rgb565,
+                      rgb565swapped, rgb888, xrgb8888, mono, greyvertical,
+                      greyhorizontal or greyinterleaved.
+
     --lcdwidth=X      Sets the width of the LCD. Used only for application
                       targets.
 
@@ -1606,6 +1629,7 @@ for arg in "$@"; do
 		--no-ccache)  ARG_CCACHE=0;;
 		--encopts=*)  ARG_ENCOPTS=`echo "$arg" | cut -d = -f 2`;;
 		--language=*) ARG_LANG=`echo "$arg" | cut -d = -f 2`;;
+		--lcdformat=*) ARG_LCDFORMAT=`echo "$arg" | cut -d = -f 2`;;
 		--lcdwidth=*) ARG_LCDWIDTH=`echo "$arg" | cut -d = -f 2`;;
 		--lcdheight=*) ARG_LCDHEIGHT=`echo "$arg" | cut -d = -f 2`;;
 		--ram=*)      ARG_RAM=`echo "$arg" | cut -d = -f 2`;;
@@ -1769,6 +1793,11 @@ cat <<EOF
                            250) DX50
  ==FiiO==                  251) DX90
  246) M3K
+
+ ==QEMU==
+ 305) RBVP MIPS
+ 306) RBVP ARM
+ 307) RBVP ColdFire
                            ==xDuoo==
  ==Shanling==              241) X3               ==HiBy==
  260) Q1                   242) X3II             300) R3 Pro II
@@ -4311,6 +4340,66 @@ fi
     t_model="psp"
     ;;
 
+    305|rbvpmips)
+    target_id=127
+    modelname="rbvpmips"
+    target="RBVP_MIPS"
+    memory=${ARG_RAM:-64}   # RBVP: RAM size chosen with --ram
+    mipsr2elcc
+    appextra=""
+    plugins="yes"
+    tool="cp"
+    output="rockbox.rbvp"
+    bootoutput="bootloader.rbvp"
+    sysfontbl="16-Terminus"
+    toolset="$genericbitmaptools"
+    bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+    rbvp_lcd_options
+    t_cpu="mips"
+    t_manufacturer="rbvp"
+    t_model="rbvp"
+    ;;
+
+    306|rbvparm)
+    target_id=128
+    modelname="rbvparm"
+    target="RBVP_ARM"
+    memory=${ARG_RAM:-64}   # RBVP: RAM size chosen with --ram
+    arm926ejscc
+    appextra=""
+    plugins="yes"
+    tool="cp"
+    output="rockbox.rbvp"
+    bootoutput="bootloader.rbvp"
+    sysfontbl="16-Terminus"
+    toolset="$genericbitmaptools"
+    bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+    rbvp_lcd_options
+    t_cpu="arm"
+    t_manufacturer="rbvp"
+    t_model="rbvp"
+    ;;
+
+    307|rbvpcf)
+    target_id=129
+    modelname="rbvpcf"
+    target="RBVP_COLDFIRE"
+    memory=${ARG_RAM:-64}   # RBVP: RAM size chosen with --ram
+    coldfirecc
+    appextra=""
+    plugins="yes"
+    tool="cp"
+    output="rockbox.rbvp"
+    bootoutput="bootloader.rbvp"
+    sysfontbl="16-Terminus"
+    toolset="$genericbitmaptools"
+    bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+    rbvp_lcd_options
+    t_cpu="coldfire"
+    t_manufacturer="rbvp"
+    t_model="rbvp"
+    ;;
+
     304|hibyr1native)
     target_id=126
     modelname="hibyr1native"
@@ -4919,6 +5008,8 @@ ${have_rtc_alarm}
 /* lcd dimensions for application builds from configure */
 ${app_lcd_width}
 ${app_lcd_height}
+${rbvp_lcd_format}
+${rbvp_lcd_depth}
 
 /* root of Rockbox */
 #define ROCKBOX_DIR "${rbdir}"
@@ -4958,6 +5049,7 @@ if test -n "$t_cpu"; then
 
   TARGET_INC="$TARGET_INC -I\$(FIRMDIR)/target/$t_cpu/$t_manufacturer"
   test -n "$t_soc" && TARGET_INC="$TARGET_INC -I\$(FIRMDIR)/target/$t_cpu/$t_soc"
+  test "$t_manufacturer" = "rbvp" && TARGET_INC="$TARGET_INC -I\$(FIRMDIR)/drivers/rbvp"
   TARGET_INC="$TARGET_INC -I\$(FIRMDIR)/target/$t_cpu"
   GCCOPTS="$GCCOPTS"
 fi

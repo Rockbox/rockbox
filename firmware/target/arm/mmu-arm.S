@@ -47,6 +47,10 @@
 #define USE_MMU
 #define CACHE_SIZE 16
 
+#elif CONFIG_CPU == RBVP_CPU
+/* ARM926 as modelled by QEMU, with the MMU unused */
+#define HAVE_TEST_AND_CLEAN_CACHE
+
 #else
 #error Cache settings unknown for this CPU !
 

@@ -98,6 +98,7 @@
 #define RDA5802    0x80 /* RDA Microelectronics */
 #define STFM1000   0x100 /* Sigmatel */
 #define LV24230LP  0x200 /* Sanyo */
+#define RBVP_TUNER 0x400 /* Rockbox virtual platform */
 
 /* CONFIG_CPU */
 #define MCF5249      5249
@@ -131,6 +132,7 @@
 #define N10480H     10480
 #define TACHYON     4000
 #define ATJ213X      2130
+#define RBVP_CPU    4901 /* Rockbox virtual platform */
 
 /* platforms
  * bit fields to allow PLATFORM_HOSTED to be OR'ed e.g. with a
@@ -330,6 +332,7 @@
 #define LCD_AGPTEK_ROCKER 73 /* ST7735S, as used by the Agptek Rocker (native) */
 #define LCD_HIBY_R1       74 /* as used by the HiBy R1 (native) */
 #define LCD_HX8347D       75 /* as used in the iriver E150 */
+#define LCD_RBVP          76 /* Rockbox virtual platform */
 
 /* LCD_PIXELFORMAT */
 #define HORIZONTAL_PACKING 1
@@ -418,6 +421,7 @@ Lyre prototype 1 */
 #define RTC_STM32H743 27
 #define RTC_X1600    28 /* Ingenic X1600 */
 #define RTC_ATJ213X  29
+#define RTC_RBVP     30 /* Rockbox virtual platform */
 
 /* USB On-the-go */
 #define USBOTG_M66591   6591 /* M:Robe 500 */
@@ -432,6 +436,7 @@ Lyre prototype 1 */
 #define USBOTG_RK27XX   2700 /* Rockchip rk27xx */
 #define USBOTG_TNETV105 105  /* TI TNETV105 */
 #define USBOTG_ATJ213X  2130 /* CUSB2.0 core in ATJ213X */
+#define USBOTG_RBVP     4902 /* Rockbox virtual platform */
 
 /* Multiple cores */
 #define CPU 0
@@ -641,6 +646,12 @@ Lyre prototype 1 */
 #include "config/xduoox20.h"
 #elif defined(FIIO_M3K)
 #include "config/fiiom3k.h"
+#elif defined(RBVP_MIPS)
+#include "config/rbvpmips.h"
+#elif defined(RBVP_ARM)
+#include "config/rbvparm.h"
+#elif defined(RBVP_COLDFIRE)
+#include "config/rbvpcf.h"
 #elif defined(EROS_Q)
 #include "config/aigoerosq.h"
 #elif defined(SHANLING_Q1)
@@ -747,7 +758,8 @@ Lyre prototype 1 */
 #ifndef __PCTOOL__
 
 /* define for all cpus from coldfire family */
-#if (ARCH == ARCH_M68K) && ((CONFIG_CPU == MCF5249) || (CONFIG_CPU == MCF5250))
+#if (ARCH == ARCH_M68K) && ((CONFIG_CPU == MCF5249) || (CONFIG_CPU == MCF5250) \
+                             || (CONFIG_CPU == RBVP_CPU))
 #define CPU_COLDFIRE
 #endif
 
@@ -1246,7 +1258,7 @@ Lyre prototype 1 */
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
 
 /* Core, plugins, and codecs for straightforward targets */
-#if defined(CPU_COLDFIRE) || \
+#if (defined(CPU_COLDFIRE) && CONFIG_CPU != RBVP_CPU) || \
     defined(CPU_PP) || \
     defined(CPU_S5L87XX) || \
     (CONFIG_CPU == TCC7801) || \
@@ -1447,7 +1459,8 @@ Lyre prototype 1 */
     (CONFIG_USBOTG == USBOTG_M66591) || \
     (CONFIG_USBOTG == USBOTG_AS3525) || \
     (CONFIG_USBOTG == USBOTG_RK27XX) || \
-    (CONFIG_USBOTG == USBOTG_TNETV105)
+    (CONFIG_USBOTG == USBOTG_TNETV105) || \
+    (CONFIG_USBOTG == USBOTG_RBVP)
 #define USB_HAS_BULK
 #define USB_HAS_INTERRUPT
 #if (CONFIG_USBOTG == USBOTG_ARC)

@@ -649,7 +649,10 @@ drivers/libertas/if_spi.c
 #endif /* !defined(BOOTLOADER) */
 
 /* CPU Specific - By class then particular chip if applicable */
-#if defined(CPU_COLDFIRE)
+#if defined(CPU_COLDFIRE) && CONFIG_CPU == RBVP_CPU
+/* RBVP has its own startup and system code, in target/coldfire/rbvp */
+
+#elif defined(CPU_COLDFIRE)
 
 target/coldfire/crt0.S
 target/coldfire/kernel-coldfire.c
@@ -674,7 +677,7 @@ target/arm/bits-armv4.S
 #  if CONFIG_CPU == IMX233 || CONFIG_CPU == DM320 \
    || CONFIG_CPU == AS3525 || CONFIG_CPU == AS3525v2 \
    || CONFIG_CPU == S3C2440 || CONFIG_CPU == TCC7801 \
-   || defined(CPU_S5L87XX)
+   || defined(CPU_S5L87XX) || CONFIG_CPU == RBVP_CPU
 target/arm/mmu-arm.S
 #  endif
 # elif ARM_ARCH == 6
@@ -898,6 +901,8 @@ target/arm/s5l8702/crt0.S
 target/arm/imx233/crt0.S
 #elif CONFIG_CPU==RK27XX
 target/arm/rk27xx/crt0.S
+#elif CONFIG_CPU==RBVP_CPU
+target/arm/rbvp/crt0.S
 #elif defined(CPU_ARM_CLASSIC)
 target/arm/crt0.S
 #endif /* defined(CPU_*) */
@@ -912,6 +917,8 @@ target/mips/mmu-mips.c
 target/mips/ingenic_jz47xx/crt0.S
 #elif CONFIG_CPU==X1000
 target/mips/ingenic_x1000/crt0.S
+#elif CONFIG_CPU==RBVP_CPU
+target/mips/rbvp/crt0.S
 #elif CONFIG_CPU==X1600
 target/mips/ingenic_x1600/crt0.S
 #elif CONFIG_CPU==ATJ213X
@@ -1891,6 +1898,33 @@ target/mips/ingenic_jz47xx/pcm-jz4760.c
 #endif /* BOOTLOADER */
 drivers/nand_id.c
 #endif /* CONFIG_CPU == JZ4760B */
+
+#if CONFIG_CPU == RBVP_CPU
+drivers/rbvp/system-rbvp.c
+drivers/rbvp/audiohw-rbvp.c
+drivers/rbvp/button-rbvp.c
+drivers/rbvp/lcd-rbvp.c
+drivers/rbvp/pcm-rbvp.c
+drivers/rbvp/storage-rbvp.c
+drivers/rbvp/rtc-rbvp.c
+#ifdef HAVE_BACKLIGHT
+drivers/rbvp/backlight-rbvp.c
+#endif
+#if CONFIG_TUNER
+drivers/rbvp/tuner-rbvp.c
+#endif
+#ifdef HAVE_USBSTACK
+drivers/rbvp/usb-rbvp.c
+#endif
+#ifdef CPU_MIPS
+target/mips/rbvp/system-mips-rbvp.c
+#elif defined(CPU_ARM)
+target/arm/rbvp/system-arm-rbvp.c
+#elif defined(CPU_COLDFIRE)
+target/coldfire/rbvp/crt0.S
+target/coldfire/rbvp/system-coldfire-rbvp.c
+#endif
+#endif /* CONFIG_CPU == RBVP_CPU */
 
 #if CONFIG_CPU == X1000
 target/mips/ingenic_x1000/aic-x1000.c

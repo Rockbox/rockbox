@@ -209,6 +209,8 @@ struct sound_settings_info
 #include "imx233-codec.h"
 #elif defined(HAVE_DUMMY_CODEC)
 #include "dummy_codec.h"
+#elif defined(HAVE_RBVP_CODEC)
+#include "rbvp_codec.h"
 #elif defined(HAVE_DF1704_CODEC)
 #include "df1704.h"
 #elif defined(HAVE_PCM1792_CODEC)

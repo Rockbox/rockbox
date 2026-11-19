@@ -268,6 +268,25 @@ static const struct button_mapping button_context_usb_hid_mode_browser[] = {
 }; /* button_context_usb_hid_mode_browser */
 #endif /* USB_ENABLE_HID */
 
+#if CONFIG_TUNER /* only the RBVP target, which uses this keypad */
+static const struct button_mapping button_context_radio[] = {
+    { ACTION_STD_PREV,           BUTTON_LEFT,                   BUTTON_NONE },
+    { ACTION_STD_PREVREPEAT,     BUTTON_LEFT|BUTTON_REPEAT,     BUTTON_NONE },
+    { ACTION_STD_NEXT,           BUTTON_RIGHT,                  BUTTON_NONE },
+    { ACTION_STD_NEXTREPEAT,     BUTTON_RIGHT|BUTTON_REPEAT,    BUTTON_NONE },
+    { ACTION_FM_PLAY,            BUTTON_UP,                     BUTTON_NONE },
+    { ACTION_FM_MODE,            BUTTON_DOWN,                   BUTTON_NONE },
+    { ACTION_FM_PRESET,          BUTTON_SELECT|BUTTON_REL,      BUTTON_SELECT },
+    { ACTION_FM_MENU,            BUTTON_SELECT|BUTTON_REPEAT,   BUTTON_NONE },
+    { ACTION_FM_EXIT,            BUTTON_POWER|BUTTON_REL,       BUTTON_POWER },
+    { ACTION_SETTINGS_INC,       BUTTON_VOLUP,                  BUTTON_NONE },
+    { ACTION_SETTINGS_INCREPEAT, BUTTON_VOLUP|BUTTON_REPEAT,    BUTTON_NONE },
+    { ACTION_SETTINGS_DEC,       BUTTON_VOLDOWN,                BUTTON_NONE },
+    { ACTION_SETTINGS_DECREPEAT, BUTTON_VOLDOWN|BUTTON_REPEAT,  BUTTON_NONE },
+    LAST_ITEM_IN_LIST
+}; /* button_context_radio */
+#endif
+
 /* get_context_mapping returns a pointer to one of the above defined arrays depending on the context */
 const struct button_mapping* get_context_mapping(int context)
 {
@@ -308,6 +327,10 @@ const struct button_mapping* get_context_mapping(int context)
         case CONTEXT_KEYBOARD:
         case CONTEXT_MORSE_INPUT:
             return button_context_keyboard;
+#if CONFIG_TUNER
+        case CONTEXT_FM:
+            return button_context_radio;
+#endif
 
 #ifdef USB_ENABLE_HID
         case CONTEXT_USB_HID:

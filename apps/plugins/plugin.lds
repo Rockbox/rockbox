@@ -113,6 +113,10 @@ OUTPUT_FORMAT(elf32-littlemips)
 #define DRAMSIZE (MEMORYSIZE * 0x100000) - PLUGIN_BUFFER_SIZE - CODEC_SIZE - 0x4000
 /* The bit of IRAM that is available is used in the core */
 
+#elif CONFIG_CPU == RBVP_CPU
+#define DRAMORIG RBVP_DRAM_BASE
+#define DRAMSIZE (RBVP_DRAM_SIZE - PLUGIN_BUFFER_SIZE - CODEC_SIZE)
+
 #elif CONFIG_CPU == X1000
 #define DRAMORIG X1000_DRAM_BASE
 #define DRAMSIZE (X1000_DRAM_SIZE - PLUGIN_BUFFER_SIZE - CODEC_SIZE)
@@ -184,6 +188,12 @@ MEMORY
 #endif
 }
 
+/* ColdFire assembly always uses the IRAM sections. Without IRAM, which on
+ * ColdFire is only the RBVP target, place them with the rest. */
+#if !defined(USE_IRAM) && defined(CPU_COLDFIRE)
+#define IRAM_SECTIONS_IN_RAM
+#endif
+
 SECTIONS
 {
     .header : {
@@ -195,6 +205,9 @@ SECTIONS
     .text :
     {
         *(.text*)
+#ifdef IRAM_SECTIONS_IN_RAM
+        *(.icode)
+#endif
 #ifdef CPU_ARM
         *(.glue_7)
         *(.glue_7t)
@@ -204,11 +217,17 @@ SECTIONS
     .rodata :
     {
         *(.rodata*)
+#ifdef IRAM_SECTIONS_IN_RAM
+        *(.irodata)
+#endif
     } > PLUGIN_RAM
 
     .data :
     {
         *(.data*)
+#ifdef IRAM_SECTIONS_IN_RAM
+        *(.idata)
+#endif
     } > PLUGIN_RAM
 
 #if defined(NOCACHE_BASE)
@@ -229,7 +248,7 @@ SECTIONS
     /DISCARD/ :
     {
         *(.eh_frame)
-#if !defined(USE_IRAM)
+#if !defined(USE_IRAM) && !defined(IRAM_SECTIONS_IN_RAM)
 		*(.icode)
         *(.irodata)
         *(.idata)
@@ -247,6 +266,9 @@ SECTIONS
     	_plugin_bss_start = .;
         *(.bss*)
         *(COMMON)
+#ifdef IRAM_SECTIONS_IN_RAM
+        *(.ibss)
+#endif
         . = ALIGN(0x4);
     } > PLUGIN_RAM
 

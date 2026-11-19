@@ -97,6 +97,12 @@ void tuner_init(void)
                         lv24230_get,
                         lv24230_init())
     #endif
+    #if (CONFIG_TUNER & RBVP_TUNER)
+        TUNER_TYPE_CASE(RBVP_TUNER,
+                        rbvp_tuner_set,
+                        rbvp_tuner_get,
+                        rbvp_tuner_init())
+    #endif
     #if (CONFIG_TUNER & STFM1000)
         TUNER_TYPE_CASE(STFM1000,
                         stfm1000_set,

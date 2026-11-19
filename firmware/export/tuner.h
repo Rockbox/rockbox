@@ -146,6 +146,10 @@ extern int (*tuner_get)(int setting);
 #endif
 
 /* SigmaTel/Freescale STFM1000 */
+#if (CONFIG_TUNER & RBVP_TUNER)
+#include "rbvp-tuner.h"
+#endif
+
 #if (CONFIG_TUNER & STFM1000)
 #include "stfm1000.h"
 #endif
