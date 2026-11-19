@@ -168,6 +168,22 @@ static inline void cache_discard_entry(struct disk_cache_entry *dce,
     dce->flags = 0;
 }
 
+/* the cached buffer of a sector, or NULL; does not allocate or reorder */
+void * dc_cache_find(IF_MV(int volume,) sector_t sector)
+{
+    unsigned int mapnum = map_sector(sector);
+
+    FOR_EACH_BITARRAY_SET_BIT(&CACHE_MAP_ENTRY(volume, mapnum), index)
+    {
+        struct disk_cache_entry *dce = &cache_entry[index];
+
+        if (dce->sector == sector)
+            return cache_buffer[index];
+    }
+
+    return NULL;
+}
+
 /* search the cache for the specified sector, returning a buffer, either
    to the specified sector, if it exists, or a new/evicted entry that must
    be filled */
@@ -222,6 +238,23 @@ finish_setup:
 
     *flagsp = 0;
     return buf;
+}
+
+/* make an in-use entry the next one to be evicted (for speculative fills);
+ * the caller holds the cache lock */
+void dc_demote_buf(void *buf)
+{
+    unsigned int index = DCIDX_FROM_BUF(buf);
+
+    if (index >= DC_NUM_ENTRIES)
+        return;
+
+    struct disk_cache_entry *dce = &cache_entry[index];
+    if (!(dce->flags & DCE_INUSE) || &dce->node == cache_lru.head)
+        return;
+
+    lldc_remove(&cache_lru, &dce->node);
+    lldc_insert_first(&cache_lru, &dce->node);
 }
 
 /* mark in-use cache entry as dirty by buffer */

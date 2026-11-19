@@ -363,6 +363,39 @@ static void cache_discard(IF_MV_NONVOID(struct bpb *fat_bpb))
     dc_unlock_cache();
 }
 
+/*
+ * Optional read-ahead through the disk cache pool (HAVE_DC_READAHEAD, defined
+ * by a target's config header). Costs DC_RA_STAGE sectors of static RAM for
+ * the staging buffer (6 KiB with 512 byte sectors); the pool itself is
+ * unchanged.
+ */
+#ifdef HAVE_DC_READAHEAD
+/* sectors fetched beyond a request that continues a sequential stream;
+   0 disables read-ahead for file data and directories */
+#ifndef DC_RA_SECTORS
+#define DC_RA_SECTORS 8
+#endif
+/* FAT sectors fetched beyond a FAT miss that is just ahead of the previous one
+   (walking a cluster chain); 0 disables */
+#ifndef DC_FAT_RA
+#define DC_FAT_RA 8
+#endif
+/* prefetched sectors enter the pool at the LRU end, so unused speculation is
+   evicted first instead of pushing out FAT and directory sectors */
+#ifndef DC_RA_LRU
+#define DC_RA_LRU 1
+#endif
+/* requests of more sectors than this bypass the pool */
+#define DC_RA_MAXREQ  4
+#define DC_RA_STREAMS 4
+#define DC_RA_STAGE_A (DC_RA_MAXREQ + DC_RA_SECTORS)
+#define DC_RA_STAGE_B (1 + DC_FAT_RA)
+#define DC_RA_STAGE   (DC_RA_STAGE_A > DC_RA_STAGE_B ? DC_RA_STAGE_A \
+                                                     : DC_RA_STAGE_B)
+
+static uint8_t ra_stage[DC_RA_STAGE * DC_CACHE_BUFSIZE] CACHEALIGN_ATTR;
+#endif /* HAVE_DC_READAHEAD */
+
 /* caches a FAT or data area sector */
 static void * cache_sector(struct bpb *fat_bpb, sector_t secnum)
 {
@@ -371,6 +404,60 @@ static void * cache_sector(struct bpb *fat_bpb, sector_t secnum)
 
     if (!flags)
     {
+#ifdef HAVE_DC_READAHEAD
+        if (DC_FAT_RA > 0 && IS_FAT_SECTOR(fat_bpb, secnum)
+            && LOG_SECTOR_SIZE(fat_bpb) == DC_CACHE_BUFSIZE)
+        {
+            /* Walking a cluster chain reads the FAT sequentially, one sector
+             * at a time: when this miss is just ahead of the previous one,
+             * fetch the next few FAT sectors in the same read. */
+            static sector_t last_fat_miss = (sector_t)-1;
+            dc_lock_cache();
+            bool seq = last_fat_miss != (sector_t)-1 && secnum > last_fat_miss
+                       && secnum - last_fat_miss <= DC_FAT_RA + 1;
+            last_fat_miss = secnum;
+            long n = 1;
+            void *ents[1 + DC_FAT_RA];
+            ents[0] = buf;
+            if (seq)
+            {
+                unsigned int f2;
+                while (n < 1 + DC_FAT_RA && secnum + n < fat_bpb->fatrgnend)
+                {
+                    ents[n] = dc_cache_probe(IF_MV(fat_bpb->volume,)
+                                             secnum + n, &f2);
+                    if (f2)
+                        break;
+                    n++;
+                }
+            }
+            int rc2 = storage_read_sectors(IF_MD(fat_bpb->drive,)
+                                           secnum + fat_bpb->startsector, n,
+                                           n > 1 ? (void *)ra_stage : buf);
+            if (rc2 >= 0 && n > 1)
+            {
+                for (long k = 0; k < n; k++)
+                    memcpy(ents[k], ra_stage + k * DC_CACHE_BUFSIZE,
+                           DC_CACHE_BUFSIZE);
+                for (long k = 1; k < n; k++)
+                    dc_demote_buf(ents[k]);
+            }
+            else if (rc2 < 0)
+            {
+                for (long k = 1; k < n; k++)
+                    dc_discard_buf(ents[k]);
+            }
+            dc_unlock_cache();
+            if (UNLIKELY(rc2 < 0))
+            {
+                DEBUGF("%s() - Could not read sector %llu"
+                       " (error %d)\n", __func__, (uint64_t)secnum, rc2);
+                dc_discard_buf(buf);
+                return NULL;
+            }
+            return buf;
+        }
+#endif
         int rc = storage_read_sectors(IF_MD(fat_bpb->drive,)
                                       secnum + fat_bpb->startsector, 1, buf);
         if (UNLIKELY(rc < 0))
@@ -2494,6 +2581,144 @@ sector_t fat_query_sectornum(const struct fat_filestr *filestr)
     return fat_bpb->bpb_secperclus*filestr->clusternum + filestr->sectornum + 1;
 }
 
+
+#ifdef HAVE_DC_READAHEAD
+/*
+ * Reads of a few sectors go through the disk cache pool, with read-ahead.
+ * The pool's entries are the sector buffers the FAT layer already keeps for
+ * FAT/directory sectors; file data and directory scans now share them.
+ *
+ *  - every requested sector is looked up; a miss fetches the rest of the
+ *    request plus, if the request continued a sequential stream, up to
+ *    DC_RA_SECTORS more sectors in one device read, stopping at the end of
+ *    the cluster (the next cluster is not known without a FAT lookup);
+ *  - everything fetched is inserted into the pool.
+ * Writes update the cached copy of any sector they cover.
+ */
+static sector_t ra_next[DC_RA_STREAMS];
+static unsigned ra_age[DC_RA_STREAMS], ra_clock;
+
+static bool ra_stream(sector_t start, long count)
+{
+    int oldest = 0;
+
+    for (int i = 0; i < DC_RA_STREAMS; i++)
+    {
+        if (ra_age[i] && ra_next[i] == start)
+        {
+            ra_next[i] = start + count;
+            ra_age[i] = ++ra_clock;
+            return true;
+        }
+        if (ra_age[i] < ra_age[oldest])
+            oldest = i;
+    }
+    ra_next[oldest] = start + count;
+    ra_age[oldest] = ++ra_clock;
+    return false;
+}
+
+static long transfer_pool_read(struct bpb *fat_bpb, sector_t start, long count,
+                               char *buf)
+{
+    long rc = 0;
+
+    /* The pool mutex covers the half-filled entries and the staging buffer
+     * (file reads may run on several threads at once). It is recursive. */
+    dc_lock_cache();
+    const bool seq = ra_stream(start, count);
+
+    for (long i = 0; i < count && rc >= 0; )
+    {
+        unsigned int flags;
+        sector_t s = start + i;
+        void *ents[DC_RA_STAGE];
+        void *p = dc_cache_probe(IF_MV(fat_bpb->volume,) s, &flags);
+
+        if (flags)
+        {
+            memcpy(buf + i * DC_CACHE_BUFSIZE, p, DC_CACHE_BUFSIZE);
+            i++;
+            continue;
+        }
+
+        /* miss: the rest of the request, plus read-ahead if streaming */
+        long need = count - i, n = need, ra = 0;
+
+        if (seq)
+        {
+            ra = DC_RA_SECTORS;
+            if (s >= fat_bpb->firstdatasector)
+            {
+                /* stay within the current cluster */
+                unsigned long e = (s + n - fat_bpb->firstdatasector)
+                                  % fat_bpb->bpb_secperclus;
+                unsigned long left = e ? fat_bpb->bpb_secperclus - e : 0;
+                if (ra > (long)left)
+                    ra = left;
+            }
+            if (s + n + ra > fat_bpb->totalsectors)
+                ra = fat_bpb->totalsectors > s + n
+                     ? fat_bpb->totalsectors - s - n : 0;
+            n += ra;
+        }
+
+        ents[0] = p;
+        for (long k = 1; k < n; k++)
+        {
+            ents[k] = dc_cache_probe(IF_MV(fat_bpb->volume,) s + k, &flags);
+            if (flags)          /* cached already: stop the run before it */
+            {
+                n = k;
+                break;
+            }
+        }
+
+        rc = storage_read_sectors(IF_MD(fat_bpb->drive,)
+                                  s + fat_bpb->startsector, n, ra_stage);
+        if (rc < 0)
+        {
+            for (long k = 0; k < n; k++)
+                dc_discard_buf(ents[k]);
+            break;
+        }
+        for (long k = 0; k < n; k++)
+        {
+            memcpy(ents[k], ra_stage + k * DC_CACHE_BUFSIZE, DC_CACHE_BUFSIZE);
+            if (i + k < count)
+                memcpy(buf + (i + k) * DC_CACHE_BUFSIZE,
+                       ra_stage + k * DC_CACHE_BUFSIZE, DC_CACHE_BUFSIZE);
+        }
+#if DC_RA_LRU
+        /* Speculative sectors must not push out what is known to be useful:
+         * make them the next to be evicted, the farthest-ahead first (they
+         * become MRU again if they are actually read). */
+        for (long k = need; k < n; k++)
+            dc_demote_buf(ents[k]);
+#endif
+        i += n < need ? n : need;
+    }
+
+    dc_unlock_cache();
+    return rc;
+}
+
+/* a write went straight to the device: keep any cached copy in step */
+static void transfer_pool_write(struct bpb *fat_bpb, sector_t start, long count,
+                                const char *buf)
+{
+    (void)fat_bpb; /* only used with HAVE_MULTIVOLUME */
+    dc_lock_cache();
+    for (long i = 0; i < count; i++)
+    {
+        void *p = dc_cache_find(IF_MV(fat_bpb->volume,) start + i);
+        if (p)
+            memcpy(p, buf + i * DC_CACHE_BUFSIZE, DC_CACHE_BUFSIZE);
+    }
+    dc_unlock_cache();
+}
+#endif /* HAVE_DC_READAHEAD */
+
 /* helper for fat_readwrite */
 static long transfer(struct bpb *fat_bpb, sector_t start, long count,
                      char *buf, bool write)
@@ -2502,6 +2727,17 @@ static long transfer(struct bpb *fat_bpb, sector_t start, long count,
 
     DEBUGF("%s(s=%llx, c=%lx, wr=%u)\n", __func__,
            (uint64_t)(start + fat_bpb->startsector), count, write ? 1 : 0);
+
+#ifdef HAVE_DC_READAHEAD
+    const bool pool_ra = DC_RA_SECTORS > 0 &&
+                         LOG_SECTOR_SIZE(fat_bpb) == DC_CACHE_BUFSIZE;
+    const sector_t first_sector = start;
+    const long total_count = count;
+    const char *const first_buf = buf;
+
+    if (pool_ra && !write && count <= DC_RA_MAXREQ)
+        return transfer_pool_read(fat_bpb, start, count, buf);
+#endif
 
     if (write)
     {
@@ -2581,6 +2817,11 @@ static long transfer(struct bpb *fat_bpb, sector_t start, long count,
                write ? "write":"read", (uint64_t)start, rc);
         return rc;
     }
+
+#ifdef HAVE_DC_READAHEAD
+    if (pool_ra && write)
+        transfer_pool_write(fat_bpb, first_sector, total_count, first_buf);
+#endif
 
     return 0;
 }
