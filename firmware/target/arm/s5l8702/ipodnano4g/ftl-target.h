@@ -32,14 +32,14 @@
 /* Mount Apple's FTL. nand_init() must have succeeded. Returns 0, or a
  * negative number saying which stage failed. The mount is read-only, so
  * writes fail and ftl_sync() does nothing, unless the firmware is built with
- * N4G_FTL_WRITE and the context, pool and log counts agree on the medium. */
+ * NAND_FTL_WRITE and the context, pool and log counts agree on the medium. */
 int ftl_init(void);
 
-/* Read count logical sectors of NAND_PAGE_SIZE bytes. Returns 0 or a
+/* Read count logical sectors of NAND_SECTOR_SIZE bytes. Returns 0 or a
  * negative number. */
 int ftl_read(uint32_t sector, uint32_t count, void *buffer);
 
-/* Write count logical sectors of NAND_PAGE_SIZE bytes. The data is on the
+/* Write count logical sectors of NAND_SECTOR_SIZE bytes. The data is on the
  * medium when this returns, but the block map that finds it is not: call
  * ftl_sync() to commit that. Returns 0 or a negative number. */
 int ftl_write(uint32_t sector, uint32_t count, const void *buffer);
@@ -90,7 +90,7 @@ extern struct ftl_read_dbg ftl_read_dbg;
  * read-only or the FTL is not open. */
 int ftl_is_writable(void);
 
-#if defined(BOOTLOADER) && defined(N4G_BL_FTL_WRITE)
+#if defined(BOOTLOADER) && defined(NAND_BL_FTL_WRITE)
 /* Turn writes on after the user has confirmed. When the mount was rebuilt,
  * erase the hole blocks and the free pool, then commit. Returns 0, or a
  * negative writecheck or commit error. The mount stays read-only on failure. */

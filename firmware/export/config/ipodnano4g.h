@@ -99,9 +99,9 @@
 /* Write to Apple's FTL. A failed block is not remapped yet: the disk
  * becomes read-only until reboot. The bootloader arms its own writes
  * only after PLAY is held. */
-#define N4G_FTL_WRITE
+#define NAND_FTL_WRITE
 #ifdef BOOTLOADER
-#define N4G_BL_FTL_WRITE
+#define NAND_BL_FTL_WRITE
 #endif
 
 /* define this if at least one storage driver

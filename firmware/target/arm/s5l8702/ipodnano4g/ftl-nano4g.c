@@ -11,7 +11,7 @@
  * Whimory FTL for the Nano 4G. The FTL control-block layout is the Nano
  * 3G one's (ftl-nano3g.c), under a VSVFL. A 4 KiB page still carries the
  * 0x800-byte context at the start; a checksum miss fails the mount. The
- * mount is read-only unless the build defines N4G_FTL_WRITE; ftl_format()
+ * mount is read-only unless the build defines NAND_FTL_WRITE; ftl_format()
  * is refused.
  *
  * Copyright (C) 2026 by Andrew Rice
@@ -30,8 +30,10 @@
 /*
  * FTL for the iPod Nano 4G: Apple's Whimory. The VFL is
  * VSVFL, as in Apple's EFI NAND driver for this model; the FTL context is
- * the Nano 3G one (each 0x800 bytes). Pages are 4 KiB, so the tables below
- * are sized for an 8 GB or 16 GB part. The bootrom's own FTL only loads the
+ * the Nano 3G one (each 0x800 bytes). The page size is the part's
+ * (nand_get_geometry()->pagesize, NAND_MAX_PAGE_SIZE at most); the logical
+ * sectors are NAND_SECTOR_SIZE bytes, pagesize / NAND_SECTOR_SIZE of them
+ * to a page, as Apple's block layer has them. The bootrom's own FTL only loads the
  * IMG1 image; it is not this filesystem.
  *
  *
@@ -86,7 +88,6 @@
 #define FTL_MAX_USERSB      65536   /* logical blocks */
 #define FTL_MAX_SBPAGES     4096    /* pages per superblock */
 #define FTL_MAX_LOGS        17      /* Whimory keeps 0x11 log blocks */
-#define FTL_MAP_PAGES       (FTL_MAX_USERSB * 2 / NAND_PAGE_SIZE)
 #define FTL_VFL_SCANBLOCKS  200     /* where to look for a VFL context, as Apple */
 #define FTL_NO_PAGE         0xffff
 #define FTL_RESERVED_SB     23      /* Apple's FTL: 3 control + 20 pool */
@@ -154,10 +155,11 @@ struct ftl_cxt
 };
 
 #define FTL_SIDE_ENTRIES    (FTL_MAX_SB + 32)   /* per-superblock tables */
-#define FTL_SIDE_PAGES      ((FTL_SIDE_ENTRIES * 2 + NAND_PAGE_SIZE - 1) \
-                             / NAND_PAGE_SIZE)
-#define FTL_LOG_PAGES       ((FTL_MAX_SBPAGES * FTL_MAX_LOGS * 2 \
-                              + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE)
+/* Table sizes in bytes, whole pages of the largest size */
+#define FTL_WHOLE_PAGES(bytes) (((bytes) + NAND_MAX_PAGE_SIZE - 1) \
+                                / NAND_MAX_PAGE_SIZE * NAND_MAX_PAGE_SIZE)
+#define FTL_SIDE_BYTES      FTL_WHOLE_PAGES(FTL_SIDE_ENTRIES * 2)
+#define FTL_LOG_BYTES       FTL_WHOLE_PAGES(FTL_MAX_SBPAGES * FTL_MAX_LOGS * 2)
 /* Pages one commit occupies: erase counters, read counters, map, log
  * tables, stats, then the context itself */
 #define FTL_COMMIT_PAGES(ec, rc, map, log) ((ec) + (rc) + (map) + (log) + 2)
@@ -239,7 +241,7 @@ struct ftl_log
 };
 
 /* Source of replacement page data for ftl_write_merge(): a pointer to
- * NAND_PAGE_SIZE bytes for lpn, or NULL to keep what is there now. */
+ * pagebytes bytes for lpn, or NULL to keep what is there now. */
 typedef const void *(*ftl_write_src)(uint32_t lpn, void *ctx);
 
 static struct nand_geometry ftl_geo;
@@ -251,6 +253,9 @@ static uint32_t ftl_vbanks;     /* banks * ways: superblock stripe width */
 static uint32_t nsuperblocks;   /* superblocks in the virtual area */
 static uint32_t sbpages;        /* pages per superblock */
 static uint32_t usersb;         /* logical blocks */
+static uint32_t pagebytes;      /* bytes per page */
+static uint32_t sectorspp;      /* logical sectors per page */
+static uint32_t ftl_copypages;  /* pages ftl_copybuf holds */
 static bool ftl_mounted = false;
 static bool ftl_vfl_ok = false;
 static struct mutex ftl_mtx;
@@ -261,7 +266,7 @@ static uint16_t ftl_ctrl[3];
 static struct ftl_log ftl_logs[FTL_MAX_LOGS];
 static unsigned int ftl_nlogs;
 
-static uint8_t ftl_buffer[NAND_PAGE_SIZE] STORAGE_ALIGN_ATTR;
+static uint8_t ftl_buffer[NAND_MAX_PAGE_SIZE] STORAGE_ALIGN_ATTR;
 static uint32_t ftl_meta[NAND_META_WORDS];
 
 /* Write-path state. The committed context page is kept verbatim so that a
@@ -269,11 +274,11 @@ static uint32_t ftl_meta[NAND_META_WORDS];
 static bool ftl_writable = false;
 static bool ftl_readonly = false;   /* not writable since the mount */
 static struct ftl_cxt ftl_cxt STORAGE_ALIGN_ATTR;
-static uint16_t ftl_erasectr[FTL_SIDE_PAGES * (NAND_PAGE_SIZE / 2)];
-static uint16_t ftl_readcount[FTL_SIDE_PAGES * (NAND_PAGE_SIZE / 2)];
-static uint8_t ftl_stats[NAND_PAGE_SIZE] STORAGE_ALIGN_ATTR;
+static uint16_t ftl_erasectr[FTL_SIDE_BYTES / 2];
+static uint16_t ftl_readcount[FTL_SIDE_BYTES / 2];
+static uint8_t ftl_stats[NAND_MAX_PAGE_SIZE] STORAGE_ALIGN_ATTR;
 static uint32_t ftl_vfl_usn;    /* cross-bank VFL context update counter */
-static uint8_t ftl_vfl_page[NAND_PAGE_SIZE] STORAGE_ALIGN_ATTR;
+static uint8_t ftl_vfl_page[NAND_MAX_PAGE_SIZE] STORAGE_ALIGN_ATTR;
 static uint32_t ftl_ctrl_idx;   /* which of ftl_ctrl[] is being written */
 static uint32_t ftl_ctrl_v;     /* next free page in it */
 static uint32_t ftl_ctrl_good;  /* which of ftl_ctrl[] has the newest context */
@@ -289,9 +294,11 @@ static uint16_t ftl_queued_idx[FTL_MAX_SBPAGES];
 static uint32_t ftl_queued_n, ftl_queued_current;
 static bool ftl_queued_sequential;
 /* Merges read a batch of pages, then write it: an eighth of a superblock
- * at a time, as Apple's _DoSimpleMerge, _DoCopyMerge and _DoMoveMerge do */
+ * at a time, as Apple's _DoSimpleMerge, _DoCopyMerge and _DoMoveMerge do.
+ * The buffer holds ftl_copypages pages of the part's size. */
 #define FTL_COPY_PAGES      (FTL_MAX_SBPAGES / 8)
-static uint8_t ftl_copybuf[FTL_COPY_PAGES * NAND_PAGE_SIZE] STORAGE_ALIGN_ATTR;
+#define FTL_COPY_BYTES      (FTL_COPY_PAGES * NAND_SECTOR_SIZE)
+static uint8_t ftl_copybuf[FTL_COPY_BYTES] STORAGE_ALIGN_ATTR;
 static struct nand_read ftl_read_run[FTL_MAX_SBPAGES];
 static uint32_t ftl_read_meta[FTL_MAX_SBPAGES][NAND_META_WORDS];
 
@@ -346,9 +353,11 @@ static int ftl_vfl_read_cxt(uint32_t bank, uint32_t block, uint32_t page)
     for (i = page; i < page + 8 && i < geo->pagesperblock; i++)
         if (ftl_raw_read(bank, block * geo->pagesperblock + i)
                 == SPARE_VFL_CXT
-            && (ftl_meta[2] & 0xff) == 0
-            && ftl_vfl_checksum_ok((const struct ftl_vfl_cxt *)ftl_buffer))
-            return 0;
+            && (ftl_meta[2] & 0xff) == 0)
+        {
+            if (ftl_vfl_checksum_ok((const struct ftl_vfl_cxt *)ftl_buffer))
+                return 0;
+        }
     return -1;
 }
 
@@ -552,8 +561,8 @@ static int ftl_read_list(const uint32_t *list, uint32_t npages, int type,
             || ftl_read_vpage(vpn / sbpages, vpn % sbpages) != type
             || (ftl_meta[1] & 0xffff) != i)
             return -1;
-        memcpy((uint8_t *)table + i * NAND_PAGE_SIZE, ftl_buffer,
-               MIN(bytes - i * NAND_PAGE_SIZE, NAND_PAGE_SIZE));
+        memcpy((uint8_t *)table + i * pagebytes, ftl_buffer,
+               MIN(bytes - i * pagebytes, pagebytes));
     }
     return 0;
 }
@@ -562,11 +571,11 @@ static int ftl_read_list(const uint32_t *list, uint32_t npages, int type,
  * context records them */
 static int ftl_load_clean(void)
 {
-    static uint16_t table[FTL_LOG_PAGES * (NAND_PAGE_SIZE / 2)];
+    static uint16_t table[FTL_LOG_BYTES / 2];
     uint32_t i, sb;
 
     if (ftl_read_list(ftl_cxt.mappages,
-                      (usersb * 2 + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE,
+                      (usersb * 2 + pagebytes - 1) / pagebytes,
                       SPARE_FTL_MAP,
                       ftl_map, usersb * 2))
         return -3;
@@ -576,8 +585,8 @@ static int ftl_load_clean(void)
 
     /* One offset table of sbpages entries per log slot, in slot order */
     if (ftl_read_list(ftl_cxt.logpages,
-                      (sbpages * FTL_MAX_LOGS * 2 + NAND_PAGE_SIZE - 1)
-                      / NAND_PAGE_SIZE,
+                      (sbpages * FTL_MAX_LOGS * 2 + pagebytes - 1)
+                      / pagebytes,
                       SPARE_FTL_LOG, table, sbpages * FTL_MAX_LOGS * 2))
         return -5;
     ftl_nlogs = 0;
@@ -934,7 +943,7 @@ static int ftl_restore(void)
         uint32_t k, blk, order[3], nec;
 
         memset(seen, 0, sizeof(seen));
-        nec = (nsuperblocks * 2 + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE;
+        nec = (nsuperblocks * 2 + pagebytes - 1) / pagebytes;
         for (k = 0; k < 3; k++)
             order[k] = (ftl_ctrl_idx + 3 - k) % 3;
         for (k = 0; k < 3; k++)
@@ -1026,7 +1035,7 @@ static int ftl_resolve(uint32_t lpn, uint32_t *sb, uint32_t *v)
 static int ftl_read_side(const uint32_t *list, uint32_t npages, uint32_t type,
                          uint16_t *table, uint32_t entries)
 {
-    uint32_t per = NAND_PAGE_SIZE / 2;
+    uint32_t per = pagebytes / 2;
     uint32_t i, vpn, n;
 
     for (i = 0; i < npages; i++)
@@ -1045,11 +1054,11 @@ static int ftl_read_side(const uint32_t *list, uint32_t npages, uint32_t type,
 /* Pages one commit occupies, from the current geometry */
 static void ftl_set_page_counts(void)
 {
-    ftl_nmappages = (usersb * 2 + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE;
-    ftl_necpages = (nsuperblocks * 2 + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE;
+    ftl_nmappages = (usersb * 2 + pagebytes - 1) / pagebytes;
+    ftl_necpages = (nsuperblocks * 2 + pagebytes - 1) / pagebytes;
     ftl_nrcpages = ftl_necpages;
-    ftl_nlogpages = (sbpages * FTL_MAX_LOGS * 2 + NAND_PAGE_SIZE - 1)
-                    / NAND_PAGE_SIZE;
+    ftl_nlogpages = (sbpages * FTL_MAX_LOGS * 2 + pagebytes - 1)
+                    / pagebytes;
 }
 
 static uint32_t ftl_sb_used[FTL_SIDE_ENTRIES / 32 + 1];
@@ -1124,7 +1133,8 @@ static int ftl_open_write_state(void)
              (unsigned long)(nsuperblocks - usersb - 3), FTL_POOL_SIZE);
         return 1;
     }
-    if (ftl_necpages > FTL_SIDE_PAGES || ftl_nlogpages > FTL_LOG_PAGES
+    if (ftl_necpages * pagebytes > FTL_SIDE_BYTES
+        || ftl_nlogpages * pagebytes > FTL_LOG_BYTES
         || nsuperblocks > FTL_SIDE_ENTRIES)
         return 2;
 
@@ -1147,7 +1157,7 @@ static int ftl_open_write_state(void)
     vpn = ftl_cxt.statspage;
     if (ftl_cxt.statsflag == 0xffffffff && vpn / sbpages < nsuperblocks
         && ftl_read_vpage(vpn / sbpages, vpn % sbpages) == SPARE_FTL_STATS)
-        memcpy(ftl_stats, ftl_buffer, NAND_PAGE_SIZE);
+        memcpy(ftl_stats, ftl_buffer, pagebytes);
 
     /* A spare superblock is free or a log; more than 20 of them means the
      * context and the medium disagree, and we stay read-only */
@@ -1640,7 +1650,7 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
     if (ftl_nholes && sb == ftl_map[lpn / sbpages]
         && ftl_is_hole(lpn / sbpages))
     {
-        memset(dst, 0xff, NAND_PAGE_SIZE);
+        memset(dst, 0xff, pagebytes);
         return 0;
     }
     ftl_vpage_phys(sb, v, &bank, &page);
@@ -1649,12 +1659,12 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
         return -1;
     if (meta_type(meta) == SPARE_ERASED)
     {
-        memset(dst, 0xff, NAND_PAGE_SIZE);
+        memset(dst, 0xff, pagebytes);
         return 0;
     }
     if (!meta_is_data(meta) || meta[0] != lpn)
     {
-        memset(dst, 0xff, NAND_PAGE_SIZE);
+        memset(dst, 0xff, pagebytes);
         return 0;
     }
     return 0;
@@ -1707,13 +1717,13 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
          * data. A commit keeps Apple's list as it was, and Apple's
          * _HandleRefreshBlock drops entries whose block has moved since. */
         if (meta_type(meta) == SPARE_ERASED)
-            memset(r->buf, 0xff, NAND_PAGE_SIZE);
+            memset(r->buf, 0xff, pagebytes);
         else if (!meta_is_data(meta) || meta[0] != lpns[i])
         {
             /* Leftover pages from a previous FTL (different lpn / type).
              * Treat as erased so a format does not turn every USB READ
              * of unwritten space into a medium error. */
-            memset(r->buf, 0xff, NAND_PAGE_SIZE);
+            memset(r->buf, 0xff, pagebytes);
         }
     }
     return 0;
@@ -1738,13 +1748,13 @@ static int ftl_read_pages(uint32_t lpn, uint32_t n, uint8_t *dst)
             return -1;
         if (ftl_nholes && sb == ftl_map[lblock] && ftl_is_hole(lblock))
         {
-            memset(dst + i * NAND_PAGE_SIZE, 0xff, NAND_PAGE_SIZE);
+            memset(dst + i * pagebytes, 0xff, pagebytes);
             continue;
         }
         ftl_vpage_phys(sb, v, &bank, &page);
         ftl_read_run[nr].bank = bank;
         ftl_read_run[nr].page = page;
-        ftl_read_run[nr].buf = dst + i * NAND_PAGE_SIZE;
+        ftl_read_run[nr].buf = dst + i * pagebytes;
         ftl_read_run[nr].meta = ftl_read_meta[nr];
         lpns[nr++] = lpn + i;
     }
@@ -1820,7 +1830,7 @@ static int ftl_fill_block(uint32_t lblock, uint32_t sb, ftl_write_src src,
         new_data = src ? src(lpn, ctx) : NULL;
         if (!new_data)
         {
-            new_data = ftl_copybuf + n * NAND_PAGE_SIZE;
+            new_data = ftl_copybuf + n * pagebytes;
             if (!src && n == 0
                 && ftl_read_pages(lpn, MIN(sbpages - v, sbpages / 8),
                                   ftl_copybuf))
@@ -1829,7 +1839,7 @@ static int ftl_fill_block(uint32_t lblock, uint32_t sb, ftl_write_src src,
                 return -1;
             }
             if (src && ftl_read_current(lpn,
-                                        ftl_copybuf + n * NAND_PAGE_SIZE))
+                                        ftl_copybuf + n * pagebytes))
             {
                 ftl_run_n = 0;
                 return -1;
@@ -1959,7 +1969,7 @@ static int ftl_commit_sequential(struct ftl_log *log)
             return ftl_commit_scattered(log);
         for (i = 0; i < n; i++)
         {
-            const uint8_t *buf = ftl_copybuf + i * NAND_PAGE_SIZE;
+            const uint8_t *buf = ftl_copybuf + i * pagebytes;
 
             ftl_run_add(sb, v + i, buf, lblock * sbpages + v + i,
                         ftl_data_usn(v + i),
@@ -2008,7 +2018,7 @@ static int ftl_compact_scattered(struct ftl_log *log)
             ftl_vpage_phys(log->sb, log->offsets[idx], &bank, &page);
             ftl_read_run[n].bank = bank;
             ftl_read_run[n].page = page;
-            ftl_read_run[n].buf = ftl_copybuf + n * NAND_PAGE_SIZE;
+            ftl_read_run[n].buf = ftl_copybuf + n * pagebytes;
             ftl_read_run[n].meta = ftl_read_meta[n];
             lpns[n] = lpn;
             offsets[idx] = v + n;
@@ -2022,7 +2032,7 @@ static int ftl_compact_scattered(struct ftl_log *log)
                 break;
             for (i = 0; i < n; i++)
             {
-                const uint8_t *buf = ftl_copybuf + i * NAND_PAGE_SIZE;
+                const uint8_t *buf = ftl_copybuf + i * pagebytes;
                 ftl_run_add(sb, v, buf, lpns[i], ftl_data_usn(v),
                             SPARE_DATA);
                 v++;
@@ -2258,7 +2268,7 @@ static int ftl_mark_dirty(void)
     {
         if (ftl_ctrl_reserve(1, &sb, &v))
             return -1;
-        memset(ftl_buffer, 0xff, NAND_PAGE_SIZE);
+        memset(ftl_buffer, 0xff, pagebytes);
         if (!ftl_write_vpage(sb, v, ftl_buffer, ftl_cxt.usn - 1, 0xffffffff,
                              SPARE_FTL_MOUNT))
         {
@@ -2279,14 +2289,14 @@ static int ftl_mark_dirty(void)
  * the chip refused a page. */
 static int ftl_commit_once(void)
 {
-    static uint16_t table[FTL_LOG_PAGES * (NAND_PAGE_SIZE / 2)];
-    uint32_t per = NAND_PAGE_SIZE / 2;
+    static uint16_t table[FTL_LOG_BYTES / 2];
+    uint32_t per = pagebytes / 2;
     uint32_t npages, usn, sb, v0, i;
     uint32_t ecv, rcv, mapv, logv, statsv, cxtv;
 
     npages = FTL_COMMIT_PAGES(ftl_necpages, ftl_nrcpages, ftl_nmappages,
                               ftl_nlogpages);
-    if (npages > sbpages || npages > FTL_COPY_PAGES)
+    if (npages > sbpages || npages > ftl_copypages)
         return -1;
 
     if (ftl_ctrl_reserve(npages, &sb, &v0))
@@ -2304,9 +2314,9 @@ static int ftl_commit_once(void)
      * it; the table pages are staged in ftl_copybuf until then */
     for (i = 0; i < ftl_necpages; i++)
     {
-        uint8_t *buf = ftl_copybuf + (ecv - v0 + i) * NAND_PAGE_SIZE;
+        uint8_t *buf = ftl_copybuf + (ecv - v0 + i) * pagebytes;
 
-        memset(buf, 0xff, NAND_PAGE_SIZE);
+        memset(buf, 0xff, pagebytes);
         memcpy(buf, ftl_erasectr + i * per,
                MIN(nsuperblocks - i * per, per) * 2);
         ftl_run_add(sb, ecv + i, buf, usn, 0xffff0000 | i,
@@ -2315,9 +2325,9 @@ static int ftl_commit_once(void)
     }
     for (i = 0; i < ftl_nrcpages; i++)
     {
-        uint8_t *buf = ftl_copybuf + (rcv - v0 + i) * NAND_PAGE_SIZE;
+        uint8_t *buf = ftl_copybuf + (rcv - v0 + i) * pagebytes;
 
-        memset(buf, 0xff, NAND_PAGE_SIZE);
+        memset(buf, 0xff, pagebytes);
         memcpy(buf, ftl_readcount + i * per,
                MIN(nsuperblocks - i * per, per) * 2);
         ftl_run_add(sb, rcv + i, buf, usn, 0xffff0000 | i,
@@ -2326,9 +2336,9 @@ static int ftl_commit_once(void)
     }
     for (i = 0; i < ftl_nmappages; i++)
     {
-        uint8_t *buf = ftl_copybuf + (mapv - v0 + i) * NAND_PAGE_SIZE;
+        uint8_t *buf = ftl_copybuf + (mapv - v0 + i) * pagebytes;
 
-        memset(buf, 0xff, NAND_PAGE_SIZE);
+        memset(buf, 0xff, pagebytes);
         memcpy(buf, ftl_map + i * per, MIN(usersb - i * per, per) * 2);
         ftl_run_add(sb, mapv + i, buf, usn, 0xffff0000 | i, SPARE_FTL_MAP);
         ftl_cxt.mappages[i] = ftl_vpn(sb, mapv + i);
@@ -2375,9 +2385,9 @@ static int ftl_commit_once(void)
     /* The context fills 0x800 bytes of its page; the rest of the page is
      * programmed as 0xff */
     {
-        uint8_t *buf = ftl_copybuf + (cxtv - v0) * NAND_PAGE_SIZE;
+        uint8_t *buf = ftl_copybuf + (cxtv - v0) * pagebytes;
 
-        memset(buf, 0xff, NAND_PAGE_SIZE);
+        memset(buf, 0xff, pagebytes);
         memcpy(buf, &ftl_cxt, sizeof(ftl_cxt));
         ftl_run_add(sb, cxtv, buf, usn, 0xffffffff, SPARE_FTL_CXT);
     }
@@ -2413,21 +2423,44 @@ static int ftl_commit(void)
     return -1;
 }
 
-/* src for a plain contiguous write */
+/* src for a plain contiguous write of count sectors from sector first. A
+ * page the write covers only in part is taken from head or tail: its
+ * current contents with the written sectors put in. */
 struct ftl_range
 {
     uint32_t first;
     uint32_t count;
     const uint8_t *buf;
+    const uint8_t *head, *tail;
 };
+
+static uint8_t ftl_head[NAND_MAX_PAGE_SIZE] STORAGE_ALIGN_ATTR;
+static uint8_t ftl_tail[NAND_MAX_PAGE_SIZE] STORAGE_ALIGN_ATTR;
 
 static const void *ftl_range_src(uint32_t lpn, void *ctx)
 {
     const struct ftl_range *r = ctx;
+    uint32_t sector = lpn * sectorspp;
 
-    if (lpn < r->first || lpn - r->first >= r->count)
+    if (r->head && lpn == r->first / sectorspp)
+        return r->head;
+    if (r->tail && lpn == (r->first + r->count - 1) / sectorspp)
+        return r->tail;
+    if (sector < r->first || sector - r->first >= r->count)
         return NULL;
-    return r->buf + (size_t)(lpn - r->first) * NAND_PAGE_SIZE;
+    return r->buf + (size_t)(sector - r->first) * NAND_SECTOR_SIZE;
+}
+
+/* The page holding sector, with count sectors of buf (from sector on)
+ * put in, into page */
+static int ftl_patch_page(uint32_t sector, uint32_t count, const uint8_t *buf,
+                          uint8_t *page)
+{
+    if (ftl_read_current(sector / sectorspp, page))
+        return -1;
+    memcpy(page + sector % sectorspp * NAND_SECTOR_SIZE, buf,
+           count * NAND_SECTOR_SIZE);
+    return 0;
 }
 
 /* Append the pages src() has for lblock to its log, folding the log away
@@ -2548,17 +2581,45 @@ static int ftl_write_merge(uint32_t first, uint32_t last, ftl_write_src src,
 int ftl_write(uint32_t sector, uint32_t count, const void *buffer)
 {
     struct ftl_range r;
+    uint32_t last = sector + count - 1, n;
+    int ret;
 
     if (!ftl_mounted || !ftl_writable)
         return -1;
     if (!count)
         return 0;
-    if (sector + count > usersb * sbpages || sector + count < sector)
+    if (sector + count > usersb * sbpages * sectorspp
+        || sector + count < sector)
         return -2;
     r.first = sector;
     r.count = count;
     r.buf = buffer;
-    return ftl_write_merge(sector, sector + count - 1, ftl_range_src, &r);
+    r.head = r.tail = NULL;
+
+    mutex_lock(&ftl_mtx);
+    ret = 0;
+    if (sector % sectorspp || count < sectorspp)
+    {
+        n = MIN(count, sectorspp - sector % sectorspp);
+        if (ftl_patch_page(sector, n, r.buf, ftl_head))
+            ret = -3;
+        r.head = ftl_head;
+    }
+    if (!ret && (last + 1) % sectorspp
+        && last / sectorspp != sector / sectorspp)
+    {
+        n = (last + 1) % sectorspp;
+        if (ftl_patch_page(last + 1 - n, n,
+                           r.buf + (size_t)(last + 1 - n - sector)
+                                   * NAND_SECTOR_SIZE, ftl_tail))
+            ret = -3;
+        r.tail = ftl_tail;
+    }
+    if (!ret)
+        ret = ftl_write_merge(sector / sectorspp, last / sectorspp,
+                              ftl_range_src, &r);
+    mutex_unlock(&ftl_mtx);
+    return ret;
 }
 
 /* The commit sequence, with ftl_mtx already held. */
@@ -2620,28 +2681,47 @@ int ftl_sync(void)
 int ftl_read(uint32_t sector, uint32_t count, void *buffer)
 {
     uint8_t *buf = buffer;
-    uint32_t n;
+    uint32_t n, lpn, off;
     int ret = 0;
 
     if (!ftl_mounted)
         return -1;
     if (!count)
         return 0;
-    if (sector + count > usersb * sbpages || sector + count < sector)
+    if (sector + count > usersb * sbpages * sectorspp
+        || sector + count < sector)
         return -2;
 
     mutex_lock(&ftl_mtx);
     while (count)
     {
-        n = MIN(count, sbpages - sector % sbpages);
-        if (ftl_read_pages(sector, n, buf))
+        lpn = sector / sectorspp;
+        off = sector % sectorspp;
+        if (off || count < sectorspp)
         {
-            ret = -3;
-            break;
+            /* part of one page */
+            n = MIN(count, sectorspp - off);
+            if (ftl_read_pages(lpn, 1, ftl_head))
+            {
+                ret = -3;
+                break;
+            }
+            memcpy(buf, ftl_head + off * NAND_SECTOR_SIZE,
+                   n * NAND_SECTOR_SIZE);
+        }
+        else
+        {
+            n = MIN(count / sectorspp, sbpages - lpn % sbpages);
+            if (ftl_read_pages(lpn, n, buf))
+            {
+                ret = -3;
+                break;
+            }
+            n *= sectorspp;
         }
         sector += n;
         count -= n;
-        buf += n * NAND_PAGE_SIZE;
+        buf += n * NAND_SECTOR_SIZE;
     }
     mutex_unlock(&ftl_mtx);
     return ret;
@@ -2654,7 +2734,7 @@ int ftl_is_writable(void)
 
 uint32_t ftl_num_sectors(void)
 {
-    return ftl_mounted ? usersb * sbpages : 0;
+    return ftl_mounted ? usersb * sbpages * sectorspp : 0;
 }
 
 #ifdef BOOTLOADER
@@ -2891,7 +2971,7 @@ static int ftl_finish_restore(void)
     return rc;
 }
 
-#ifdef N4G_BL_FTL_WRITE
+#ifdef NAND_BL_FTL_WRITE
 /* Bootloader DFU file copy. ftl_init() left the mount read-only; this turns
  * writes on after the user has confirmed, and runs the restore tail when
  * the mount was rebuilt. */
@@ -2933,6 +3013,12 @@ int ftl_init(void)
     if (!g || g->banks == 0 || g->banks > FTL_MAX_BANKS)
         return -1;
     ftl_geo = *g;
+    pagebytes = g->pagesize;
+    if (!pagebytes || pagebytes % NAND_SECTOR_SIZE
+        || pagebytes > NAND_MAX_PAGE_SIZE)
+        return -1;
+    sectorspp = pagebytes / NAND_SECTOR_SIZE;
+    ftl_copypages = FTL_COPY_BYTES / pagebytes;
     /* VSVFL addresses each way of a chip enable as one virtual bank */
     ftl_geo.planes = 1;
     ftl_geo.twoplane = false;
@@ -2971,6 +3057,7 @@ int ftl_init(void)
     }
     ftl_vfl_ok = true;
 
+
     /* Apple's FTL takes VFL info 0x70 (usable blocks) less 23 as its
      * logical blocks, and one block of every virtual bank per superblock.
      * The ways follow from the vendor type, as VSVFL_GetWaysForVendor
@@ -3008,7 +3095,7 @@ int ftl_init(void)
         return -2;
     usersb = nsuperblocks - FTL_RESERVED_SB;
     if (nsuperblocks > FTL_MAX_SB || usersb > FTL_MAX_USERSB
-        || sbpages > FTL_MAX_SBPAGES)
+        || sbpages > FTL_MAX_SBPAGES || sbpages / 8 > ftl_copypages)
         return -2;
 
     /* Apple's FTL_Open: the context if it describes the medium, else
@@ -3031,7 +3118,7 @@ int ftl_init(void)
     ftl_read_dbg.nlogs = ftl_nlogs;
     ftl_read_dbg.nholes = ftl_nholes;
     ftl_read_dbg.cxtusn = ftl_cxt.usn;
-#if defined(N4G_FTL_WRITE) && !defined(BOOTLOADER)
+#if defined(NAND_FTL_WRITE) && !defined(BOOTLOADER)
     /* Pages are programmed by fmss/program.s in the page format Apple's
      * firmware writes. Pool blocks are taken as erased, so a restore
      * whose tail below does not run (too many holes) leaves the mount
@@ -3044,7 +3131,7 @@ int ftl_init(void)
         ftl_read_dbg.writecheck = 5;
     }
 #else
-    /* Without N4G_FTL_WRITE the mount is read-only, and the bootloader
+    /* Without NAND_FTL_WRITE the mount is read-only, and the bootloader
      * stays read-only until ftl_arm_writes() (the DFU file-copy image).
      * Nothing below erases the hole blocks or the free pool. */
     ftl_writable = false;

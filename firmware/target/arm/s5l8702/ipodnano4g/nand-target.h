@@ -30,9 +30,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Toshiba TH58NVG6-class parts on the Nano 4G are 4 KiB pages. The FMI
- * still moves a page as 512-byte ECC chunks, eight of them. */
-#define NAND_PAGE_SIZE      4096
+/* The largest page of a supported part. The part in use has
+ * nand_get_geometry()->pagesize bytes per page, a multiple of
+ * NAND_SECTOR_SIZE; the FMI moves a page as 512-byte ECC chunks. The nano
+ * 4G parts have 4 KiB pages. */
+#ifndef NAND_MAX_PAGE_SIZE
+#define NAND_MAX_PAGE_SIZE  4096
+#endif
+/* The FTL's logical sector */
+#define NAND_SECTOR_SIZE    4096
 
 /* Return values of nand_init(). When the FTL fails to mount, nand_init()
  * returns NAND_ERR_FTL plus the ftl_init() code, so "Storage error: -103"
@@ -55,6 +61,7 @@ struct nand_geometry
     unsigned int banks;
     unsigned int blocks;        /* per bank */
     unsigned int pagesperblock;
+    unsigned int pagesize;      /* data bytes per page */
     unsigned int planes;
     unsigned int userblocks;    /* per bank, as Whimory counts them */
     unsigned int vflspares;     /* VFL reserved blocks per plane */

@@ -103,9 +103,10 @@ static const struct name_value regs[] =
     { "P_IDBUF", 0xd08 }, { "P_ROWS", 0xd0c }, { "P_CEMASKS", 0xd10 },
     { "P_ECCBUF", 0xd14 }, { "P_COUNT", 0xd18 }, { "P_META", 0xd1c },
     { "P_DMALIST", 0xd20 }, { "P_STATS", 0xd24 }, { "P_CHUNKS", 0xd28 },
+    { "P_AHEAD", 0xd28 }, { "P_BUSY", 0xd24 }, { "P_DEFER", 0xd28 },
     { "P_ECCMODE", 0xd2c }, { "P_ECCCFG", 0xd30 }, { "P_SPARELEN", 0xd34 },
     { "P_HDRLEN", 0xd34 }, { "P_PARLEN", 0xd38 }, { "V_D3C", 0xd3c },
-    { "P_TIMING", 0xd4c },
+    { "P_TIMING", 0xd4c }, { "V_D40", 0xd40 }, { "V_D7C", 0xd7c },
 };
 
 enum { OP_END = 0x00, OP_WR = 0x01, OP_ST = 0x02, OP_LDI = 0x03, OP_LD = 0x04,

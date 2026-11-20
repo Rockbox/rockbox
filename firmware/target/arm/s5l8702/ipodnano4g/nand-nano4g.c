@@ -65,7 +65,8 @@
 #define NAND_STATUS_READY       (1 << 6)
 
 #define NAND_CHUNK_SIZE         512
-#define NAND_CHUNKS_PER_PAGE    (NAND_PAGE_SIZE / NAND_CHUNK_SIZE)
+#define NAND_CHUNKS_PER_PAGE    (nand_pagesize / NAND_CHUNK_SIZE)
+#define NAND_MAX_CHUNKS         (NAND_MAX_PAGE_SIZE / NAND_CHUNK_SIZE)
 #define NAND_MAX_BANKS          4
 
 /* Same timings the Nano 3G BootROM writes into FMCTRL0. */
@@ -76,8 +77,11 @@
 struct nand_chip_info
 {
     uint32_t id;
-    unsigned int blocks;
+    unsigned int blocks;        /* per chip enable, all dies */
     unsigned int pagesperblock;
+    unsigned int pagesize;
+    unsigned int spare;         /* spare bytes per page, 0 = not known */
+    unsigned int dies;          /* per chip enable */
     unsigned int planes;
     unsigned int userblocks;
     unsigned int vflspares;
@@ -86,6 +90,7 @@ struct nand_chip_info
 
 static struct nand_chip_info nand_chip_decoded;
 static const struct nand_chip_info *nand_chip;
+static unsigned int nand_pagesize = 4096;
 static unsigned int nand_banks;
 static uint32_t nand_id;
 static bool nand_ready = false;
@@ -102,10 +107,28 @@ static void nand_fill_geo(void)
     nand_geo.banks = nand_banks;
     nand_geo.blocks = nand_chip->blocks;
     nand_geo.pagesperblock = nand_chip->pagesperblock;
+    nand_geo.pagesize = nand_chip->pagesize;
     nand_geo.planes = nand_chip->planes;
     nand_geo.userblocks = nand_chip->userblocks;
     nand_geo.vflspares = nand_chip->vflspares;
     nand_geo.twoplane = nand_chip->twoplane;
+}
+
+/* The chip row of page (block * pagesperblock + page in the block). On a
+ * chip enable with two dies the second die's blocks start at the next
+ * power-of-two block number, which a part with, say, 4148 blocks per die
+ * leaves a hole below. */
+static uint32_t nand_row(uint32_t page)
+{
+    unsigned int ppb = nand_chip->pagesperblock;
+    unsigned int perdie = nand_chip->blocks / nand_chip->dies, stride = 1;
+    uint32_t block = page / ppb;
+
+    if (nand_chip->dies < 2)
+        return page;
+    while (stride < perdie)
+        stride <<= 1;
+    return (block / perdie * stride + block % perdie) * ppb + page % ppb;
 }
 
 static void nand_touch(void)
@@ -237,6 +260,55 @@ static int nand_identify(uint32_t *id)
     return 0;
 }
 
+/* The parts of Apple's chip table for the model, by their first four READ ID
+ * bytes (little endian): blocks per chip enable (of both dies on a part
+ * with two), page size, spare size and dies per chip enable. The spare
+ * size is not in the ID. */
+static const struct nand_part
+{
+    uint32_t id;
+    uint16_t blocks, pagesize, spare;
+    uint8_t dies;
+} nand_parts[] =
+{
+    /* The nano 4G's table has no die count: every block count is a power
+     * of two, which one die addresses. */
+    { 0xb614d5ec, 4096, 4096, 128, 1 },     /* ec d5 14 b6 */
+    { 0xb655d7ec, 8192, 4096, 128, 1 },     /* ec d7 55 b6 */
+    { 0xb614d5ad, 4096, 4096, 128, 1 },     /* ad d5 14 b6 */
+    { 0xb655d7ad, 8192, 4096, 128, 1 },     /* ad d7 55 b6 */
+    { 0xba94d598, 4096, 4096, 218, 1 },     /* 98 d5 94 ba */
+    { 0xba95d798, 8192, 4096, 218, 1 },     /* 98 d7 95 ba */
+    { 0x3e94d589, 4096, 4096, 218, 1 },     /* 89 d5 94 3e */
+    { 0x3ed5d789, 8192, 4096, 218, 1 },     /* 89 d7 d5 3e */
+    { 0x3e94d52c, 4096, 4096, 218, 1 },     /* 2c d5 94 3e */
+    { 0x3ed5d72c, 8192, 4096, 218, 1 },     /* 2c d7 d5 3e */
+    { 0x3e94d72c, 8192, 4096, 218, 1 },     /* 2c d7 94 3e */
+};
+
+static int nand_find_part(uint32_t id, struct nand_chip_info *out)
+{
+    unsigned int i;
+
+    for (i = 0; i < ARRAYLEN(nand_parts); i++)
+        if (nand_parts[i].id == id)
+            break;
+    if (i == ARRAYLEN(nand_parts)
+        || nand_parts[i].pagesize > NAND_MAX_PAGE_SIZE)
+        return -1;
+    out->id = id;
+    out->blocks = nand_parts[i].blocks;
+    out->pagesperblock = 128;
+    out->pagesize = nand_parts[i].pagesize;
+    out->spare = nand_parts[i].spare;
+    out->dies = nand_parts[i].dies;
+    out->planes = 2;
+    out->vflspares = 16;
+    out->userblocks = out->blocks - out->planes * (out->vflspares + 23);
+    out->twoplane = true;
+    return 0;
+}
+
 /* JEDEC extended ID: page = 1024 << (id[3] & 3), erase = 64 KiB << ((id[3] >> 4) & 3).
  * id is the first four ID bytes, little endian, as READ ID returns them. */
 static int nand_decode(uint32_t id, struct nand_chip_info *out)
@@ -249,7 +321,8 @@ static int nand_decode(uint32_t id, struct nand_chip_info *out)
     unsigned int blocks;
     unsigned int ppb;
 
-    if (pagesize != NAND_PAGE_SIZE || erasesize < pagesize)
+    if (pagesize > NAND_MAX_PAGE_SIZE || pagesize % NAND_SECTOR_SIZE
+        || erasesize < pagesize)
         return -1;
     switch (dev)
     {
@@ -269,6 +342,9 @@ static int nand_decode(uint32_t id, struct nand_chip_info *out)
     out->id = id;
     out->blocks = blocks;
     out->pagesperblock = ppb;
+    out->pagesize = pagesize;
+    out->spare = 0;
+    out->dies = 1;
     out->planes = 2;
     /* 23 spare superblocks, same allowance the Nano 3G VFL uses, plus a
      * small remap pool the context can replace once it is loaded. */
@@ -386,41 +462,27 @@ static unsigned int nand_ecclen = 13;
 static bool nand_ecclen_fixed;
 #define NAND_KICK_BCH16 (nand_ecclen == 26 ? 4 : 0)
 
-/* Apple's chip table for this model gives the spare size of each part,
- * which the ID does not encode: 218 bytes (10 metadata + 8 x 26 parity)
- * on the Toshiba, Intel and Micron parts, which Apple then reads with
- * 16-bit BCH, and 128 bytes on the Samsung and Hynix parts (8-bit BCH).
- * The ID is the first four ID bytes, little endian. */
-static const uint32_t nand_bch16_ids[] =
+/* Apple's FIL takes the strength from the spare budget per chunk,
+ * p = (spare - 10) / chunks: 16-bit BCH when p >= 26, 8-bit when p >= 13,
+ * none otherwise (the part is refused). With eight chunks to a 4 KiB page
+ * that is 16-bit for the parts with 218 spare bytes (10 metadata + 8 x 26
+ * parity) and 8-bit for those with 128. A part that is not in the table
+ * has no known spare size: it tries 8-bit first and keeps 16-bit once it
+ * decodes a page (nand_read_page()). */
+static int nand_select_ecc(void)
 {
-    0xba94d598, 0xba95d798,                 /* Toshiba */
-    0x3e94d589, 0x3ed5d789,                 /* Intel */
-    0x3e94d52c, 0x3ed5d72c, 0x3e94d72c,     /* Micron */
-};
-static const uint32_t nand_bch8_ids[] =
-{
-    0xb614d5ec, 0xb655d7ec,                 /* Samsung */
-    0xb614d5ad, 0xb655d7ad,                 /* Hynix */
-};
+    unsigned int per;
 
-static bool nand_id_listed(uint32_t id, const uint32_t *ids, unsigned int n)
-{
-    unsigned int i;
-
-    for (i = 0; i < n; i++)
-        if (ids[i] == id)
-            return true;
-    return false;
-}
-
-static void nand_select_ecc(uint32_t id)
-{
     nand_ecclen = 13;
-    nand_ecclen_fixed = true;
-    if (nand_id_listed(id, nand_bch16_ids, ARRAYLEN(nand_bch16_ids)))
+    nand_ecclen_fixed = nand_chip->spare != 0;
+    if (!nand_ecclen_fixed)
+        return 0;
+    per = (nand_chip->spare - 10) / NAND_CHUNKS_PER_PAGE;
+    if (per >= 26)
         nand_ecclen = 26;
-    else if (!nand_id_listed(id, nand_bch8_ids, ARRAYLEN(nand_bch8_ids)))
-        nand_ecclen_fixed = false;
+    else if (per < 13)
+        return -1;
+    return 0;
 }
 
 /* The first len bytes (a multiple of 4) of a page, no ECC. Diagnostic. */
@@ -428,7 +490,7 @@ int nand_read_raw(uint32_t bank, uint32_t page, void *buf, unsigned int len)
 {
     int rc;
 
-    rc = nand_start_read(bank, page);
+    rc = nand_start_read(bank, nand_chip ? nand_row(page) : page);
 
     if (!rc)
         rc = nand_fifo_read(buf, len);
@@ -457,9 +519,10 @@ int nand_read_raw(uint32_t bank, uint32_t page, void *buf, unsigned int len)
 #define FMISS_P_META        0x0d1c
 #define FMISS_P_DMALIST     0x0d20
 #define FMISS_P_STATS       0x0d24
+#define FMISS_P_CHUNKS      0x0d28  /* 2 KiB DMA units per page (4 chunks) */
 #define FMISS_P_TIMING      0x0d4c
 
-static uint8_t nand_fmiss_page[NAND_PAGE_SIZE] CACHEALIGN_ATTR;
+static uint8_t nand_fmiss_page[NAND_MAX_PAGE_SIZE] CACHEALIGN_ATTR;
 static bool nand_writable;
 
 static int nand_fmiss_idle(void)
@@ -473,9 +536,20 @@ static int nand_fmiss_idle(void)
     return 0;
 }
 
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+/* Called while the next nand_fmiss_run() waits for its run to end, and
+ * once after it */
+static void (*nand_fmiss_poll_hook)(void);
+#endif
+
 static int nand_fmiss_run(const void *program, size_t len)
 {
     unsigned long spins;
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+    void (*hook)(void) = nand_fmiss_poll_hook;
+
+    nand_fmiss_poll_hook = NULL;
+#endif
 
     if (nand_fmiss_idle())
         return -2;
@@ -490,8 +564,18 @@ static int nand_fmiss_run(const void *program, size_t len)
     FMISS_REG(0x0c60) = 0;
     FMISS_REG(0x0c00) = 0xffb5;
     for (spins = FMISS_POLL_SPINS; !(FMISS_REG(0x0c0c) & 1); )
+    {
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+        if (hook)
+            hook();
+#endif
         if (!--spins)
             return nand_fmiss_idle() ? -3 : -1;
+    }
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+    if (hook)
+        hook();
+#endif
     FMISS_REG(0x0c0c) = 1;
     return 0;
 }
@@ -520,7 +604,7 @@ static int nand_fmiss_erase(uint32_t bank, uint32_t block)
     uint32_t r6;
     int rc;
 
-    FMISS_REG(FMISS_P_ROWS) = block * nand_chip->pagesperblock;
+    FMISS_REG(FMISS_P_ROWS) = nand_row(block * nand_chip->pagesperblock);
     FMISS_REG(FMISS_P_CEMASKS) = 1u << bank;
     FMISS_REG(FMISS_P_TIMING) = NAND_WRITE_TIMING;
     rc = nand_fmiss_run(fmss_prog_erase, sizeof(fmss_prog_erase));
@@ -534,30 +618,64 @@ static int nand_fmiss_erase(uint32_t bank, uint32_t block)
     return rc;
 }
 
-/* fmss/program.s: one 4 KiB page from P_DMALIST with the 10 metadata bytes
- * at P_META, eight codewords. 0x0d2c/0x0d30 are the encode modes of
- * chunks 1..7 and of chunk 0 (with the metadata), 0x0d34/0x0d38 the bytes
- * before chunk 0's and chunks 1..7's data, less one. */
-static uint32_t nand_fmiss_meta[4] CACHEALIGN_ATTR;
+/* fmss/program.s: pages of NAND_CHUNKS_PER_PAGE codewords from the
+ * P_DMALIST addresses, with 10 metadata bytes each from the addresses
+ * listed at P_META. 0x0d2c/0x0d30 are the encode modes of chunks 1..n-1
+ * and of chunk 0 (with the metadata), 0x0d34/0x0d38 the bytes before
+ * chunk 0's and the other chunks' data, less one.
+ *
+ * Pages on any chips in one FMSS run: program.s starts each page's program
+ * and sends the next page to the next chip meanwhile; a chip is polled only
+ * before its next page and at the end. After a chip reports FAIL no
+ * further page is started; r6 bits 7..0 are the chips that failed.
+ * Cache-aligned data is sent from its own buffer; a page that is not
+ * aligned goes alone through the bounce page. */
+#define NAND_WRITE_BATCH 16
+#define FMISS_P_BUSY        0x0d24  /* chips still programming: none */
+#define FMISS_R6_FAILMASK   0x000000ff
 
-static int nand_fmiss_program_page(uint32_t bank, uint32_t page, const void *data,
-                              const uint32_t *meta)
+static struct
+{
+    uint32_t row[NAND_WRITE_BATCH], cemask[NAND_WRITE_BATCH];
+    uint32_t dma[NAND_WRITE_BATCH], meta[NAND_WRITE_BATCH];
+    uint32_t metabuf[NAND_WRITE_BATCH][NAND_META_WORDS];
+} nand_wb CACHEALIGN_ATTR;
+
+static int nand_fmiss_program_run(const struct nand_write *w, unsigned int n,
+                                  uint32_t *failbank)
 {
     uint32_t r6;
+    unsigned int i;
     int rc;
 
-    memcpy(nand_fmiss_page, data, NAND_PAGE_SIZE);
-    if (meta)
-        memcpy(nand_fmiss_meta, meta, NAND_META_WORDS * 4);
-    else
-        memset(nand_fmiss_meta, 0xff, NAND_META_WORDS * 4);
-    commit_dcache_range(nand_fmiss_page, sizeof(nand_fmiss_page));
-    commit_dcache_range(nand_fmiss_meta, sizeof(nand_fmiss_meta));
+    for (i = 0; i < n; i++)
+    {
+        const void *data = w[i].buf;
 
-    FMISS_REG(FMISS_P_ROWS) = page;
-    FMISS_REG(FMISS_P_CEMASKS) = 1u << bank;
-    FMISS_REG(FMISS_P_META) = FMISS_RAM_ALIAS(nand_fmiss_meta);
-    FMISS_REG(FMISS_P_DMALIST) = FMISS_RAM_ALIAS(nand_fmiss_page);
+        if ((uintptr_t)data & (CACHEALIGN_SIZE - 1))
+        {
+            memcpy(nand_fmiss_page, data, nand_pagesize);
+            data = nand_fmiss_page;
+        }
+        commit_dcache_range(data, nand_pagesize);
+        nand_wb.row[i] = nand_row(w[i].page);
+        nand_wb.cemask[i] = 1u << w[i].bank;
+        nand_wb.dma[i] = FMISS_RAM_ALIAS(data);
+        nand_wb.meta[i] = FMISS_RAM_ALIAS(nand_wb.metabuf[i]);
+        if (w[i].meta)
+            memcpy(nand_wb.metabuf[i], w[i].meta, NAND_META_WORDS * 4);
+        else
+            memset(nand_wb.metabuf[i], 0xff, NAND_META_WORDS * 4);
+    }
+    commit_discard_dcache_range(&nand_wb, sizeof(nand_wb));
+
+    FMISS_REG(FMISS_P_ROWS) = (uint32_t)(intptr_t)nand_wb.row;
+    FMISS_REG(FMISS_P_CEMASKS) = (uint32_t)(intptr_t)nand_wb.cemask;
+    FMISS_REG(FMISS_P_COUNT) = n;
+    FMISS_REG(FMISS_P_META) = (uint32_t)(intptr_t)nand_wb.meta;
+    FMISS_REG(FMISS_P_DMALIST) = (uint32_t)(intptr_t)nand_wb.dma;
+    FMISS_REG(FMISS_P_BUSY) = 0;
+    FMISS_REG(FMISS_P_CHUNKS) = NAND_CHUNKS_PER_PAGE / 4;
     FMISS_REG(0x0d2c) = 0x002 | NAND_KICK_BCH16;
     FMISS_REG(0x0d30) = 0xa02 | NAND_KICK_BCH16;
     FMISS_REG(0x0d34) = 10 + nand_ecclen - 1;
@@ -567,39 +685,84 @@ static int nand_fmiss_program_page(uint32_t bank, uint32_t page, const void *dat
     r6 = FMISS_REG(0x0c30);
     if (!rc && (r6 & FMISS_R6_ABORTED))
         rc = -4;
-    else if (!rc && (r6 & FMISS_R6_FAILED))
+    else if (!rc && (r6 & FMISS_R6_FAILMASK))
         rc = -10;
     if (rc >= -1 || rc == -4 || rc == -10)
         nand_fmiss_cleanup();
+    if (rc && failbank)
+    {
+        *failbank = w[0].bank;
+        for (i = 0; i < n; i++)
+            if (r6 & FMISS_R6_FAILMASK & (1u << w[i].bank))
+            {
+                *failbank = w[i].bank;
+                break;
+            }
+    }
     return rc;
 }
 
-/* Keep the batched write API while the source program handles one page
- * per sequencer run. Report the exact bank of the first failed page. */
-#define NAND_FMISS_PROGRAM_BATCH NAND_MAX_BANKS
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+/* Pages whose buffer the sequencer cannot use directly (not cache-aligned,
+ * or outside SDRAM for programs) go through these pages, so that they still
+ * join a run instead of taking a run each */
+#define NAND_STAGE_PAGES    16
+static uint8_t nand_stage[NAND_STAGE_PAGES][NAND_SECTOR_SIZE] CACHEALIGN_ATTR;
+
+/* The program fetches the data through the SDRAM alias */
+static bool nand_program_buf_ok(const void *buf)
+{
+    uintptr_t a = (uintptr_t)buf;
+
+    return !(a & (CACHEALIGN_SIZE - 1)) && a >= 0x08000000
+        && a + nand_pagesize <= 0x08000000 + MEMORYSIZE * 0x100000;
+}
+#endif
+
+/* One run for the whole group (n <= NAND_WRITE_BATCH == NAND_STAGE_PAGES),
+ * with a staging page for each buffer the program cannot fetch; without
+ * staging pages, page by page through the bounce page unless every page is
+ * aligned. Report the bank of the first failed page. */
 static int nand_fmiss_program(const struct nand_write *w, unsigned int n,
                               uint32_t *failbank)
 {
-    for (unsigned int i = 0; i < n; i++)
+    unsigned int i;
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+    static struct nand_write run[NAND_WRITE_BATCH];
+
+    for (i = 0; i < n; i++)
     {
-        int rc = nand_fmiss_program_page(w[i].bank, w[i].page,
-                                        w[i].buf, w[i].meta);
-        if (rc)
+        run[i] = w[i];
+        if (!nand_program_buf_ok(w[i].buf))
         {
-            if (failbank)
-                *failbank = w[i].bank;
-            return rc;
+            memcpy(nand_stage[i], w[i].buf, nand_pagesize);
+            run[i].buf = nand_stage[i];
         }
+    }
+    return nand_fmiss_program_run(run, n, failbank);
+#endif
+
+    for (i = 0; i < n; i++)
+        if ((uintptr_t)w[i].buf & (CACHEALIGN_SIZE - 1))
+            break;
+    if (i == n)
+        return nand_fmiss_program_run(w, n, failbank);
+    for (i = 0; i < n; i++)
+    {
+        int rc = nand_fmiss_program_run(&w[i], 1, failbank);
+
+        if (rc)
+            return rc;
     }
     return 0;
 }
 
 /* fmss/read.s reads pages from the lists at P_ROWS and P_CEMASKS (P_COUNT
- * pages) to the 2 KiB DMA destinations listed at P_DMALIST, 12 metadata
- * bytes per page to P_META and one status byte per chunk to P_ECCBUF:
- * 0xff uncorrectable, 0xfe erased, else the corrected bits. r6 is the
- * summary: bit 30 a chunk was uncorrectable, bit n (0..16) a chunk had n
- * bits corrected, bit 27 a sequencer fault. The lists are read and
+ * pages) to the 2 KiB DMA destinations listed at P_DMALIST, P_CHUNKS of
+ * them per page, 12 metadata bytes per page to P_META and one status byte
+ * per chunk to P_ECCBUF: 0xff uncorrectable, 0xfe erased, else the
+ * corrected bits. r6 is the summary: bit 30 a chunk was uncorrectable,
+ * bit n (0..16) a chunk had n bits corrected, bit 27 a sequencer fault. The lists are read and
  * advanced in place by the program. Plain bus addresses, as the reads were
  * proven with. */
 #define FMISS_R6_UECC       0x40000000
@@ -608,8 +771,9 @@ static int nand_fmiss_program(const struct nand_write *w, unsigned int n,
 
 static struct
 {
-    uint32_t row, cemask, dma[2], meta[NAND_META_WORDS];
-    uint8_t stat[NAND_CHUNKS_PER_PAGE];
+    uint32_t row, cemask, dma[NAND_MAX_CHUNKS / 4];
+    uint32_t meta[NAND_META_WORDS];
+    uint8_t stat[NAND_MAX_CHUNKS];
 } nand_rd CACHEALIGN_ATTR;
 
 static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
@@ -622,12 +786,12 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
 
     if ((uintptr_t)buf & (CACHEALIGN_SIZE - 1))
         buf = nand_fmiss_page;
-    nand_rd.row = page;
+    nand_rd.row = nand_row(page);
     nand_rd.cemask = 1u << bank;
-    nand_rd.dma[0] = (uint32_t)(intptr_t)buf;
-    nand_rd.dma[1] = (uint32_t)(intptr_t)buf + NAND_PAGE_SIZE / 2;
+    for (i = 0; i < NAND_CHUNKS_PER_PAGE / 4; i++)
+        nand_rd.dma[i] = (uint32_t)(intptr_t)buf + i * 4 * NAND_CHUNK_SIZE;
     commit_discard_dcache_range(&nand_rd, sizeof(nand_rd));
-    discard_dcache_range(buf, NAND_PAGE_SIZE);
+    discard_dcache_range(buf, nand_pagesize);
 
     FMISS_REG(FMISS_P_ROWS) = (uint32_t)(intptr_t)&nand_rd.row;
     FMISS_REG(FMISS_P_CEMASKS) = (uint32_t)(intptr_t)&nand_rd.cemask;
@@ -636,6 +800,7 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
     FMISS_REG(FMISS_P_DMALIST) = (uint32_t)(intptr_t)nand_rd.dma;
     FMISS_REG(FMISS_P_ECCBUF) = (uint32_t)(intptr_t)nand_rd.stat;
     FMISS_REG(FMISS_P_STATS) = 0;
+    FMISS_REG(FMISS_P_CHUNKS) = NAND_CHUNKS_PER_PAGE / 4;
     FMISS_REG(0x0d2c) = NAND_KICK_DATA | NAND_KICK_BCH16;
     FMISS_REG(0x0d30) = NAND_KICK_META | NAND_KICK_BCH16;
     FMISS_REG(0x0d34) = 10 + nand_ecclen - 1;
@@ -651,7 +816,7 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
     if (rc)
         return rc;
     discard_dcache_range(&nand_rd, sizeof(nand_rd));
-    discard_dcache_range(buf, NAND_PAGE_SIZE);
+    discard_dcache_range(buf, nand_pagesize);
 
     /* An erased page reads as erased chunks, a few of which may decode as
      * uncorrectable from bits flipped in the blank area */
@@ -665,12 +830,12 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
     if (blank == NAND_CHUNKS_PER_PAGE
         || (bad < 3 && blank + bad == NAND_CHUNKS_PER_PAGE))
     {
-        memset(buf, 0xff, NAND_PAGE_SIZE);
+        memset(buf, 0xff, nand_pagesize);
         memset(nand_rd.meta, 0xff, sizeof(nand_rd.meta));
         r6 = 0;
     }
     if (buf != databuf)
-        memcpy(databuf, buf, NAND_PAGE_SIZE);
+        memcpy(databuf, buf, nand_pagesize);
     if (meta)
         memcpy(meta, nand_rd.meta, sizeof(nand_rd.meta));
     if (r6 & FMISS_R6_UECC)
@@ -813,24 +978,233 @@ int nand_boot_program_user_page(uint32_t bank, uint32_t page,
 }
 #endif
 
+/* Several pages in one FMSS run: read.s starts the next page before it
+ * reads one out when that page is on another chip, so the chips load in
+ * parallel. Needs cache-aligned buffers. Each page's result comes from its
+ * sector statuses with the rules of nand_read_page_fmt(); a page with erased
+ * and programmed sectors mixed, or a failed run, is read again on its own.
+ * Uncorrectable pages are returned as such, and the FTL reads them again
+ * through nand_read_page(), which also tries the other ECC strength while
+ * the part's is not known yet. */
+#define NAND_READ_BATCH 16
+
+static struct
+{
+    uint32_t row[NAND_READ_BATCH], cemask[NAND_READ_BATCH];
+    uint32_t dma[NAND_READ_BATCH * NAND_MAX_CHUNKS / 4];
+    uint32_t meta[NAND_READ_BATCH * NAND_META_WORDS];
+    uint8_t stat[NAND_READ_BATCH * NAND_MAX_CHUNKS];
+} nand_rb CACHEALIGN_ATTR;
+
+static bool nand_batch_ok(const struct nand_read *r)
+{
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+    (void)r;
+    return true;                /* nand_read_staged() */
+#else
+    return !((uintptr_t)r->buf & (CACHEALIGN_SIZE - 1));
+#endif
+}
+
+static int nand_read_batch(struct nand_read *r, unsigned int n)
+{
+    unsigned int i, k, chunks = NAND_CHUNKS_PER_PAGE;
+    uint32_t r6;
+    int rc;
+
+    for (i = 0; i < n; i++)
+    {
+        nand_rb.row[i] = nand_row(r[i].page);
+        nand_rb.cemask[i] = 1u << r[i].bank;
+        for (k = 0; k < chunks / 4; k++)
+            nand_rb.dma[i * (chunks / 4) + k] =
+                (uint32_t)(intptr_t)r[i].buf + k * 4 * NAND_CHUNK_SIZE;
+        discard_dcache_range(r[i].buf, nand_pagesize);
+    }
+    commit_discard_dcache_range(&nand_rb, sizeof(nand_rb));
+
+    FMISS_REG(FMISS_P_ROWS) = (uint32_t)(intptr_t)nand_rb.row;
+    FMISS_REG(FMISS_P_CEMASKS) = (uint32_t)(intptr_t)nand_rb.cemask;
+    FMISS_REG(FMISS_P_COUNT) = n;
+    FMISS_REG(FMISS_P_META) = (uint32_t)(intptr_t)nand_rb.meta;
+    FMISS_REG(FMISS_P_DMALIST) = (uint32_t)(intptr_t)nand_rb.dma;
+    FMISS_REG(FMISS_P_ECCBUF) = (uint32_t)(intptr_t)nand_rb.stat;
+    FMISS_REG(FMISS_P_STATS) = 0;
+    FMISS_REG(FMISS_P_CHUNKS) = chunks / 4;
+    FMISS_REG(0x0d2c) = NAND_KICK_DATA | NAND_KICK_BCH16;
+    FMISS_REG(0x0d30) = NAND_KICK_META | NAND_KICK_BCH16;
+    FMISS_REG(0x0d34) = 10 + nand_ecclen - 1;
+    FMISS_REG(0x0d38) = nand_ecclen - 1;
+    FMISS_REG(FMISS_P_TIMING) = NAND_READ_TIMING;
+    rc = nand_fmiss_run(fmss_prog_read, sizeof(fmss_prog_read));
+    r6 = FMISS_REG(0x0c30);
+    if (!rc && (r6 & FMISS_R6_ABORTED))
+        rc = -4;
+    if (rc >= -1 || rc == -4)
+        nand_fmiss_cleanup();
+    nand_touch();
+    if (rc)
+        return rc;
+    discard_dcache_range(&nand_rb, sizeof(nand_rb));
+
+    for (i = 0; i < n; i++)
+    {
+        const uint8_t *st = nand_rb.stat + i * chunks;
+        unsigned int blank = 0, bad = 0, corrected = 0;
+
+        discard_dcache_range(r[i].buf, nand_pagesize);
+        for (k = 0; k < chunks; k++)
+        {
+            if (st[k] == 0xfe)
+                blank++;
+            else if (st[k] == 0xff)
+                bad++;
+            else if (st[k])
+                corrected++;
+        }
+        if (blank == chunks || (bad < 3 && blank && blank + bad == chunks))
+        {
+            memset(r[i].buf, 0xff, nand_pagesize);
+            if (r[i].meta)
+                memset(r[i].meta, 0xff, NAND_META_WORDS * 4);
+            r[i].ecc = NAND_ECC_CLEAN;
+            continue;
+        }
+        if (blank)
+        {
+            /* erased and programmed sectors in one page: the run summary
+             * that nand_read_page_fmt() also uses is not per page */
+            r[i].ecc = nand_read_page(r[i].bank, r[i].page, r[i].buf,
+                                      r[i].meta);
+            if (r[i].ecc < 0)
+                return r[i].ecc;
+            continue;
+        }
+        if (r[i].meta)
+            memcpy(r[i].meta, nand_rb.meta + i * NAND_META_WORDS,
+                   NAND_META_WORDS * 4);
+        r[i].ecc = bad ? NAND_ECC_FAILED
+                 : corrected ? NAND_ECC_CORRECTED : NAND_ECC_CLEAN;
+    }
+    return 0;
+}
+
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+/* The staged pages of a read run are copied to their buffers while the run
+ * reads the following pages: page k is in memory once the run has stored
+ * the first chunk status word of page k + 1 (read.s stores a page's
+ * status words before its last chunk's DMA and the next page's first word
+ * after it), which the CPU sees as P_ECCBUF advancing. Only a page whose
+ * chunks all read clean is copied then; the batch's checks leave such a
+ * page as it is. The rest is copied after the run. */
+static struct
+{
+    const struct nand_read *run, *dst;
+    unsigned int k, next;
+    uint32_t base, ptr;
+    bool copied[NAND_READ_BATCH];
+} nand_cp;
+
+static void nand_copy_poll(void)
+{
+    unsigned int words;
+
+    nand_cp.ptr = FMISS_REG(FMISS_P_ECCBUF);
+    words = (nand_cp.ptr - nand_cp.base) / 4;
+    while (nand_cp.next < nand_cp.k && words >= 2 * nand_cp.next + 3)
+    {
+        unsigned int i = nand_cp.next++, c;
+        const uint8_t *st = nand_rb.stat + i * NAND_CHUNKS_PER_PAGE;
+
+        if (nand_cp.run[i].buf == nand_cp.dst[i].buf)
+            continue;
+        discard_dcache_range(st, NAND_CHUNKS_PER_PAGE);
+        for (c = 0; c < NAND_CHUNKS_PER_PAGE && !st[c]; c++)
+            ;
+        if (c < NAND_CHUNKS_PER_PAGE)
+            continue;
+        discard_dcache_range(nand_cp.run[i].buf, nand_pagesize);
+        memcpy(nand_cp.dst[i].buf, nand_cp.run[i].buf, nand_pagesize);
+        nand_cp.copied[i] = true;
+    }
+}
+
+/* A run with a staging page for each unaligned buffer (n <=
+ * NAND_READ_BATCH == NAND_STAGE_PAGES), copied to it during or after the
+ * run. A run that did not store all its status words is not trusted: its
+ * pages are read again on their own. */
+static int nand_read_staged(struct nand_read *r, unsigned int n)
+{
+    static struct nand_read run[NAND_READ_BATCH];
+    unsigned int i, staged = 0;
+    int rc;
+
+    for (i = 0; i < n; i++)
+    {
+        run[i] = r[i];
+        nand_cp.copied[i] = false;
+        if ((uintptr_t)r[i].buf & (CACHEALIGN_SIZE - 1))
+            run[i].buf = nand_stage[staged++];
+    }
+    if (staged)
+    {
+        nand_cp.run = run;
+        nand_cp.dst = r;
+        nand_cp.k = n;
+        nand_cp.next = 0;
+        nand_cp.base = (uint32_t)(intptr_t)nand_rb.stat;
+        nand_fmiss_poll_hook = nand_copy_poll;
+    }
+    rc = nand_read_batch(run, n);
+    nand_fmiss_poll_hook = NULL;
+    if (!rc && staged
+        && nand_cp.ptr != nand_cp.base + n * NAND_CHUNKS_PER_PAGE)
+        rc = -5;
+    if (rc)
+        return rc;
+    for (i = 0; i < n; i++)
+    {
+        if (run[i].buf != r[i].buf && !nand_cp.copied[i])
+            memcpy(r[i].buf, run[i].buf, nand_pagesize);
+        r[i].ecc = run[i].ecc;
+    }
+    return 0;
+}
+#else
+#define nand_read_staged nand_read_batch
+#endif
+
 int nand_read_pages(struct nand_read *r, unsigned int n)
 {
-    unsigned int i;
+    unsigned int i, j;
 
     if (!nand_ready || !n)
         return -1;
     for (i = 0; i < n; i++)
-    {
-        int ecc;
-
         if (r[i].bank >= nand_banks
             || r[i].page >= (uint32_t)nand_chip->blocks
                             * nand_chip->pagesperblock)
             return -1;
+    for (i = 0; i < n; )
+    {
+        int ecc;
+
+        if (nand_batch_ok(&r[i]))
+        {
+            for (j = i + 1; j < n && j - i < NAND_READ_BATCH
+                 && nand_batch_ok(&r[j]); j++)
+                ;
+            if (j - i > 1 && !nand_read_staged(r + i, j - i))
+            {
+                i = j;
+                continue;
+            }
+        }
         ecc = nand_read_page(r[i].bank, r[i].page, r[i].buf, r[i].meta);
         if (ecc < 0)
             return -1;
         r[i].ecc = ecc;
+        i++;
     }
     return 0;
 }
@@ -849,14 +1223,12 @@ int nand_erase_block(uint32_t bank, uint32_t block)
     return rc == -10 ? NAND_OP_FAILED : rc ? -1 : 0;
 }
 
-/* two_plane is accepted and ignored. Program at most one page per bank in
- * each FMISS run, preserving the order of pages sent to each bank. */
+/* two_plane is accepted and ignored. Pages go to the chips in list order,
+ * which keeps the order of the pages sent to each bank. */
 int nand_write_pages(const struct nand_write *w, unsigned int n,
                      bool two_plane, uint32_t *failbank)
 {
-    struct nand_write batch[NAND_FMISS_PROGRAM_BATCH];
-    unsigned int i, bank, done = 0;
-    unsigned int next[NAND_MAX_BANKS];
+    unsigned int i, done = 0;
     int rc;
 
     (void)two_plane;
@@ -873,48 +1245,22 @@ int nand_write_pages(const struct nand_write *w, unsigned int n,
             return -1;
         }
     }
-    for (bank = 0; bank < NAND_MAX_BANKS; bank++)
-    {
-        next[bank] = n;
-        for (i = 0; i < n; i++)
-            if (w[i].bank == bank)
-            {
-                next[bank] = i;
-                break;
-            }
-    }
     while (done < n)
     {
-        unsigned int count = 0;
+        unsigned int count = MIN(n - done, NAND_WRITE_BATCH);
 
-        for (bank = 0; bank < nand_banks; bank++)
-            if (next[bank] < n)
-            {
-                i = next[bank];
-                batch[count++] = w[i];
-                next[bank] = n;
-                for (i++; i < n; i++)
-                    if (w[i].bank == bank)
-                    {
-                        next[bank] = i;
-                        break;
-                    }
-            }
-        if (!count)
-            return -1;
-        rc = nand_fmiss_program(batch, count, failbank);
+        rc = nand_fmiss_program(w + done, count, failbank);
         if (rc)
         {
-            uint32_t failed_bank = failbank ? *failbank : batch[0].bank;
+            uint32_t failed_bank = failbank ? *failbank : w[done].bank;
 
-            for (i = 0; i < count; i++)
-                if (batch[i].bank == failed_bank)
+            for (i = done; i < done + count; i++)
+                if (w[i].bank == failed_bank)
                     break;
-            if (i == count)
-                i = 0;
+            if (i == done + count)
+                i = done;
             logf("nand: program bank %lu page %lu: %d",
-                 (unsigned long)failed_bank,
-                 (unsigned long)batch[i].page, rc);
+                 (unsigned long)failed_bank, (unsigned long)w[i].page, rc);
             return rc == -10 ? NAND_OP_FAILED : -1;
         }
         done += count;
@@ -1030,9 +1376,16 @@ int nand_init(void)
     /* Keep the ID even for an unknown chip, so the storage error on screen
      * can show which chip it is. */
     nand_id = id;
-    nand_select_ecc(id);
-    if (!nand_decode(id, &nand_chip_decoded))
+    /* Apple's table first; the ID's own encoding for any other part */
+    if (!nand_find_part(id, &nand_chip_decoded)
+        || !nand_decode(id, &nand_chip_decoded))
         nand_chip = &nand_chip_decoded;
+    if (nand_chip)
+    {
+        nand_pagesize = nand_chip->pagesize;
+        if (nand_select_ecc())
+            nand_chip = NULL;
+    }
 
     for (bank = 1; bank < NAND_MAX_BANKS; bank++)
         if (nand_reset(bank) || nand_identify(&id) || id != nand_id)
