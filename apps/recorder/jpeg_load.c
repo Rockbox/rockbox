@@ -2950,4 +2950,13 @@ const size_t JPEG_DECODE_OVERHEAD =
 #endif
     ;
 
+/* The least that album art is given when the buffer is small (the overhead
+   of before progressive 1/4 and 1/2): every baseline image and progressive
+   at 1/8 up to about 1000x1000 4:2:0 decodes in it */
+const size_t JPEG_DECODE_MIN_OVERHEAD = 38 * 1024
+#ifndef JPEG_FROM_MEM
+    + sizeof(struct jpeg)
+#endif
+    ;
+
 /**************** end JPEG code ********************/

@@ -66,6 +66,12 @@
 
 #define GUARD_BUFSIZE   (32*1024)
 
+#ifdef HAVE_ALBUMART
+/* Room for the other handles of a track (its metadata) and the bitmap's
+ * own header, when sizing a bitmap handle to fit in half of the buffer */
+#define BITMAP_SLACK    (16*1024)
+#endif
+
 /* amount of data to read in one read() call */
 #define BUFFERING_DEFAULT_FILECHUNK      (1024*32)
 
@@ -967,17 +973,35 @@ int bufopen(const char *file, off_t offset, enum data_type type,
         size = BM_SIZE(aa->dim->width, aa->dim->height, FORMAT_NATIVE, false);
         size += sizeof(struct bitmap);
 
-#ifdef HAVE_JPEG
-        /* JPEG loading requires extra memory
-         * TODO: don't add unncessary overhead for .bmp images! */
-        size += JPEG_DECODE_OVERHEAD;
-#endif
        /* resize_on_load requires space for 1 line + 2 spare lines */
 #ifdef HAVE_LCD_COLOR
         size += sizeof(struct uint32_argb) * 3 * aa->dim->width;
 #else
         size += sizeof(uint32_t) * 3 * aa->dim->width;
 #endif
+
+        /* A bitmap handle can't wrap, and the track's other handles (its
+         * metadata) can be left anywhere in the buffer, so a handle larger
+         * than half of the buffer may never fit: playback would then wait
+         * for it forever without buffering the track's audio. */
+        size_t limit = buffer_len > BITMAP_SLACK
+                       ? (buffer_len - BITMAP_SLACK) / 2 : 0;
+#ifdef HAVE_JPEG
+        /* JPEG loading requires extra memory
+         * TODO: don't add unncessary overhead for .bmp images!
+         * Keep it to half of the buffer, which the decoder meets with a
+         * smaller scale, but not below what baseline images need */
+        size_t overhead = JPEG_DECODE_OVERHEAD;
+        if (STORAGE_PAD(size + overhead) > limit
+            && STORAGE_PAD(size + JPEG_DECODE_MIN_OVERHEAD) <= limit)
+            overhead = limit - STORAGE_PAD(size);
+        size += overhead;
+#endif
+        if (STORAGE_PAD(size) > limit)
+        {   /* not even the smallest fits in half of the buffer */
+            close(fd);
+            return ERR_BITMAP_TOO_LARGE;
+        }
     }
 #endif /* HAVE_ALBUMART */
 

@@ -37,6 +37,7 @@
  * image cannot be loaded. After the image is loaded this extra memory can
  * be freed. */
 extern const size_t JPEG_DECODE_OVERHEAD;
+extern const size_t JPEG_DECODE_MIN_OVERHEAD;
 
 int read_jpeg_file(const char* filename,
                    struct bitmap *bm,
