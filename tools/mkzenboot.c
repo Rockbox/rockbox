@@ -884,24 +884,67 @@ int mkboot(const char* infile, const char* bootfile, const char* outfile, struct
         return -3;
     }
     
-    /* Rudimentary Win32 PE reading */
-    if(memcmp(&buffer[0], "MZ", 2) != 0 &&
-       memcmp(&buffer[0x118], "PE", 2) != 0)
+    /*
+     * Win32 PE reading.
+     *
+     * This used to assume fixed offsets -- "PE" at 0x118 and the section table
+     * at 0x210 -- which only hold for the particular updater builds this tool
+     * was written against. Creative's 2006-era images (e.g.
+     * creative_zenvm_pfsfw14101.exe) put the PE header at 0x150 and the
+     * section table at 0x248, so the scan stepped straight past every section
+     * and the tool reported "Couldn't find .data section" for a file that
+     * plainly has one.
+     *
+     * Locate it properly instead: e_lfanew at 0x3C gives the PE header, and
+     * the section table follows the COFF header (20 bytes) plus the optional
+     * header,
+     * whose size is declared in the COFF header itself.
+     *
+     * The MZ/PE test was also wrong: it used && where it needed ||, so a file
+     * had to fail *both* checks to be rejected.
+ */
+    if(filesize(infd) < 0x40 || memcmp(&buffer[0], "MZ", 2) != 0)
     {
         log_message("[ERR]  Input file isn't an executable\n");
         fclose(infd);
         free(buffer);
         return -4;
     }
-    
-    data_ptr = 0, data_size = 0;
-    for(i=0x210; i < 0x1000; i+=0x28)
+
     {
-        if(strcmp((char*)&buffer[i], ".data") == 0)
+        uint32_t pe_offset = le2int(&buffer[0x3C]);
+        uint32_t sect_table, n;
+        uint16_t opt_size, num_sections;
+
+        if(pe_offset + 24 > (uint32_t)filesize(infd) ||
+           memcmp(&buffer[pe_offset], "PE\0\0", 4) != 0)
         {
-            data_ptr = le2int(&buffer[i+0x14]);
-            data_size = le2int(&buffer[i+0x10]);
-            break;
+            log_message("[ERR]  Input file isn't a PE executable\n");
+            fclose(infd);
+            free(buffer);
+            return -4;
+        }
+
+        num_sections = buffer[pe_offset + 6] | (buffer[pe_offset + 7] << 8);
+        opt_size     = buffer[pe_offset + 20] | (buffer[pe_offset + 21] << 8);
+        sect_table   = pe_offset + 24 + opt_size;
+
+        data_ptr = 0, data_size = 0;
+        for(n = 0; n < num_sections; n++)
+        {
+            i = sect_table + n*0x28;
+
+            if(i + 0x28 > (uint32_t)filesize(infd))
+                break;
+
+            /* Section names are 8 bytes, NUL-padded rather than
+             * NUL-terminated */
+            if(memcmp(&buffer[i], ".data\0\0\0", 8) == 0)
+            {
+                data_ptr = le2int(&buffer[i+0x14]); /* PointerToRawData */
+                data_size = le2int(&buffer[i+0x10]); /* SizeOfRawData */
+                break;
+            }
         }
     }
     

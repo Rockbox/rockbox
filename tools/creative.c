@@ -122,11 +122,20 @@ typedef struct
   ---------------------------------------------------------------------------
 */
 
+static const char null_key_v2[]  = "CTL:N0MAD|PDE0.DPMP.";
 static const char null_key_v3[]  = "CTL:Z3N07|PDE0.DPMP.";
 static const char null_key_v4[]  = "CTL:N0MAD|PDE0.DPFP.";
 
 static const struct device_info devices[] =
 {
+    /* Creative Zen Vision:M */
+    {"C\0r\0e\0a\0t\0i\0v\0e\0 \0Z\0e\0n\0 \0V\0i\0s\0i\0o\0n\0:\0M",             42, null_key_v2},
+    /* Creative Zen Vision:M Go! */
+    {"C\0r\0e\0a\0t\0i\0v\0e\0 \0Z\0e\0n\0 \0V\0i\0s\0i\0o\0n\0:\0M\0 \0G\0o\0!", 50, null_key_v2},
+    /* Creative Zen Vision © TL */
+    /* The "©" should be ANSI encoded or the device won't accept the firmware
+     * package. */
+    {"C\0r\0e\0a\0t\0i\0v\0e\0 \0Z\0e\0n\0 \0V\0i\0s\0i\0o\0n\0 \0\xA9\0T\0L",       46, null_key_v2},
     /* Creative ZEN V */
     {"C\0r\0e\0a\0t\0i\0v\0e\0 \0Z\0E\0N\0 \0V",                                  42, null_key_v4},
     /* Creative ZEN */
@@ -149,7 +158,21 @@ static int make_ciff_file(const unsigned char *inbuf, unsigned int length,
 {
     unsigned char key[20];
     memcpy(outbuf, "FFIC", 4);
-    int2le(length+90, &outbuf[4]);
+    /*
+     * FFIC size field = offset of the trailing NULL block, minus 8.
+     *
+     * Verified against Creative's own firmware (pfsfw14101): its FFIC field is
+     * 22632130 and its LLUN block sits at 22632138 -- exactly field + 8, delta
+     * zero. Here the NULL block starts at 0x98 + length, so the field must be
+     * 0x98 + length - 8 == length + 144.
+     *
+     * This wrote length + 90, i.e. 54 bytes short, so every CIFF produced by
+     * scramble -creative=zvm carried a malformed header. FRESC validates it
+     * and drops to Rescue Mode when it fails, which is precisely the observed
+     * behaviour on hardware: the player shows the Rescue splash and enumerates
+     * as "Creative Zen Vision:M" rather than running the loaded image.
+ */
+    int2le(length+144, &outbuf[4]);
     memcpy(&outbuf[8], "FNIC", 4);
     int2le(96, &outbuf[0xC]);
     memcpy(&outbuf[0x10], devices[device].cinf, devices[device].cinf_size);
@@ -170,7 +193,7 @@ static int make_ciff_file(const unsigned char *inbuf, unsigned int length,
     return length+0x90+0x1C+8;
 }
 
-static int elf_convert(const unsigned char *inbuf, unsigned char *outbuf)
+static int elf_convert(unsigned char *inbuf, unsigned char *outbuf)
 {
     Elf32_Ehdr *main_header;
     Elf32_Shdr *section_header;
@@ -186,11 +209,11 @@ static int elf_convert(const unsigned char *inbuf, unsigned char *outbuf)
     }
     
     startaddr = (intptr_t)outbuf;
-    
+
     for(i = 0; i < main_header->e_shnum; i++)
     {
         section_header = (Elf32_Shdr*)(inbuf+main_header->e_shoff+i*sizeof(Elf32_Shdr));
-        
+
         if( (section_header->sh_flags & SHF_WRITE || section_header->sh_flags & SHF_ALLOC
              || section_header->sh_flags & SHF_EXECINSTR) && section_header->sh_size > 0 
              && section_header->sh_type != SHT_NOBITS                                     )
@@ -217,7 +240,8 @@ static int elf_convert(const unsigned char *inbuf, unsigned char *outbuf)
     return (int)((intptr_t)outbuf - startaddr);
 }
 
-static int make_jrm_file(const unsigned char *inbuf, unsigned char *outbuf)
+static int make_jrm_file(unsigned char *inbuf, unsigned char *outbuf,
+                         int device)
 {
     int length;
 
@@ -236,6 +260,49 @@ static int make_jrm_file(const unsigned char *inbuf, unsigned char *outbuf)
         return -1;
     /* Now set the actual Total Size */
     int2le(4+length, &outbuf[0x4]);
+
+    /*
+     * Header checksum: 16-bit sum of every BLOCK header.
+     *
+     * The CreativeZVMPort wiki calls this field "a currently unknown value
+     * (can be set at 0x0000 without problems)", and this code duly left it
+     * zero. That is wrong. Creative's own player software (the decoded
+     * Hcreativeos.jrm EDOC, 7 blocks) carries 0x00009d83 here, and summing its
+     * seven 12-byte block headers as little-endian 16-bit words gives exactly
+     * 0x9d83.
+     *
+     * FRESC validates it, so a zero here fails on every image regardless of
+     * its contents -- which is precisely the observed behaviour: the player
+     * drops straight to Rescue Mode no matter what is built.
+     *
+     * Sums the 12 header bytes (Address, Length, Checksum) of each block, not
+     * the payload; the payload is already covered by each block's own
+     * checksum.
+     *
+     * Only verified on the Zen Vision:M, so only done for it; the other
+     * devices keep the zero they always had.
+ */
+    if(device == ZENVISIONM)
+    {
+        unsigned int off = 0xC;
+        unsigned int end = 0xC + (unsigned int)length;
+        unsigned int hdrsum = 0;
+
+        while(off + 12 <= end)
+        {
+            unsigned int i;
+            unsigned int blklen = le2int(&outbuf[off + 4]);
+
+            for(i = 0; i < 12; i += 2)
+                hdrsum += outbuf[off + i] | (outbuf[off + i + 1] << 8);
+
+            if(blklen == 0)
+                break;
+            off += 12 + blklen;
+        }
+
+        int2le(hdrsum & 0xFFFF, &outbuf[0x8]);
+    }
 
     return 0xC+length;
 }
@@ -281,7 +348,7 @@ int zvm_encode(const char *iname, const char *oname, int device, bool enable_cif
         printf("Out of memory!\n");
         return -1;
     }
-    length = make_jrm_file(buf, outbuf);
+    length = make_jrm_file(buf, outbuf, device);
     free(buf);
     if(length < 0)
     {
