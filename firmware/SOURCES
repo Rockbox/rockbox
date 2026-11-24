@@ -1727,6 +1727,9 @@ target/arm/s5l8702/ipodnano4g/mpeg4-nano4g.c
 #ifdef HAVE_HW_VIDEO_DISPLAY
 target/arm/s5l8702/ipodnano4g/clcd-nano4g.c
 #endif
+#ifdef HAVE_HW_SCALER2D
+target/arm/s5l8702/ipodnano4g/scaler2d-nano4g.c
+#endif
 #endif /* IPOD_NANO4G */
 
 #ifdef IPOD_6G

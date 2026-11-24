@@ -423,6 +423,7 @@
 /* PWRCON3 - 15 gates (96..110) */
 #define CLOCKGATE_H264      98
 #define CLOCKGATE_MPEG4     99
+#define CLOCKGATE_SCALER2D  100
 #define CLOCKGATE_UNK104    104     // it is used by peicore, related to 0x3880_0000
 #define CLOCKGATE_CLCD      105
 #define CLOCKGATE_UNK14_2   107
@@ -1906,6 +1907,50 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define VIC1EDGEENABLE      (*((REG32_PTR_T)(0x38e02004)))
 #define VIC1EDGECLEAR       (*((REG32_PTR_T)(0x38e0200c)))
 #endif
+/* 2-D scaler - S5L8720
+ *
+ * Memory to memory: reads a source rectangle (semi-planar YUV or RGB),
+ * scales it with separable polyphase filters (8 horizontal, 4 vertical
+ * taps, 9 half phases of 10-bit taps summing to 128, one bank for each of
+ * two filter units), converts colour with a 3x3 matrix of 12-bit
+ * coefficients (512 = 1.0) and writes the destination rectangle. */
+#if CONFIG_CPU == S5L8720
+#define SCALER2D_BASE       0x39000000
+#define SCALER2D_REG(off)   (*((REG32_PTR_T)(SCALER2D_BASE + (off))))
+
+#define SCALER2D_STATUS     SCALER2D_REG(0x00)  /* b0: idle, b1: busy */
+#define SCALER2D_CTRL       SCALER2D_REG(0x04)  /* see SCALER2D_CTRL_* */
+#define SCALER2D_IRQ_EN     SCALER2D_REG(0x08)  /* b0 */
+#define SCALER2D_IRQ_STAT   SCALER2D_REG(0x0c)  /* b0, write 1 to clear */
+#define SCALER2D_SRC_FMT    SCALER2D_REG(0x10)  /* b2:0 SCALER2D_FMT_* */
+#define SCALER2D_SRC_ADDR0  SCALER2D_REG(0x14)  /* Y or RGB plane */
+#define SCALER2D_SRC_ADDR1  SCALER2D_REG(0x18)  /* CbCr plane */
+#define SCALER2D_SRC_STRIDE SCALER2D_REG(0x1c)  /* plane 1 << 16 | plane 0 */
+#define SCALER2D_SRC_POS    SCALER2D_REG(0x20)  /* x << 16 | y */
+#define SCALER2D_SRC_SIZE   SCALER2D_REG(0x24)  /* w << 16 | h, 13 bits */
+#define SCALER2D_DST_FMT    SCALER2D_REG(0x30)
+#define SCALER2D_DST_ADDR0  SCALER2D_REG(0x34)
+#define SCALER2D_DST_ADDR1  SCALER2D_REG(0x38)
+#define SCALER2D_DST_STRIDE SCALER2D_REG(0x3c)
+#define SCALER2D_DST_SIZE   SCALER2D_REG(0x40)  /* w << 16 | h */
+#define SCALER2D_HRATIO     SCALER2D_REG(0x50)  /* src/dst, 16.16 */
+#define SCALER2D_VRATIO     SCALER2D_REG(0x54)
+/* Filter banks: 8-tap horizontal (9 phases of 4 words), then 4-tap
+ * vertical (9 phases of 2 words); word = tap 2k << 16 | tap 2k + 1 */
+#define SCALER2D_BANK0      0x060
+#define SCALER2D_BANK1      0x140
+#define SCALER2D_VTAPS_OFF  0x090
+#define SCALER2D_CSC(i)     SCALER2D_REG(0x220 + 4 * (i))   /* row major */
+
+#define SCALER2D_CTRL_START (1 << 0)
+#define SCALER2D_CTRL_B8    (1 << 8)    /* unidentified, 0 in iPod OS */
+#define SCALER2D_CTRL_B9    (1 << 9)    /* set with the BT.601 video matrix */
+
+#define SCALER2D_FMT_YUV420 0           /* Y plane + interleaved CbCr */
+#define SCALER2D_FMT_YUV422 2
+#define SCALER2D_FMT_RGB565 4
+#define SCALER2D_FMT_RGB888 6           /* 32 bits per pixel */
+#endif
 
 /* Hardware AES crypto unit - S5L8701+ */
 #if CONFIG_CPU==S5L8701
@@ -2247,6 +2292,7 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #if CONFIG_CPU == S5L8720
 #define IRQ_H264        35
 #define IRQ_MPEG4       45
+#define IRQ_SCALER2D    37
 #endif
 #define IRQ_SECBOOT     36
 #define IRQ_AES         39

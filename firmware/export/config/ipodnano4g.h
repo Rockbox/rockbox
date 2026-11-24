@@ -55,6 +55,10 @@
 #define HAVE_HW_VIDEO_DISPLAY
 #endif
 #endif
+/* 2-D scaler and colour converter at 0x39000000 */
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+#define HAVE_HW_SCALER2D
+#endif
 
 /* define this if you can invert the colours on your LCD */
 //#define HAVE_LCD_INVERT
