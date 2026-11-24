@@ -393,6 +393,11 @@ Lyre prototype 1 */
 #define BINFMT_ROCK                 0 /* Rockbox ".rock" format */
 #define BINFMT_DLOPEN               1 /* dlopen-based */
 
+/* HAVE_HW_VIDEO_DECODER: the codecs of a target's hardware video decoders
+ * (combineable bit-flags; a new codec takes the next bit) */
+#define VIDEO_H264  (1 << 0)
+#define VIDEO_MPEG4 (1 << 1)
+
 /* now go and pick yours */
 #if defined(IRIVER_H100)
 #include "config/iriverh100.h"

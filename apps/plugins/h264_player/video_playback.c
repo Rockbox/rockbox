@@ -782,9 +782,13 @@ static void video_draw_frame(const uint8_t *y, const uint8_t *cb,
                  LCD_WIDTH, LCD_HEIGHT);
 }
 
-static void video_redraw_frame(struct vpu_h264 *decoder, uint8_t *scaled,
-                               bool paused, uint32_t position_ms,
-                               uint32_t duration_ms, bool overlay_visible)
+/* The hardware H.264 decoder */
+static const struct hw_video_decoder_api *vdec;
+
+static void video_redraw_frame(struct hw_video_decoder *decoder,
+                               uint8_t *scaled, bool paused,
+                               uint32_t position_ms, uint32_t duration_ms,
+                               bool overlay_visible)
 {
     const uint8_t *frame_y;
     const uint8_t *frame_cb;
@@ -793,8 +797,8 @@ static void video_redraw_frame(struct vpu_h264 *decoder, uint8_t *scaled,
     int height;
     int stride;
 
-    rb->hw_h264->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
-                       &width, &height, &stride);
+    vdec->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
+                    &width, &height, &stride);
     video_draw_frame(frame_y, frame_cb, frame_cr, width, height, stride,
                      scaled, paused, position_ms, duration_ms,
                      overlay_visible);
@@ -808,7 +812,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     static uint32_t probe_video_sync[1];
     struct video_pool pool;
     struct video_timing timing;
-    struct vpu_h264 *decoder = NULL;
+    struct hw_video_decoder *decoder = NULL;
     struct mp4v_stsc_entry *video_stsc;
     uint32_t *video_samples;
     uint32_t *video_chunks;
@@ -862,6 +866,12 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         rb->splash(HZ * 3, "Need H.264 Baseline <= L3.0\nMax 640x480");
         goto cleanup;
     }
+    vdec = rb->get_hw_decoder(VIDEO_H264);
+    if (vdec == NULL)
+    {
+        rb->splash(HZ * 2, "H.264 decoder init failed");
+        goto cleanup;
+    }
     if (!video_tables_sane(&demux))
     {
         rb->splash(HZ * 3, "Movie tables exceed safe limit");
@@ -878,7 +888,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         &pool, demux.num_stsc * sizeof(*video_stsc), 32);
     video_sync = demux.num_stss > 0 ? video_pool_take(
         &pool, demux.num_stss * sizeof(*video_sync), 32) : NULL;
-    decoder_size = rb->hw_h264->buf_size(
+    decoder_size = vdec->buf_size(
         (demux.width + 15) & ~15, (demux.height + 15) & ~15);
     decoder_buffer = video_pool_take(&pool, decoder_size, 4096);
     read_buffer = video_pool_take(&pool, VIDEO_READ_BUFFER, 32);
@@ -921,12 +931,12 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     /* Preparation, decode, and LCD presentation need the 108 MHz bus clock.
      * Keep one boost reference from table parsing through active playback. */
     rb->splash(0, "Starting video...");
-    decoder = rb->hw_h264->open(
+    decoder = vdec->open(
         decoder_buffer, decoder_size,
         (demux.width + 15) & ~15, (demux.height + 15) & ~15);
     if (decoder == NULL ||
-        rb->hw_h264->configure(decoder, demux.codecdata,
-                           demux.codecdata_len) < 0)
+        vdec->configure(decoder, demux.codecdata,
+                        demux.codecdata_len) < 0)
     {
         rb->splash(HZ * 2, "H.264 decoder init failed");
         goto cleanup;
@@ -1022,17 +1032,16 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 sample = video_sample_for_ms(&demux, (uint32_t)target,
                                              &timing);
                 pts_ms = video_pts_ms(&demux, &timing);
-                rb->hw_h264->close(decoder);
-                decoder = rb->hw_h264->open(
+                vdec->close(decoder);
+                decoder = vdec->open(
                     decoder_buffer, decoder_size,
                     (demux.width + 15) & ~15,
                     (demux.height + 15) & ~15);
                 if (decoder == NULL ||
-                    rb->hw_h264->configure(decoder, demux.codecdata,
-                                       demux.codecdata_len) < 0)
+                    vdec->configure(decoder, demux.codecdata,
+                                    demux.codecdata_len) < 0)
                 {
                     rb->splash(HZ * 2, "H.264 seek failed");
-                    decoder = NULL;
                     goto cleanup;
                 }
                 if (have_audio)
@@ -1086,7 +1095,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             rb->splash(HZ * 2, "Video sample read failed");
             goto cleanup;
         }
-        decoded = rb->hw_h264->decode_sample(
+        decoded = vdec->decode_sample(
             decoder, read_buffer, size, demux.nalu_len_size);
         if (decoded < 0)
         {
@@ -1104,8 +1113,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             bool overlay_visible =
                 TIME_BEFORE((*rb->current_tick), overlay_until);
 
-            rb->hw_h264->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
-                               &width, &height, &stride);
+            vdec->get_frame(decoder, &frame_y, &frame_cb, &frame_cr,
+                            &width, &height, &stride);
             video_draw_frame(frame_y, frame_cb, frame_cr, width, height,
                              stride, scale_buffer, paused, pts_ms,
                              duration_ms, overlay_visible);
@@ -1130,7 +1139,7 @@ cleanup:
     if (video_fd >= 0)
         rb->close(video_fd);
     if (decoder != NULL)
-        rb->hw_h264->close(decoder);
+        vdec->close(decoder);
     rb->pcmbuf_fade(false, false);
     rb->backlight_set_timeout(rb->global_settings->backlight_timeout);
     rb->lcd_set_foreground(LCD_BLACK);

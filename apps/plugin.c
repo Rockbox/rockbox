@@ -886,8 +886,8 @@ static const struct plugin_api rockbox_api = {
     path_strip_volume,
 #endif
 
-#ifdef HAVE_HW_H264
-    &target_hw_h264_api,
+#ifdef HAVE_HW_VIDEO_DECODER
+    target_get_hw_decoder,
 #endif
 #ifdef HAVE_JPEG
     clip_jpeg_fd,

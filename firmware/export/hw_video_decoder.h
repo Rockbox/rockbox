@@ -17,31 +17,35 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-#ifndef HW_H264_H
-#define HW_H264_H
+#ifndef HW_VIDEO_DECODER_H
+#define HW_VIDEO_DECODER_H
 
 #include <stddef.h>
 #include <stdint.h>
 
-struct vpu_h264;
+struct hw_video_decoder;
 
 /* The container, audio, synchronization, and UI layers live in the plugin.
- * Only the target hardware decoder is exported by core. */
-struct hw_h264_api
+ * Only the target hardware decoders are exported by core, one structure
+ * per codec. */
+struct hw_video_decoder_api
 {
     size_t (*buf_size)(int max_w, int max_h);
-    struct vpu_h264 *(*open)(void *buf, size_t buf_size,
-                             int max_w, int max_h);
-    int (*configure)(struct vpu_h264 *decoder,
+    struct hw_video_decoder *(*open)(void *buf, size_t buf_size,
+                                     int max_w, int max_h);
+    int (*configure)(struct hw_video_decoder *decoder,
                      const uint8_t *avcc, int avcc_len);
-    int (*decode_sample)(struct vpu_h264 *decoder, const uint8_t *sample,
-                         int sample_len, int nalu_len_size);
-    void (*get_frame)(const struct vpu_h264 *decoder,
+    int (*decode_sample)(struct hw_video_decoder *decoder,
+                         const uint8_t *sample, int sample_len,
+                         int nalu_len_size);
+    void (*get_frame)(const struct hw_video_decoder *decoder,
                       const uint8_t **y, const uint8_t **cb,
                       const uint8_t **cr, int *w, int *h, int *stride);
-    void (*close)(struct vpu_h264 *decoder);
+    void (*close)(struct hw_video_decoder *decoder);
 };
 
-extern const struct hw_h264_api target_hw_h264_api;
+/* The decoder of codec (one of the VIDEO_* bits of HAVE_HW_VIDEO_DECODER),
+ * or NULL if the target has none for it */
+const struct hw_video_decoder_api *target_get_hw_decoder(int codec);
 
-#endif /* HW_H264_H */
+#endif /* HW_VIDEO_DECODER_H */

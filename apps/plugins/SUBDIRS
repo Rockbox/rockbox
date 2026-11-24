@@ -84,7 +84,7 @@ pdbox
 mpegplayer
 #endif
 
-#ifdef HAVE_HW_H264
+#ifdef HAVE_HW_VIDEO_DECODER
 h264_player
 #endif
 

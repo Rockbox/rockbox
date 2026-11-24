@@ -181,7 +181,7 @@ option from the \setting{Context Menu} (see \reference{ref:Contextmenu}).}
                           & \fname{.uni, .umx, .xm}         &   \\
         MPEG Player       & \fname{.mpg, .mpeg, .mpv, .m2v}  &   \\
     }
-    \opt{HAVE_HW_H264}{
+    \opt{HAVE_HW_VIDEO_DECODER}{
         H.264 Player      & \fname{.mp4, .m4v, .mov}          &   \\
     }
         MP3 Encoder       & \fname{.wav}                     & x \\
@@ -210,7 +210,7 @@ option from the \setting{Context Menu} (see \reference{ref:Contextmenu}).}
 
 \nopt{lowmem}{\input{plugins/mpegplayer.tex}}
 
-\opt{HAVE_HW_H264}{\input{plugins/h264_player.tex}}
+\opt{HAVE_HW_VIDEO_DECODER}{\input{plugins/h264_player.tex}}
 
 \input{plugins/mp3_encoder.tex}
 

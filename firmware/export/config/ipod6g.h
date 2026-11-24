@@ -60,7 +60,7 @@
 
 /* S5L8702 VPU-B hardware H.264 decoder. */
 #ifndef SIMULATOR
-#define HAVE_HW_H264
+#define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
 #endif
 
 /* define this if you can invert the colours on your LCD */

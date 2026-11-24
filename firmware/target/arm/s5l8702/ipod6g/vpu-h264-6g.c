@@ -682,8 +682,8 @@ size_t vpu_h264_buf_size(int max_w, int max_h)
     return sz;
 }
 
-struct vpu_h264 *vpu_h264_open(void *buf, size_t buf_size,
-                                int max_w, int max_h)
+struct hw_video_decoder *vpu_h264_open(void *buf, size_t buf_size,
+                                       int max_w, int max_h)
 {
     uint8_t *p = (uint8_t *)buf;
     struct vpu_h264 *v;
@@ -745,12 +745,13 @@ struct vpu_h264 *vpu_h264_open(void *buf, size_t buf_size,
     /* Make all cached initialization visible before the VPU uses DMA. */
     commit_dcache();
     vpub_power_on();
-    return v;
+    return (struct hw_video_decoder *)v;
 }
 
-int vpu_h264_configure(struct vpu_h264 *v,
+int vpu_h264_configure(struct hw_video_decoder *decoder,
                         const uint8_t *avcc, int avcc_len)
 {
+    struct vpu_h264 *v = (struct vpu_h264 *)decoder;
     int i, cnt, offset;
     int nalu_len_size;
     struct bs b;
@@ -999,9 +1000,11 @@ int vpu_h264_decode_nalu(struct vpu_h264 *v,
     return 0;
 }
 
-int vpu_h264_decode_sample(struct vpu_h264 *v, const uint8_t *sample,
-                           int sample_len, int nalu_len_size)
+int vpu_h264_decode_sample(struct hw_video_decoder *decoder,
+                           const uint8_t *sample, int sample_len,
+                           int nalu_len_size)
 {
+    struct vpu_h264 *v = (struct vpu_h264 *)decoder;
     struct picture_slice slices[VPU_MAX_SLICES];
     int slice_count = 0;
     int position = 0;
@@ -1043,10 +1046,11 @@ int vpu_h264_decode_sample(struct vpu_h264 *v, const uint8_t *sample,
     return slice_count > 0 ? decode_picture(v, slices, slice_count) : 0;
 }
 
-void vpu_h264_get_frame(const struct vpu_h264 *v,
+void vpu_h264_get_frame(const struct hw_video_decoder *decoder,
                         const uint8_t **y, const uint8_t **cb,
                         const uint8_t **cr, int *w, int *h, int *stride)
 {
+    const struct vpu_h264 *v = (const struct vpu_h264 *)decoder;
     int luma_offset = v->sps.crop_top * v->pic_w + v->sps.crop_left;
     int chroma_offset = (v->sps.crop_top / 2) * (v->pic_w / 2) +
                         v->sps.crop_left / 2;
@@ -1065,13 +1069,13 @@ void vpu_h264_get_frame(const struct vpu_h264 *v,
         *stride = v->pic_w;
 }
 
-void vpu_h264_close(struct vpu_h264 *v)
+void vpu_h264_close(struct hw_video_decoder *v)
 {
     if (v)
         vpub_power_off();
 }
 
-const struct hw_h264_api target_hw_h264_api = {
+static const struct hw_video_decoder_api vpu_h264_api = {
     .buf_size = vpu_h264_buf_size,
     .open = vpu_h264_open,
     .configure = vpu_h264_configure,
@@ -1079,3 +1083,8 @@ const struct hw_h264_api target_hw_h264_api = {
     .get_frame = vpu_h264_get_frame,
     .close = vpu_h264_close,
 };
+
+const struct hw_video_decoder_api *target_get_hw_decoder(int codec)
+{
+    return codec == VIDEO_H264 ? &vpu_h264_api : NULL;
+}
