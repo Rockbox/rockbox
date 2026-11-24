@@ -21,7 +21,12 @@
 #ifndef AUDIO_H
 #define AUDIO_H
 
+/* The core calls all three: main.c -> audiohw_init(), arm.c ->
+ * audiohw_start(), dma.c -> audiohw_stop(). start/stop were previously
+ * undeclared here and got away with it via implicit declaration; postinit was
+ * declared but is called from nowhere. */
 void audiohw_init(void);
-void audiohw_postinit(void);
+void audiohw_start(void);
+void audiohw_stop(void);
 
 #endif

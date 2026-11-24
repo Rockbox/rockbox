@@ -470,7 +470,7 @@ eeprom_settings.c
 drivers/rtc/rtc_pcf50606.c
 #elif (CONFIG_RTC == RTC_PCF50605)
 drivers/rtc/rtc_pcf50605.c
-#elif (CONFIG_RTC == RTC_E8564)
+#elif (CONFIG_RTC == RTC_E8564) && !defined(CREATIVE_ZVx)
 drivers/rtc/rtc_e8564.c
 #elif (CONFIG_RTC == RTC_DS1339_DS3231)
 drivers/rtc/rtc_ds1339_ds3231.c
@@ -1345,6 +1345,34 @@ target/arm/tms320dm320/mrobe-500/power-mr500.c
 target/arm/tms320dm320/mrobe-500/usb-mr500.c
 #endif
 #endif /* MROBE_500 */
+
+#ifdef CREATIVE_ZVx
+drivers/lcd-memframe.c
+target/arm/tms320dm320/creative-zvm/adc-creativezvm.c
+target/arm/tms320dm320/creative-zvm/ata-creativezvm.c
+#ifdef HAVE_BACKLIGHT
+target/arm/tms320dm320/creative-zvm/backlight-creativezvm.c
+#endif
+#ifdef HAVE_HARDWARE_CLICK
+target/arm/tms320dm320/creative-zvm/piezo-creativezvm.c
+#endif
+target/arm/tms320dm320/creative-zvm/dma-creativezvm.c
+target/arm/tms320dm320/creative-zvm/lcd-creativezvm.c
+target/arm/tms320dm320/creative-zvm/pcm-creativezvm.c
+target/arm/tms320dm320/creative-zvm/pic-creativezvm.c
+target/arm/tms320dm320/creative-zvm/power-creativezvm.c
+target/arm/tms320dm320/creative-zvm/powermgmt-creativezvm.c
+#if CONFIG_RTC
+target/arm/tms320dm320/creative-zvm/rtc-creativezvm.c
+#endif
+target/arm/tms320dm320/creative-zvm/usb-creativezvm.c
+#if CONFIG_TUNER
+target/arm/tms320dm320/creative-zvm/fmradio-i2c-creativezvm.c
+#endif
+#if (INPUT_SRC_CAPS != 0)
+target/arm/tms320dm320/creative-zvm/audio-creativezvm.c
+#endif
+#endif /* CREATIVE_ZVx */
 
 #if defined(CREATIVE_ZEN) || defined(CREATIVE_ZENXFI) || defined(CREATIVE_ZENMOZAIC) \
     || defined(CREATIVE_ZENV) || defined(CREATIVE_ZENXFISTYLE)

@@ -6,7 +6,7 @@
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
  *
- * Copyright (C) 2008 by Maurus Cuelenaere
+ * Copyright (C) 2007 by Karl Kurbjun
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -17,22 +17,21 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
- 
- #include "i2c-dm320.h"
- 
- #define I2C_ADDRESS 0x51
- 
- unsigned char* rtc_send_command(short unk1, short unk2)
- {
-    static unsigned char ret[12];
-    i2c_write(I2C_ADDRESS, (unk2 & 0xFF) | (unk << 8), 1);
-    i2c_read(I2C_ADDRESS, ret, 12);
-    return ret;
- }
 
- unsigned char* rtc_read(void)
- {
-    static unsigned char ret[12];
-    i2c_read(I2C_ADDRESS, ret, 12);
-    return ret;
- }
+#ifndef LCD_TARGET_H
+#define LCD_TARGET_H
+
+void lcd_set_direct_fb(bool yes);
+bool lcd_get_direct_fb(void);
+
+/* Direct FB access disables regular updates */
+#define lcd_write_enabled() \
+    ({ lcd_on && !lcd_get_direct_fb(); })
+
+/* Very strange functions */
+#define LCD_OPTIMIZED_UPDATE
+#define LCD_OPTIMIZED_UPDATE_RECT
+
+#define LCD_FRAMEBUF_ADDR(col, row) ((fb_data *)FRAME + (row)*LCD_WIDTH + (col))
+
+#endif /* LCD_TARGET_H */

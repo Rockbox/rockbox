@@ -162,6 +162,10 @@ bool dbg_ports(void)
 
         if (button == BUTTON_POWER)
             done=true;
+#ifdef CREATIVE_ZVx
+        if (button == BUTTON_BACK)  /* the power key is a long press here */
+            done = true;
+#endif
 
 #if defined(MROBE_500)
         lcd_puts(0, line++, "[USB Information]");

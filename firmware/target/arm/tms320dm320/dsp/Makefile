@@ -15,27 +15,48 @@ LDFLAGS = -w
 
 OBJDIR=./build
 
-OBJS = arm.obj main.obj vectors.obj dma.obj tsc2100.obj
+OBJS = arm.obj main.obj vectors.obj dma.obj
+
+ifeq ($(findstring -DCREATIVE_ZV,$(TARGET)), -DCREATIVE_ZV)
+OBJS += aic23.obj
+IMAGE = dsp-image-creativezvm.h
+# ZVM: let the sources see the target (arm.h defaults ZVM_ARM_PUSH on it).
+# Separate from CFLAGS so a command-line CFLAGS cannot drop it.
+ZVFLAGS = -dCREATIVE_ZVM
+else
+OBJS += tsc2100.obj
+IMAGE = dsp-image.h
+endif
+
+# The aic23 and tsc2100 builds are different firmwares for different codecs and
+# must not overwrite each other -- dsp-target.h picks the right one per target.
+# Previously both wrote dsp-image.h, so only one variant could exist in tree.
+
+# lnk500 needs to find rts500.lib. Either set C_DIR to the CGT lib directory or
+# pass its path here, e.g. LDFLAGS="-w -i /path/to/ti-cgt/lib".
+PYTHON ?= python3
 
 OBJS := $(patsubst %.obj, $(OBJDIR)/%.obj, $(OBJS))
 
-all: dsp-image.h
+all: $(IMAGE)
 
 clean:
 	$(call PRINTS,cleaning DSP firmware)rm -f $(OBJS) $(OBJDIR)/dsp-image.out $(OBJDIR)/dsp-image.xml
 	rmdir $(OBJDIR)
 
-dsp-image.h: $(OBJS) linker.cmd
+$(IMAGE): $(OBJS) linker.cmd
 	$(call PRINTS,LNK500 dsp-image.out)lnk500 $(LDFLAGS) -o $(OBJDIR)/dsp-image.out $^
-	$(call PRINTS,OFD500+XML2H $(@F))ofd500 -x -o /dev/stdout $(OBJDIR)/dsp-image.out | python xml2h.py $(OBJDIR)/dsp-image.xml > $@
+	$(call PRINTS,OFD500+XML2H $(@F))ofd500 -x -o /dev/stdout \
+	$(OBJDIR)/dsp-image.out | $(PYTHON) xml2h.py \
+	$(OBJDIR)/dsp-image.xml > $@
 
 $(OBJDIR)/%.obj: %.asm
 	$(SILENT)mkdir -p $(dir $@)
-	$(call PRINTS,CL500 $<)$(CC) $(CFLAGS) -fr $(dir $@) $<
+	$(call PRINTS,CL500 $<)$(CC) $(CFLAGS) $(ZVFLAGS) -fr $(dir $@) $<
 
 $(OBJDIR)/%.obj: %.c
 	$(SILENT)mkdir -p $(dir $@)
-	$(call PRINTS,CL500 $<)$(CC) $(CFLAGS) -fr $(dir $@) $<
+	$(call PRINTS,CL500 $<)$(CC) $(CFLAGS) $(ZVFLAGS) -fr $(dir $@) $<
 
 $(OBJDIR)/arm.obj: arm.c arm.h registers.h ipc.h
 

@@ -19,6 +19,11 @@
  *
  ****************************************************************************/
 
+#if defined(HAVE_DEBUG)
+#include <stdarg.h>   /* va_list for debugf() -- the HAVE_DEBUG build never
+                       * compiled */
+#include <stdio.h>    /* vsnprintf */
+#endif
 #include "arm.h"
 #include "registers.h"
 #include "ipc.h"
@@ -34,13 +39,34 @@ static int acked;
 interrupt void handle_int0(void) {
     IFR = 1;
     int0_count++;
+#if defined(ZVM_DSP_PULSES) || defined(ZVM_DSP_DELAY)
+    if (dma0_stopped == 0) zvm_pulse();   /* pulse A: start message received */
+#endif
     
 #if defined(HAVE_DEBUG)
     acked = 1;
 #endif
 
     waiting = 0;
-    
+
+#ifdef ZVM_ARM_PUSH
+    /* ARM pre-filled data[]; INT0 only starts or stops the serial DMA. */
+    if (dma0_stopped == 0)
+    {
+        if (!(DMPREC & 0x01))
+        {
+            DMPREC |= 1;
+            audiohw_start();
+        }
+    }
+    else
+    {
+        DMPREC &= 0xFFFE;
+        audiohw_stop();
+    }
+    return;
+#endif
+
     if(dma0_stopped==0)
     {
         if(!(DMPREC&0x01))
@@ -48,9 +74,11 @@ interrupt void handle_int0(void) {
             /* Give the HPIB access to refill first */
             rebuffer();
             
+#ifndef ZVM_DSP_NO_MCBSP
             /* Start the MCBSP DMA */
             DMPREC |= 1;
             audiohw_start();
+#endif /* ZVM_DSP_NO_MCBSP: test build -- SDRAM copy only, no serial output */
         }
         else
         {
@@ -92,6 +120,19 @@ void debugf(const char *fmt, ...) {
     waitack();
 
     acked = 2;
+}
+#endif
+
+#if defined(ZVM_DSP_PULSES) || defined(ZVM_DSP_DELAY) || \
+    defined(ZVM_DSP_PULSE_D)
+/* one ARM interrupt then a pause so the ARM counts each pulse separately */
+void zvm_pulse(void)
+{
+    volatile unsigned short d;
+#ifndef ZVM_DSP_DELAY
+    int_arm();
+#endif
+    for (d = 0; d < 30000; d++) ;
 }
 #endif
 

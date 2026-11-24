@@ -38,7 +38,7 @@ def descendAll(root, tagname):
 
 
 def descend(root, tagname):
-    return descendAll(root, tagname).next()
+    return next(descendAll(root, tagname))
 
 
 def getTagText(root, tagname):

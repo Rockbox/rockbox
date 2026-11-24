@@ -28,7 +28,11 @@
 #include "fmradio.h"
 #include "fmradio_i2c.h" /* physical interface driver */
 
-#if defined(CREATIVE_ZENMOZAIC) || defined(CREATIVE_ZEN) || defined(CREATIVE_ZENXFI)
+/* CREATIVE_ZVx covers the Zen Vision:M and Zen Vision, which carry a
+ * TEA5761UK -- already handled below by chip-id detection -- at the same
+ * address as the other Creative players. */
+#if defined(CREATIVE_ZENMOZAIC) || defined(CREATIVE_ZEN) || \
+    defined(CREATIVE_ZENXFI)   || defined(CREATIVE_ZVx)
 #define I2C_ADR 0x20
 #else
 #define I2C_ADR 0x22

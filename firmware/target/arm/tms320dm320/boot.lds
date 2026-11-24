@@ -17,6 +17,15 @@ STARTUP(target/arm/tms320dm320/crt0.o)
 #define IRAMORIG    0x00000000
 #define IRAMSIZE    0x4000
 
+#ifdef CREATIVE_ZVx
+/* Everything that would live in IRAM except the vectors goes to a second
+ * window, so that crt0.S does not clobber the low IRAM that the original
+ * firmware's own start-up expects to find intact. */
+#define IRAM_RUN    IRAM2
+#else
+#define IRAM_RUN    IRAM
+#endif
+
 #define FLASHORIG   0x00100000
 
 #ifdef SANSA_CONNECT
@@ -31,11 +40,68 @@ STARTUP(target/arm/tms320dm320/crt0.o)
 #define FLASHMEMORIG  0x00120010
 /* Kernel partition is 2 M, srr header is 16 bytes, sig is 2048 bytes */
 #define FLASHMEMSIZE  0x001FF7F0
+#elif defined(CREATIVE_ZVx)
+/*
+ * The Zen Vision:M / Zen Vision bootloader is not flashed. It is stored in
+ * the minifs partition as Hjukebox2.jrm, and the original firmware's FRESC
+ * loader copies each ELF section to the address the section declares (see
+ * elf_convert() in tools/creative.c) and then jumps to 0x0. Linking code into
+ * the flash-mapped region, as the mrobe-500 and sansa-connect do, would ask
+ * FRESC to write into flash, which it cannot do, so everything is linked
+ * into RAM:
+ *
+ * - the code and read-only data at ZVM_LOAD_BASE, above the buffer
+ *   (0x00A00000) that main() reads the firmware images into;
+ * - .vectors at 0x0; crt0.S uses LONG_VECTORS (absolute `.word _start`
+ *   entries rather than relative branches), so they reach _start wherever it
+ *   is linked;
+ * - .data/.bss in their own region at ZVM_DRAM_BASE, away from those
+ *   buffers: the full bootloader main() needs about 640KB of .bss.
+ */
+#define FLASHSIZE      0x00800000
+#define ZVM_LOAD_BASE  0x01000000
+#define ZVM_CODESIZE   0x00080000            /* 512 KB; the image is ~30 KB */
+#define FLASHMEMORIG   ZVM_LOAD_BASE
+#define FLASHMEMSIZE   ZVM_CODESIZE
+#define ZVM_DRAM_BASE  0x02000000
+#define ZVM_DRAM_SIZE  0x00400000            /* 4MB: about 640KB needed */
+/* the LCD buffer and page table go at the tail of that DRAM region */
+#undef LCD_BEGIN
+#define LCD_BEGIN      (ZVM_DRAM_BASE + ZVM_DRAM_SIZE - LCD_TTB_AREA)
 #else
 /* On targets other than Sansa Connect use whole flash for bootloader */
 #define FLASHSIZE     0x00800000
 #define FLASHMEMORIG   FLASHORIG
 #define FLASHMEMSIZE   FLASHSIZE
+#endif
+
+#ifdef CREATIVE_ZVx
+#define BL_DRAMORIG   ZVM_DRAM_BASE
+#define BL_DRAMSIZE   ZVM_DRAM_SIZE
+#else
+#define BL_DRAMORIG   DRAMORIG
+#define BL_DRAMSIZE   DRAMSIZE
+#endif
+
+/*
+ * Load address (LMA) handling.
+ *
+ * Normally .vectors/.data/.iram are stored in flash (AT> FLASH) and copied to
+ * their run addresses by crt0.S (_vectorscopy -> _vectorsstart, _dramcopy ->
+ * _dramstart, _iramcopy -> _iramstart). That works when the whole image is
+ * burned to flash, because the LMA bytes physically exist.
+ *
+ * On the Zen Vision:M the image is not flashed: tools/creative.c's
+ * elf_convert() walks the ELF section headers and emits each section at its
+ * sh_addr (the VMA). The LMA copies are never emitted, so crt0.S would copy
+ * uninitialised memory over the vector table, .data and .iram right after
+ * FRESC had loaded them correctly. Keeping LMA == VMA makes those copies
+ * harmless self-copies.
+ */
+#ifdef CREATIVE_ZVx
+#define LOAD_AT_FLASH   /* LMA == VMA; see above */
+#else
+#define LOAD_AT_FLASH   AT> FLASH
 #endif
 
 PRO_STACK_SIZE =  0x2000;
@@ -44,8 +110,11 @@ FIQ_STACK_SIZE =  0x400;
 
 MEMORY
 {
-   DRAM : ORIGIN = DRAMORIG, LENGTH = DRAMSIZE
+   DRAM : ORIGIN = BL_DRAMORIG, LENGTH = BL_DRAMSIZE
    IRAM : ORIGIN = IRAMORIG, LENGTH = IRAMSIZE
+#ifdef CREATIVE_ZVx
+   IRAM2 : ORIGIN = 0x01100000, LENGTH = 0x4000
+#endif
    FLASH : ORIGIN = FLASHMEMORIG, LENGTH = FLASHMEMSIZE
 }
 
@@ -63,7 +132,7 @@ SECTIONS
         _vectorsstart = .;
         KEEP(*(.vectors))
         _vectorsend = .;
-    } > IRAM AT> FLASH
+    } > IRAM LOAD_AT_FLASH
     _vectorscopy = LOADADDR(.vectors);
 
     /* crt0.S initialization */
@@ -105,7 +174,7 @@ SECTIONS
         _dramstart = .;
         *(.data*)
         _dramend = .;
-    } > DRAM AT> FLASH
+    } > DRAM LOAD_AT_FLASH
     _dramcopy = LOADADDR(.data);
 
  	.bss (NOLOAD) :
@@ -125,7 +194,7 @@ SECTIONS
         *(.irodata*)
         *(.idata*)
         _iramend = .;
-    } > IRAM AT> FLASH
+    } > IRAM_RUN LOAD_AT_FLASH
 
     _iramcopy = LOADADDR(.iram);
 
@@ -135,7 +204,7 @@ SECTIONS
         _ibss_start = .;
         *(.ibss*)
         _ibss_end = .;
-    } > IRAM
+    } > IRAM_RUN
 
     /* Program stack space */
     .pro_stack (NOLOAD):
@@ -147,7 +216,7 @@ SECTIONS
         . += PRO_STACK_SIZE;
         _pro_stack_start = .;
         stackend = .;          /* Variable for tread.c */
-    } > IRAM
+    } > IRAM_RUN
 
     /* IRQ stack space */
     .irq_stack (NOLOAD):
@@ -156,7 +225,7 @@ SECTIONS
         _irq_stack_end = .;
         . += IRQ_STACK_SIZE;
         _irq_stack_start = .;
-    } > IRAM
+    } > IRAM_RUN
 
     /* FIQ stack space */
     .fiq_stack (NOLOAD):
@@ -165,7 +234,7 @@ SECTIONS
         _fiq_stack_end = .;
         . += FIQ_STACK_SIZE;
         _fiq_stack_start = .;
-    } > IRAM
+    } > IRAM_RUN
 
 #ifdef MROBE_500
     .ttbtable LCD_BEGIN (NOLOAD) :

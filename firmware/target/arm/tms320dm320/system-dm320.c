@@ -26,6 +26,9 @@
 #include "system-arm.h"
 #include "spi.h"
 #include "i2c.h"
+#ifdef CREATIVE_ZVx
+#include "dma-target.h"
+#endif
 #ifdef MROBE_500
 #include "usb-mr500.h"
 #endif
@@ -189,7 +192,32 @@ void system_exception_wait(void)
 #ifdef SANSA_CONNECT
     while (1); /* Holding power button for a while makes avr system reset */
 #endif
+#ifdef CREATIVE_ZVx
+    /* Returning here made the Zen Vision:M reboot at once, so a panic or
+     * crash screen could not be read. Stay on the message; a power-cycle (or
+     * the PIC's own long-press reset) gets out. */
+    while (1);
+#endif
 }
+
+#ifdef CREATIVE_ZVx
+/* The original firmware's boot code leaves the AXL (coprocessor bus) clock in
+ * bypass, on the 27 MHz input. At that speed DSP transfers to and from SDRAM
+ * lose words. Run it from PLLB / 2 instead, in the original firmware's order:
+ * source and divider are changed only while the clock is bypassed. */
+static void zvm_axl_clock_init(void)
+{
+    if (IO_CLK_PLLB & 0x1000)       /* PLLB powered down: stay in bypass */
+        return;
+    IO_CLK_BYP |= 0x1000;
+    asm volatile("nop\n nop");
+    IO_CLK_SEL2 |= 0x1000;                              /* AXL from PLLB */
+    IO_CLK_DIV1 = (IO_CLK_DIV1 & ~0x1F00) | (1 << 8);   /* divide by 2 */
+    IO_CLK_BYP &= ~0x1000;
+    asm volatile("nop\n nop");
+    IO_CLK_MOD1 |= CLK_MOD1_CPBUS;
+}
+#endif
 
 void system_init(void)
 {
@@ -228,6 +256,9 @@ void system_init(void)
                     CLK_MOD0_AHB  | CLK_MOD0_BUSC | CLK_MOD0_ARM;
     IO_CLK_MOD1 =   CLK_MOD1_CPBUS;
     IO_CLK_MOD2 =   CLK_MOD2_GIO;
+#ifdef CREATIVE_ZVx
+    zvm_axl_clock_init();
+#endif
 
 #if 0
     if (IO_BUSC_REVR == REVR_ES11)
@@ -364,6 +395,10 @@ void system_init(void)
      * can charge.
      */
     IO_GIO_BITCLR2 = 0x0001;
+#endif
+
+#ifdef CREATIVE_ZVx
+    dma_init();
 #endif
 
 #ifdef SANSA_CONNECT

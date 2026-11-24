@@ -21,6 +21,13 @@
 
 #ifndef ARM_H
 #define ARM_H
+
+/* The ARM writes PCM into data[]; the DSP's own SDRAM copy never completes on
+ * this player. -dZVM_NO_ARM_PUSH restores the original DEMAC path. */
+#if defined(CREATIVE_ZVM) && !defined(ZVM_NO_ARM_PUSH) \
+    && !defined(ZVM_ARM_PUSH)
+#define ZVM_ARM_PUSH
+#endif
 #include "registers.h"
 
 extern volatile struct ipc_message status;
@@ -28,5 +35,6 @@ extern volatile struct ipc_message status;
 void debugf(const char *fmt, ...);
 
 void int_arm(void);
+void zvm_pulse(void);
 
 #endif

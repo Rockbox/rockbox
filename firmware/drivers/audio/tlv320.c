@@ -49,7 +49,11 @@ static int vol_tenthdb2hw(int db)
 }
 
 /* local functions and definations */
+#ifndef CREATIVE_ZVx
 #define TLV320_ADDR 0x34
+#else
+#define TLV320_ADDR 0x1A
+#endif
 
 static struct tlv320_info
 {
@@ -128,7 +132,19 @@ void audiohw_init(void)
     audiohw_mute(true);
     tlv320_write_reg(REG_AAP, AAP_DAC | AAP_MICM);
     tlv320_write_reg(REG_DAP, 0x00);  /* No deemphasis */
+#ifndef CREATIVE_ZVx
     tlv320_write_reg(REG_DAIF, DAIF_IWL_16 | DAIF_FOR_I2S);
+#elif !defined(BOOTLOADER)
+    /* The DSP side (dsp/aic23.c) sets its McBSP to take frame sync and bit
+     * clock from outside, so the codec must generate them, i.e. be the
+     * master. The McBSP sends one 32-bit word per frame (left16 + right16),
+     * so the codec is set to 16-bit DSP mode; with 32-bit words it took the
+     * whole word as the left sample and read the idle line as the right one
+     * (distorted, noisy). */
+    tlv320_write_reg(REG_DAIF, DAIF_MS | DAIF_IWL_16 | DAIF_FOR_DSP);
+#else
+    tlv320_write_reg(REG_DAIF, DAIF_IWL_32 | DAIF_FOR_DSP);
+#endif
     tlv320_write_reg(REG_DIA, DIA_ACT);
     audiohw_set_frequency(-1); /* default */
 }
@@ -161,7 +177,13 @@ void audiohw_set_frequency(int fsel)
     {
         HW_HAVE_11_([HW_FREQ_11] = (0x8 << 2) | SRC_CLKIN,)
         HW_HAVE_22_([HW_FREQ_22] = (0x8 << 2) | SRC_CLKIN,)
+#ifndef BOOTLOADER
+        /* as in the original firmware: SRC = 0x23, USB clock mode (12 MHz
+         * MCLK), SR 1000 + BOSR = 44.1 kHz */
+        HW_HAVE_44_([HW_FREQ_44] = (0x8 << 2) | SRC_BOSR | SRC_USB,)
+#else
         HW_HAVE_44_([HW_FREQ_44] = (0x8 << 2),)
+#endif
         HW_HAVE_88_([HW_FREQ_88] = (0xf << 2),)
     };
 
@@ -286,6 +308,18 @@ void audiohw_disable_recording(void)
     tlv320_write_reg(REG_PC, value_pc);
 }
 
+#endif /* HAVE_RECORDING */
+
+/*
+ * audiohw.h declares this for HAVE_RECORDING *or* HAVE_FMRADIO_IN, but it was
+ * only compiled under HAVE_RECORDING -- so a target with FM input and no
+ * recording got a declaration with no definition and failed at link. The Zen
+ * Vision:M is the first TLV320 target in that configuration, which is why it
+ * never surfaced. Guard widened to match the header.
+ *
+ * Purely additive: targets defining HAVE_RECORDING are unaffected.
+ */
+#if defined(HAVE_RECORDING) || defined(HAVE_FMRADIO_IN)
 void audiohw_set_monitor(bool enable)
 {
     unsigned value_aap, value_pc;
@@ -305,4 +339,4 @@ void audiohw_set_monitor(bool enable)
     tlv320_write_reg(REG_AAP, value_aap);
     tlv320_write_reg(REG_PC,  value_pc);
 }
-#endif /* HAVE_RECORDING */
+#endif /* HAVE_RECORDING || HAVE_FMRADIO_IN */

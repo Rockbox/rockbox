@@ -32,7 +32,12 @@
 #pragma DATA_SECTION (data, ".dma")
 
 /* This is the "data" buffer on the DSP side used for SARAM to McBSP (IIS) */
+#ifdef ZVM_ARM_PUSH
+/* global so the ARM gets its address (_data) in the image header */
+signed short            data[DSP_BUFFER_SIZE];
+#else
 static signed short     data[DSP_BUFFER_SIZE];
+#endif
 
 /* These two describe the location of the buffer on the ARM (set in DSPHINT) */
 volatile unsigned short sdem_addrh;
@@ -68,6 +73,24 @@ volatile short waiting;
  *  buffer sizes are needed the code on the ARM side needs to be changed to 
  *  update a full long.
  */
+#ifdef ZVM_ARM_PUSH
+/* the DEMAC (SDRAM->SARAM copy) never completes on this player
+ *, so the ARM writes the samples into data[] itself over the HPIB.
+ * Here we only ask it to fill the half-buffer the McBSP DMA just released. */
+void rebuffer(void)
+{
+    if (dma0_stopped)
+    {
+        DMPREC &= 0xFFFE;
+        audiohw_stop();
+        return;
+    }
+    status.msg = MSG_REFILL;
+    status.payload.refill.topbottom = dma0_unlocked;   /* word offset in
+                                                        * data[] */
+    int_arm();
+}
+#else
 void rebuffer(void)
 {
     unsigned long sdem_addr;
@@ -143,10 +166,17 @@ void rebuffer(void)
         status.payload.refill._DSP_ADDRH = DSP_ADDRH;
         status.payload.refill._DSP_ADDRL = DSP_ADDRL;
 
+#if defined(ZVM_DSP_PULSES) || defined(ZVM_DSP_DELAY)
+        zvm_pulse();   /* pulse B: about to trigger the DEMAC */
+#endif
         /* Start the demac transfer */
         DMA_TRG = 1;
+#if defined(ZVM_DSP_PULSES) || defined(ZVM_DSP_DELAY)
+        zvm_pulse();   /* pulse C: trigger write returned */
+#endif
     }
 }
+#endif /* ZVM_ARM_PUSH */
 
 /* This interupt handler is for the SARAM (on DSP) to McBSP IIS DMA transfer.
  * It interupts at 1/2 empty and empty so that we can start filling a new buffer
@@ -180,6 +210,10 @@ interrupt void handle_dma0(void)
  *  buffer is not full. */
 interrupt void handle_dmac(void) {
     IFR         = 1 << 11; /* Clear interrupt */
+#if defined(ZVM_DSP_PULSES) || defined(ZVM_DSP_DELAY) || \
+    defined(ZVM_DSP_PULSE_D)
+    zvm_pulse();   /* pulse D: DEMAC copy completed */
+#endif
 
     /* dsp_level and sdem_level are in bytes */
     dsp_level   += last_size;

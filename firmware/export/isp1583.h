@@ -23,36 +23,74 @@
 #include "dm320.h"
 
 /* General purpose memory region #2 */
+#ifdef CREATIVE_ZVx
+/* the ISP sits on a 16-bit EMIF bus; Creative's driver accesses every
+ * register with 16-bit STRH/LDRH. Byte (STRB) writes here never reached the
+ * endpoint-index / control-function registers (replies never sent). */
+#define ISP1583_REG8                unsigned short
+#else
+#define ISP1583_REG8                unsigned char
+#endif
 #define ISP1583_IOBASE              0x60FFC000
 
-#define ISP1583_INIT_ADDRESS        (*((volatile unsigned char*)(ISP1583_IOBASE+0x0))) //char
-#define ISP1583_INIT_MODE           (*((volatile unsigned short*)(ISP1583_IOBASE+0xC*2)))
-#define ISP1583_INIT_INTCONF        (*((volatile unsigned char*)(ISP1583_IOBASE+0x10*2))) //char
-#define ISP1583_INIT_OTG            (*((volatile unsigned char*)(ISP1583_IOBASE+0x12*2))) //char
-#define ISP1583_INIT_INTEN_A        (*((volatile unsigned short*)(ISP1583_IOBASE+0x14*2)))
-#define ISP1583_INIT_INTEN_B        (*((volatile unsigned short*)(ISP1583_IOBASE+0x14*2+4)))
+#define ISP1583_INIT_ADDRESS \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x0))) /* char */
+#define ISP1583_INIT_MODE \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0xC*2)))
+#define ISP1583_INIT_INTCONF \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x10*2))) /* char */
+#define ISP1583_INIT_OTG \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x12*2))) /* char */
+#define ISP1583_INIT_INTEN_A \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x14*2)))
+#define ISP1583_INIT_INTEN_B \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x14*2+4)))
 #define ISP1583_INIT_INTEN_READ     (unsigned long)( (ISP1583_INIT_INTEN_A & 0xFFFF) | ((ISP1583_INIT_INTEN_B & 0xFFFF) << 16) )
 /* Data flow registers */
-#define ISP1583_DFLOW_EPINDEX       (*((volatile unsigned char*)(ISP1583_IOBASE+0xC2*2))) //char
-#define ISP1583_DFLOW_CTRLFUN       (*((volatile unsigned char*)(ISP1583_IOBASE+0x28*2))) //char
-#define ISP1583_DFLOW_DATA          (*((volatile unsigned short*)(ISP1583_IOBASE+0x20*2)))
-#define ISP1583_DFLOW_BUFLEN        (*((volatile unsigned short*)(ISP1583_IOBASE+0x1C*2)))
-#define ISP1583_DFLOW_BUFSTAT       (*((volatile unsigned char*)(ISP1583_IOBASE+0x1E*2))) //char
-#define ISP1583_DFLOW_MAXPKSZ       (*((volatile unsigned short*)(ISP1583_IOBASE+0x04*2)))
-#define ISP1583_DFLOW_EPTYPE        (*((volatile unsigned short*)(ISP1583_IOBASE+0x08*2)))
+#ifdef CREATIVE_ZVx
+/* the Endpoint Index register is at 0x2C on the ISP1582/3. With any other
+ * address, replies go to whatever endpoint is current and never leave the
+ * chip. */
+#define ISP1583_DFLOW_EPINDEX \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x2C*2))) /* char */
+#else
+#define ISP1583_DFLOW_EPINDEX \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0xC2*2))) /* char */
+#endif
+#define ISP1583_DFLOW_CTRLFUN \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x28*2))) /* char */
+#define ISP1583_DFLOW_DATA \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x20*2)))
+#define ISP1583_DFLOW_BUFLEN \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x1C*2)))
+#define ISP1583_DFLOW_BUFSTAT \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x1E*2))) /* char */
+#define ISP1583_DFLOW_MAXPKSZ \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x04*2)))
+#define ISP1583_DFLOW_EPTYPE \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x08*2)))
 /* DMA registers */
-#define ISP1583_DMA_ENDPOINT        (*((volatile unsigned char*)(ISP1583_IOBASE+0x58*2)))
+#define ISP1583_DMA_ENDPOINT \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x58*2)))
 /* General registers */
-#define ISP1583_GEN_INT_A           (*((volatile unsigned short*)(ISP1583_IOBASE+0x18*2)))
-#define ISP1583_GEN_INT_B           (*((volatile unsigned short*)(ISP1583_IOBASE+0x18*2+4)))
+#define ISP1583_GEN_INT_A \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x18*2)))
+#define ISP1583_GEN_INT_B \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x18*2+4)))
 #define ISP1583_GEN_INT_READ        (unsigned long)( (ISP1583_GEN_INT_A & 0xFFFF) | ((ISP1583_GEN_INT_B & 0xFFFF) << 16))
-#define ISP1583_GEN_CHIPID_A        (*((volatile unsigned short*)(ISP1583_IOBASE+0x70*2)))
-#define ISP1583_GEN_CHIPID_B        (*((volatile unsigned char*)(ISP1583_IOBASE+0x70*2+4))) //char
+#define ISP1583_GEN_CHIPID_A \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x70*2)))
+#define ISP1583_GEN_CHIPID_B \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x70*2+4))) /* char */
 #define ISP1583_GEN_CHIPID          (unsigned long)( (ISP1583_GEN_CHIPID_A & 0xFFFF) | ((ISP1583_GEN_CHIPID_B & 0xFFFF) << 16) )
-#define ISP1583_GEN_FRAMEN0         (*((volatile unsigned short*)(ISP1583_IOBASE+0x74*2)))
-#define ISP1583_GEN_SCRATCH         (*((volatile unsigned short*)(ISP1583_IOBASE+0x78*2)))
-#define ISP1583_GEN_UNLCKDEV        (*((volatile unsigned short*)(ISP1583_IOBASE+0x7C*2)))
-#define ISP1583_GEN_TSTMOD          (*((volatile unsigned char*)(ISP1583_IOBASE+0x84*2))) //char
+#define ISP1583_GEN_FRAMEN0 \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x74*2)))
+#define ISP1583_GEN_SCRATCH \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x78*2)))
+#define ISP1583_GEN_UNLCKDEV \
+        (*((volatile unsigned short*)(ISP1583_IOBASE+0x7C*2)))
+#define ISP1583_GEN_TSTMOD \
+        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x84*2))) /* char */
 
 #define EN_INT_CPU_TARGET           IO_INTC_EINT1 |= INTR_EINT1_EXT7
 #define DIS_INT_CPU_TARGET          IO_INTC_EINT1 &= ~INTR_EINT1_EXT7
@@ -172,7 +210,17 @@
 
 #define INT_EP_MASK                 ( INT_IEP0RX | INT_IEP0TX | INT_IEP1RX | INT_IEP1TX | INT_IEP2RX | INT_IEP2TX | INT_IEP3RX | INT_IEP3TX | INT_IEP4RX | INT_IEP4TX | INT_IEP5RX | INT_IEP5TX | INT_IEP6RX | INT_IEP6TX | INT_IEP7RX | INT_IEP7TX )
 
+#ifdef CREATIVE_ZVx
+/* no EP0RX/EP0TX interrupts. EP0 replies are sent synchronously from the USB
+ * thread, which polls the EP0TX bit itself (isp1583.c zvm_ep0_send). With the
+ * interrupt enabled, usb_drv_int() takes and clears that bit first and the
+ * thread times out. */
+#define STANDARD_INTEN ( INIT_INTEN_IEBRST | INIT_INTEN_IEHS_STA | \
+        INT_IESUSP | INT_IERESM | \
+        INIT_INTEN_IEVBUS | INIT_INTEN_IEP0SETUP )
+#else
 #define STANDARD_INTEN              ( INIT_INTEN_IEBRST | INIT_INTEN_IEHS_STA | INT_IESUSP | INT_IERESM | INIT_INTEN_IEVBUS | INIT_INTEN_IEP0SETUP | INIT_INTEN_IEP0RX | INIT_INTEN_IEP0TX )
+#endif
 #define STANDARD_INIT_MODE          ( INIT_MODE_CLKAON | INIT_MODE_GLINTENA )
 
 #define IRAM_ATTR __attribute__ ((section(".icode")))

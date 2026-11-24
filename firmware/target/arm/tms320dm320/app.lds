@@ -24,9 +24,21 @@ STARTUP(target/arm/tms320dm320/crt0.o)
 #define DTCMORIG        0x00020000
 #define DTCMSIZE        0x4000
 
+/* Same LMA == VMA rule as boot.lds (see the long comment there). On the Zen
+ * Vision:M nothing is flashed: the image is an EDOC block list made from each
+ * ELF section's sh_addr (the VMA), so the "AT> DRAM" load copies of .vectors
+ * and .iram are never written anywhere, and crt0.S would copy uninitialised
+ * RAM over the vectors at 0x0 and over .iram. With LMA == VMA those copies
+ * are harmless self-copies. */
+#ifdef CREATIVE_ZVx
+#define LOAD_AT_DRAM
+#else
+#define LOAD_AT_DRAM    AT> DRAM
+#endif
+
 PRO_STACK_SIZE =  0x2000;
 IRQ_STACK_SIZE =  0x600;
-FIQ_STACK_SIZE =  0x400;
+FIQ_STACK_SIZE =  0x400; /* the DSPHINT FIQ needs ~136 bytes on the ZVM */
 
 MEMORY
 {
@@ -59,7 +71,7 @@ SECTIONS
         _vectorsstart = .;
         KEEP(*(.vectors));
         _vectorsend = .;
-    } > ITCM AT> DRAM
+    } > ITCM LOAD_AT_DRAM
 
     _vectorscopy = LOADADDR(.vectors);
 
@@ -99,7 +111,7 @@ SECTIONS
         *(.irodata*)
         *(.idata*)
         _iramend = .;
-    } > ITCM AT> DRAM
+    } > ITCM LOAD_AT_DRAM
 
     _iramcopy = LOADADDR(.iram);
 

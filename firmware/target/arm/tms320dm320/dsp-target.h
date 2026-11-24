@@ -32,8 +32,19 @@ struct dsp_section {
 
 #define dsp_message (*(volatile struct ipc_message *)&DSP_(_status))
 
-/* Must define struct dsp_section before including the image. */
+/* Must define struct dsp_section before including the image.
+ *
+ * The DSP core (arm.c, main.c, dma.c, vectors.asm) is shared, but the
+ * codec-facing half is not: dsp/aic23.c configures the McBSP for the Zen
+ * Vision:M's TLV320AIC23 in 32-bit DSP format, while dsp/tsc2100.c serves
+ * mrobe-500 and sansa-connect. dsp/Makefile selects one at build time, so the
+ * two cannot share a generated image. Both headers use the same DSP_IMAGE
+ * include guard, so exactly one must be included. */
+#ifdef CREATIVE_ZVx
+#include "dsp/dsp-image-creativezvm.h"
+#else
 #include "dsp/dsp-image.h"
+#endif
 
 void dsp_wake(void);
 void dsp_load(const struct dsp_section *im);

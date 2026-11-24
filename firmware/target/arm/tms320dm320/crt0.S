@@ -89,10 +89,12 @@ _start:
      * of the "ARM Architecture Reference Manual".
      */
     msr     cpsr, #0xd3
-    
+
+
     /* Disable all the fancy stuff */
     mov     r0, #0
     mcr     p15, 0, r0, c1, c0, 0
+
 
     /* Disable data and instruction cache, high vectors (at 0xffff0000 instead
      * of 0x00000000)
@@ -110,7 +112,7 @@ _start:
     mov     r0, #0x20
     bl      _delay_cycles
 
-#if defined(BOOTLOADER)
+#if defined(BOOTLOADER) && !defined(CREATIVE_ZVx)
     bl      _init_board
 #endif
 
