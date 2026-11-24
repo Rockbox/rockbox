@@ -73,6 +73,8 @@
 #define VIDEO_MAX_SAMPLES        400000u
 #define VIDEO_MAX_AUDIO_SAMPLES  600000u
 #define VIDEO_READ_BUFFER        (512u * 1024u)
+/* Read in front of the packets in pieces of this size while waiting */
+#define VIDEO_READ_AHEAD_STEP    (16u * 1024u)
 #define VIDEO_OUTPUT_BUFFER      (LCD_WIDTH * LCD_HEIGHT * 3u / 2u)
 #define VIDEO_PCM_BUFFER         (256u * 1024u)
 #define VIDEO_OSD_SHOW_TICKS     (HZ * 4)
@@ -122,11 +124,13 @@ struct video_timing
 };
 
 /* Read ahead into the existing packet allocation. The decoder copies inputs
- * to its aligned, guarded DMA staging area before this cache can be reused. */
+ * to its aligned, guarded DMA staging area before this cache can be reused.
+ * The buffer holds the file from offset, count bytes; used is the end of the
+ * last packet returned. */
 struct video_read_cache
 {
     uint8_t *buffer;
-    uint32_t capacity, file_size, offset, count;
+    uint32_t capacity, file_size, offset, count, used;
 };
 
 static const uint8_t *video_read_packet(struct video_read_cache *cache,
@@ -137,22 +141,67 @@ static const uint8_t *video_read_packet(struct video_read_cache *cache,
         return NULL;
     if (offset >= cache->offset && offset - cache->offset <= cache->count &&
         size <= cache->count - (offset - cache->offset))
+    {
+        cache->used = MAX(cache->used, offset - cache->offset + size);
         return cache->buffer + offset - cache->offset;
+    }
     uint32_t count = MAX(size, 64u * 1024u);
     count = MIN(count, cache->capacity);
     count = MIN(count, cache->file_size - offset);
-    if ((!cache->count || offset != cache->offset + cache->count) &&
-        rb->lseek(fd, offset, SEEK_SET) < 0)
+    /* The part of the packet already read moves to the front; the file is
+     * read on from where the cache ends. */
+    uint32_t keep = 0;
+    if (cache->count && offset >= cache->offset &&
+        offset - cache->offset <= cache->count)
+    {
+        keep = cache->count - (offset - cache->offset);
+        rb->memmove(cache->buffer, cache->buffer + (offset - cache->offset), keep);
+    }
+    else if ((!cache->count || offset != cache->offset + cache->count) &&
+             rb->lseek(fd, offset, SEEK_SET) < 0)
         return NULL;
     cache->offset = offset;
-    cache->count = 0;
+    cache->count = keep;
+    cache->used = 0;
     while (cache->count < count)
     {
         ssize_t got = rb->read(fd, cache->buffer + cache->count, count - cache->count);
         if (got <= 0) { cache->count = 0; return NULL; }
         cache->count += got;
     }
+    cache->used = size;
     return cache->buffer;
+}
+
+/* While the player waits, read up to step bytes more in front of the last
+ * packet when less than half the buffer is left unread. Packets returned
+ * before are no longer valid. Returns the bytes read. */
+static uint32_t video_read_ahead(struct video_read_cache *cache, int fd,
+                                 uint32_t step)
+{
+    if (!cache || !cache->buffer || !cache->count || fd < 0)
+        return 0;
+    uint32_t end = cache->offset + cache->count;
+    uint32_t unread = cache->count - cache->used;
+    if (end >= cache->file_size || unread >= cache->capacity / 2)
+        return 0;
+    if (cache->capacity - cache->count < step)
+    {
+        rb->memmove(cache->buffer, cache->buffer + cache->used, unread);
+        cache->offset += cache->used;
+        cache->count = unread;
+        cache->used = 0;
+    }
+    step = MIN(step, cache->capacity - cache->count);
+    step = MIN(step, cache->file_size - end);
+    ssize_t got = rb->read(fd, cache->buffer + cache->count, step);
+    if (got <= 0)
+    {
+        cache->count = 0;       /* the next packet seeks */
+        return 0;
+    }
+    cache->count += got;
+    return got;
 }
 
 /* Drop presentation only: reference pictures must still reach the decoder.
@@ -1315,6 +1364,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
              * within the last one so that the picture is not late. */
             if (clock_ms + (end_of_video ? 0u : 2u) >= show_ms)
                 break;
+            /* read ahead while the picture is early, else sleep */
+            if (show_ms - clock_ms > 1000u / HZ &&
+                video_read_ahead(&input_cache, video_fd,
+                                 VIDEO_READ_AHEAD_STEP))
+                continue;
             if (show_ms - clock_ms > 1000u / HZ)
                 rb->sleep(1);
             else
