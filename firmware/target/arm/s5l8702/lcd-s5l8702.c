@@ -122,7 +122,32 @@
 int lcd_type; /* also needed in debug-s5l8702.c */
 static struct mutex lcd_mutex;
 static uint16_t lcd_dblbuf[LCD_HEIGHT][LCD_WIDTH] CACHEALIGN_ATTR;
+#if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
+#define LCD_DMA_OVERLAP
+/* Convert the next frame while the previous buffer is still being sent.
+ * Access to the buffers and the index is serialized by lcd_mutex. */
+static uint16_t lcd_nextbuf[LCD_HEIGHT][LCD_WIDTH] CACHEALIGN_ATTR;
+static bool lcd_use_nextbuf;
+#endif
 static bool lcd_ispowered;
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* Set when a display controller could not hand the LCD interface back;
+ * the LCD then stays off instead of waiting on its FIFO forever. */
+static bool lcd_video_fault;
+/* Completion of a display controller transfer still running. It runs
+ * once, under lcd_mutex, before any other LCD interface user, and must
+ * not take the mutex. */
+static void (*lcd_video_pending)(void);
+static void lcd_video_complete(void)
+{
+    void (*complete)(void) = lcd_video_pending;
+    lcd_video_pending = NULL;
+    if (complete)
+        complete();
+}
+#else
+#define lcd_video_complete() do { } while (0)
+#endif
 
 /* TODO: there is no info about these specific drivers,
    some useful info on similar HW such as ILI9320, ILI9326, ILI9340 and */
@@ -388,13 +413,25 @@ static void displaylcd_setup(int x, int y, int width, int height)
     }
 }
 
+static uint16_t *displaylcd_buffer(void)
+{
+#ifdef LCD_DMA_OVERLAP
+    if (lcd_use_nextbuf)
+        return lcd_nextbuf[0];
+#endif
+    return lcd_dblbuf[0];
+}
+
 static void displaylcd_dma(int pixels) ICODE_ATTR;
 static void displaylcd_dma(int pixels)
 {
     s5l_lcd_set_frame_mode();
     commit_dcache();
-    dmac_ch_queue(&lcd_dma_ch, lcd_dblbuf,
+    dmac_ch_queue(&lcd_dma_ch, displaylcd_buffer(),
             (void*)S5L8702_DADDR_PERI_LCD_WR, pixels*2, NULL);
+#ifdef LCD_DMA_OVERLAP
+    lcd_use_nextbuf = !lcd_use_nextbuf;
+#endif
 }
 
 // TODO: wait if there is a DMA transfer in progress
@@ -405,6 +442,121 @@ static void displaylcd_wait_dma(void)
         yield();
 }
 
+#ifdef HAVE_HW_VIDEO_DISPLAY
+void lcd_video_delay(void)
+{
+    /* One timer tick for controller writes to settle. The spin bound
+     * keeps a stopped timer from stranding the recovery. */
+    uint32_t start = USEC_TIMER;
+    for (unsigned spins = 0; spins < 4096 && USEC_TIMER == start; spins++);
+}
+
+static bool lcd_video_wait(uint32_t mask, uint32_t wanted)
+{
+    uint32_t start = USEC_TIMER;
+    long until = current_tick + HZ / 4 + 1;
+    while ((LCD_STATUS & mask) != wanted)
+    {
+        if ((uint32_t)(USEC_TIMER - start) >= 250000 ||
+            TIME_AFTER(current_tick, until))
+            return false;
+        yield();
+    }
+    return true;
+}
+
+int lcd_video_begin(uint32_t *saved_mode)
+{
+    mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+    if (!lcd_ispowered || lcd_video_fault ||
+        lcd_info->mpuiface != LCD_MPUIFACE_SERIAL)
+        goto fail;
+    uint32_t start = USEC_TIMER;
+    long until = current_tick + HZ / 4 + 1;
+    while (dmac_ch_running(&lcd_dma_ch))
+    {
+        if ((uint32_t)(USEC_TIMER - start) >= 250000 ||
+            TIME_AFTER(current_tick, until))
+            goto fail;
+        yield();
+    }
+    if (!lcd_video_wait(0x12, 2))
+        goto fail;
+    *saved_mode = LCD_CON;
+    return 0;
+fail:
+    mutex_unlock(&lcd_mutex);
+    return -1;
+}
+
+int lcd_video_window(int x, int y, int width, int height)
+{
+    /* Same panel command sequence as displaylcd_setup, with bounded waits.
+     * The caller owns lcd_mutex and has stopped both DMA and its own reads. */
+    if (!lcd_video_wait(2, 2))
+        return -1;
+    lcd_video_delay();
+    LCD_CON = lcd_cmd_mode;
+    int xe = x + width - 1, ye = y + height - 1;
+    const uint16_t sequence[] = {
+        0x100 | R_COLUMN_ADDR_SET, x >> 8, x & 255, xe >> 8, xe & 255,
+        0x100 | R_ROW_ADDR_SET, y >> 8, y & 255, ye >> 8, ye & 255,
+        0x100 | R_MEMORY_WRITE
+    };
+    for (unsigned i = 0; i < sizeof(sequence) / sizeof(sequence[0]); i++)
+    {
+        if (!lcd_video_wait(0x10, 0))
+            return -1;
+        if (sequence[i] & 0x100)
+            LCD_WCMD = sequence[i] & 255;
+        else
+            LCD_WDATA = sequence[i];
+    }
+    if (!lcd_video_wait(2, 2))
+        return -1;
+    lcd_video_delay();
+    LCD_CON = lcd_frame_mode;
+    return 0;
+}
+
+int lcd_video_restore(uint32_t saved_mode)
+{
+    bool ready = lcd_video_wait(0x12, 2);
+    if (ready && LCD_CON != saved_mode)
+    {
+        lcd_video_delay();
+        LCD_CON = saved_mode;
+    }
+    else if (!ready)
+    {
+        lcd_video_fault = true;
+        lcd_ispowered = false;
+    }
+    return ready ? 0 : -1;
+}
+
+int lcd_video_end(uint32_t saved_mode)
+{
+    int result = lcd_video_restore(saved_mode);
+    mutex_unlock(&lcd_mutex);
+    return result;
+}
+
+void lcd_video_release(void (*complete)(void))
+{
+    lcd_video_pending = complete;
+    mutex_unlock(&lcd_mutex);
+}
+
+void lcd_video_finish(void)
+{
+    mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+    mutex_unlock(&lcd_mutex);
+}
+#endif
+
 /* Update a fraction of the display. */
 void lcd_update_rect(int, int, int, int) ICODE_ATTR;
 void lcd_update_rect(int x, int y, int width, int height)
@@ -414,37 +566,47 @@ void lcd_update_rect(int x, int y, int width, int height)
     int original_height = height;
 #endif
     fb_data* p = FBADDR(x,y);
-    uint16_t* out = lcd_dblbuf[0];
+    uint16_t* out;
 
     /* FIXME: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
     if (lcd_ispowered)
     {
+        out = displaylcd_buffer();
         // XXX: We contemplate the case where the LCD has entered SLEEP,
         //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
         // XXX: It is also possible that if the LCD clockgate has been disabled,
         //      the LCD_CONFIG = xxx may still be blocked by the while(status == ok),
         //      since it does not check the same status bit as when writing command/data
 
+#ifndef LCD_DMA_OVERLAP
         displaylcd_wait_dma();
-
         displaylcd_setup(x, y, width, height);
+#endif
 
         /* Copy display bitmap to hardware */
         if (LCD_WIDTH == width) {
             /* Write all lines at once */
             memcpy(out, p, pixels * 2);
         } else {
+            int rows = height;
             do {
                 /* Write a single line */
                 memcpy(out, p, width * 2);
                 p += LCD_WIDTH;
                 out += width;
-            } while (--height);
+            } while (--rows);
         }
 
+#ifdef LCD_DMA_OVERLAP
+        /* Only command writes and buffer submission wait for the previous
+         * transfer. The copy above uses the other, idle buffer. */
+        displaylcd_wait_dma();
+        displaylcd_setup(x, y, width, height);
+#endif
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
-        videoout_mirror_rgb565(lcd_dblbuf[0], x, y, width,
+        videoout_mirror_rgb565(displaylcd_buffer(), x, y, width,
                                       original_height, width);
 #endif
         displaylcd_dma(pixels);
@@ -457,6 +619,40 @@ extern void lcd_write_yuv420_lines(unsigned char const * const src[3],
                                    uint16_t* outbuf,
                                    int width,
                                    int stride);
+
+#if LCD_WIDTH < LCD_HEIGHT
+/* The panel is portrait (LCD_WIDTH x LCD_HEIGHT) while video is landscape.
+ * As on the other portrait targets, callers of lcd_blit_yuv (mpegplayer,
+ * test_fps) pass landscape coordinates on a LCD_HEIGHT x LCD_WIDTH screen,
+ * and the picture is shown turned by 90 degrees: landscape pixel (u, v)
+ * of the blitted rectangle lands in panel column LCD_WIDTH - 1 - (y + v),
+ * row x + u. This is the mapping mpegplayer uses for its own overlays.
+ * The panel window is written row by row, so each converted pair of
+ * landscape lines becomes two columns of the window. */
+static uint16_t yuv_lines[2 * LCD_HEIGHT] CACHEALIGN_ATTR;
+
+static void lcd_yuv_rotate(unsigned char const *yuv_src[3], uint16_t *out,
+                           int width, int height, int stride)
+{
+    for (int v = 0; v < height; v += 2)
+    {
+        /* converts lines v and v + 1 into yuv_lines[0..2*width-1] */
+        lcd_write_yuv420_lines(yuv_src, yuv_lines, width, stride);
+
+        uint16_t *dst = out + (height - 1 - v);
+        for (int u = 0; u < width; u++)
+        {
+            dst[0] = yuv_lines[u];
+            dst[-1] = yuv_lines[width + u];
+            dst += height;
+        }
+
+        yuv_src[0] += stride << 1;
+        yuv_src[1] += stride >> 1; /* Skip down one chroma line */
+        yuv_src[2] += stride >> 1;
+    }
+}
+#endif
 
 /* Blit a YUV bitmap directly to the LCD */
 void lcd_blit_yuv(unsigned char * const src[3],
@@ -471,11 +667,18 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
     width = (width + 1) & ~1;       /* ensure width is even */
 
+#if LCD_WIDTH < LCD_HEIGHT
+    height &= ~1;                   /* lines are converted in pairs */
+    if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
+        x + width > LCD_HEIGHT || y + height > LCD_WIDTH)
+        return;
+#endif
+
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
     int original_height = height;
 #endif
     int pixels = width * height;
-    uint16_t* out = lcd_dblbuf[0];
+    uint16_t* out;
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
     bool videoout_yuv_mirrored = false;
 #endif
@@ -487,9 +690,13 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
     /* TODO: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
     if (lcd_ispowered)
     {
+        out = displaylcd_buffer();
+#ifndef LCD_DMA_OVERLAP
         displaylcd_wait_dma();
+#endif
 
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
         /* MPEG playback already supplies planar YUV420. Send those planes
@@ -499,9 +706,22 @@ void lcd_blit_yuv(unsigned char * const src[3],
             x, y, width, height);
 #endif
 
+#if LCD_WIDTH < LCD_HEIGHT
+#ifndef LCD_DMA_OVERLAP
+        displaylcd_setup(LCD_WIDTH - y - height, x, height, width);
+#endif
+        lcd_yuv_rotate(yuv_src, out, width, height, stride);
+#ifdef LCD_DMA_OVERLAP
+        /* The lines above went to the idle buffer. */
+        displaylcd_wait_dma();
+        displaylcd_setup(LCD_WIDTH - y - height, x, height, width);
+#endif
+#else
+#ifndef LCD_DMA_OVERLAP
         displaylcd_setup(x, y, width, height);
+#endif
 
-        height >>= 1;
+        int rows = height >> 1;
 
         do {
             lcd_write_yuv420_lines(yuv_src, out, width, stride);
@@ -509,7 +729,14 @@ void lcd_blit_yuv(unsigned char * const src[3],
             yuv_src[1] += stride >> 1; /* Skip down one chroma line */
             yuv_src[2] += stride >> 1;
             out += width << 1;
-        } while (--height);
+        } while (--rows);
+
+#ifdef LCD_DMA_OVERLAP
+        /* The lines above went to the idle buffer. */
+        displaylcd_wait_dma();
+        displaylcd_setup(x, y, width, height);
+#endif
+#endif /* LCD_WIDTH < LCD_HEIGHT */
 
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
         if (!videoout_yuv_mirrored)
@@ -556,6 +783,7 @@ bool lcd_active(void)
 static void lcd_powersave(void)
 {
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
 
     /* Shutdown can follow automatic LCD sleep. Its clock is already
      * gated, so do not poll the controller or send another sleep sequence. */
@@ -599,6 +827,14 @@ void lcd_sleep(void)
 void lcd_awake(void)
 {
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    if (lcd_video_fault)
+    {
+        mutex_unlock(&lcd_mutex);
+        return;
+    }
+#endif
 
     lcd_target_enable_clocks(true);
                                  // XXX: Do not change modes while data is being sent

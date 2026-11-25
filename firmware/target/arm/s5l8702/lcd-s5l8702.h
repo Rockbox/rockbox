@@ -92,4 +92,23 @@ void lcd_read_display_id(int mupiface, uint8_t *lcd_id);
 
 extern struct lcd_info_rec* lcd_target_get_info(void);
 
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* Exclusive, bounded LCD interface access for a display controller that
+ * streams frames to the panel. begin takes lcd_mutex and waits for the
+ * LCD DMA and FIFO to drain; it unlocks on failure. window sets the panel
+ * window and frame mode. A successful begin is paired with end, or with
+ * release while the controller's transfer continues. */
+int lcd_video_begin(uint32_t *saved_mode);
+int lcd_video_window(int x, int y, int width, int height);
+int lcd_video_end(uint32_t saved_mode);
+void lcd_video_delay(void);
+/* release unlocks with a transfer still running. complete runs once
+ * under lcd_mutex before the next LCD user, or in finish; it must not
+ * lock the mutex and normally ends with restore, which hands the
+ * interface back without unlocking. */
+void lcd_video_release(void (*complete)(void));
+void lcd_video_finish(void);
+int lcd_video_restore(uint32_t saved_mode);
+#endif
+
 #endif /* __LCD_S5L8702_H__ */
