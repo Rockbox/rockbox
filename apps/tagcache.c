@@ -4451,7 +4451,7 @@ static bool tagcache_dumpsave(void)
 }
 #endif /* HAVE_EEPROM_SETTINGS */
 
-static bool load_tagcache(void)
+static bool do_load_ramcache(void)
 {
     /* DEBUG: After tagcache commit and dircache rebuild, hdr-sturcture
      * may become corrupt. */
@@ -5227,7 +5227,7 @@ static void load_ramcache(void)
     cpu_boost(true);
 
     /* At first we should load the cache (if exists). */
-    tc_stat.ramcache = load_tagcache();
+    tc_stat.ramcache = do_load_ramcache();
 
     if (!tc_stat.ramcache)
     {
