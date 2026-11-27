@@ -73,7 +73,8 @@ static int button_yield(void *ctx)
         case FRACTAL_PRECISION_INC_PRE:
 #endif
 #if defined(FRACTAL_PRECISION_DEC_PRE) && \
-            (FRACTAL_PRECISION_DEC_PRE != FRACTAL_PRECISION_INC_PRE)
+    (!defined(FRACTAL_PRECISION_INC_PRE) || \
+      (FRACTAL_PRECISION_DEC_PRE != FRACTAL_PRECISION_INC_PRE))
         case FRACTAL_PRECISION_DEC_PRE:
 #endif
             return 1;

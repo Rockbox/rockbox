@@ -311,7 +311,8 @@
 #define CUBE_HIGHSPEED   (BUTTON_POWER|BUTTON_DOWN)
 
 #elif (CONFIG_KEYPAD == CREATIVE_ZEN_PAD)
-#define CUBE_QUIT        BUTTON_BACK
+#define CUBE_QUIT        BUTTON_POWER
+#define CUBE_QUIT2       BUTTON_BACK
 #define CUBE_NEXT        BUTTON_RIGHT
 #define CUBE_PREV        BUTTON_LEFT
 #define CUBE_INC         BUTTON_UP
@@ -938,6 +939,10 @@ enum plugin_status plugin_start(const void* parameter)
 #ifdef CUBE_QUIT_PRE
                 if (lastbutton != CUBE_QUIT_PRE)
                     break;
+#endif
+#ifdef CUBE_QUIT2
+            /* Fallthrough */
+            case CUBE_QUIT2:
 #endif
                 quit = true;
                 break;
