@@ -1856,7 +1856,10 @@ static bool audio_load_cuesheet(struct track_info *infop,
                                 struct mp3entry *track_id3)
 {
     struct cuesheet *cue = get_current_cuesheet();
-    track_id3->cuesheet = NULL;
+
+    /* Loading the track again after a full buffer stopped it keeps the
+       cuesheet that an earlier attempt buffered */
+    track_id3->cuesheet = (cue && infop->cuesheet_hid >= 0) ? cue : NULL;
 
     if (cue && infop->cuesheet_hid == ERR_HANDLE_NOT_FOUND)
     {
