@@ -437,7 +437,8 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
             strmemccpy(cue->tracks[i].songwriter, cue->songwriter, MAX_NAME*3);
     }
 
-    return true;
+    /* A sheet with no tracks has nothing to show or skip between */
+    return cue->track_count > 0;
 }
 
 /* takes care of seeking to a track in a playlist
