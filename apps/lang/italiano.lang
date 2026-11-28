@@ -235,10 +235,10 @@
     *: "Are You Sure?"
   </source>
   <dest>
-    *: "Sei Sicuro?"
+    *: "Sei sicuro?"
   </dest>
   <voice>
-    *: "Sei Sicuro?"
+    *: "Sei sicuro?"
   </voice>
 </phrase>
 <phrase>
@@ -304,7 +304,7 @@
     *: "Segnalibri recenti"
   </dest>
   <voice>
-    *: "Segnalibri Recenti"
+    *: "Segnalibri recenti"
   </voice>
 </phrase>
 <phrase>
@@ -343,10 +343,10 @@
     *: "Now Playing"
   </source>
   <dest>
-    *: "In Riproduzione"
+    *: "In riproduzione"
   </dest>
   <voice>
-    *: "In Riproduzione"
+    *: "In riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -357,10 +357,10 @@
     *: "Resume Playback"
   </source>
   <dest>
-    *: "Riprendi Riproduzione"
+    *: "Riprendi riproduzione"
   </dest>
   <voice>
-    *: "Riprendi Riproduzione"
+    *: "Riprendi riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -461,10 +461,10 @@
     *: "Select Bookmark"
   </source>
   <dest>
-    *: "Seleziona Segnalibro"
+    *: "Seleziona segnalibro"
   </dest>
   <voice>
-    *: "Seleziona Segnalibro"
+    *: "Seleziona segnalibro"
   </voice>
 </phrase>
 <phrase>
@@ -475,10 +475,10 @@
     *: "[Don't Resume]"
   </source>
   <dest>
-    *: "[Non Riprendere]"
+    *: "[Non riprendere]"
   </dest>
   <voice>
-    *: "Non Riprendere"
+    *: "Non riprendere"
   </voice>
 </phrase>
 <phrase>
@@ -517,10 +517,10 @@
     *: "Bookmark Actions"
   </source>
   <dest>
-    *: "Azioni Segnalibri"
+    *: "Azioni segnalibri"
   </dest>
   <voice>
-    *: "Azioni Segnalibri"
+    *: "Azioni segnalibri"
   </voice>
 </phrase>
 <phrase>
@@ -604,7 +604,7 @@
     *: "Impostazioni audio"
   </dest>
   <voice>
-    *: "Impostazioni Audio"
+    *: "Impostazioni audio"
   </voice>
 </phrase>
 <phrase>
@@ -671,10 +671,10 @@
     *: "Channel Configuration"
   </source>
   <dest>
-    *: "Configurazione Canali"
+    *: "Configurazione canali"
   </dest>
   <voice>
-    *: "Configurazione Canali"
+    *: "Configurazione canali"
   </voice>
 </phrase>
 <phrase>
@@ -730,7 +730,7 @@
     *: "Mono sinistro"
   </dest>
   <voice>
-    *: "Mono Sinistro"
+    *: "Mono sinistro"
   </voice>
 </phrase>
 <phrase>
@@ -744,7 +744,7 @@
     *: "Mono destro"
   </dest>
   <voice>
-    *: "Mono Destro"
+    *: "Mono destro"
   </voice>
 </phrase>
 <phrase>
@@ -757,7 +757,7 @@
   </source>
   <dest>
     *: none
-    recording: "Mono Sinistro + Destro"
+    recording: "Mono sinistro + destro"
   </dest>
   <voice>
     *: none
@@ -786,7 +786,7 @@
     *: "Stereo Width"
   </source>
   <dest>
-    *: "Ampiezza Stereo"
+    *: "Ampiezza stereo"
   </dest>
   <voice>
     *: "Ampiezza stereo"
@@ -884,10 +884,10 @@
     *: "Enable EQ"
   </source>
   <dest>
-    *: "Attiva Equalizzatore"
+    *: "Attiva EQ"
   </dest>
   <voice>
-    *: "Attiva Equalizzatore"
+    *: "Attiva equalizzatore"
   </voice>
 </phrase>
 <phrase>
@@ -898,10 +898,10 @@
     *: "Graphical EQ"
   </source>
   <dest>
-    *: "Equalizzatore Grafico"
+    *: "EQ grafico"
   </dest>
   <voice>
-    *: "Equalizzatore Grafico"
+    *: "Equalizzatore grafico"
   </voice>
 </phrase>
 <phrase>
@@ -926,10 +926,10 @@
     *: "Simple EQ Settings"
   </source>
   <dest>
-    *: "Impostazioni Base Equalizzatore"
+    *: "Impostazioni EQ di base"
   </dest>
   <voice>
-    *: "Impostazioni Base Equalizzatore"
+    *: "Impostazioni di base dell'equalizzatore"
   </voice>
 </phrase>
 <phrase>
@@ -940,10 +940,10 @@
     *: "Advanced EQ Settings"
   </source>
   <dest>
-    *: "Impostazioni Avanzate Equalizzatore"
+    *: "Impostazioni EQ avanzate"
   </dest>
   <voice>
-    *: "Impostazioni Avanzate Equalizzatore"
+    *: "Impostazioni avanzate dell'equalizzatore"
   </voice>
 </phrase>
 <phrase>
@@ -954,10 +954,10 @@
     *: "Save EQ Preset"
   </source>
   <dest>
-    *: "Salva Programmazioni Equalizzatore"
+    *: "Salva preset EQ"
   </dest>
   <voice>
-    *: "Salva Programmazioni Equalizzatore"
+    *: "Salva preset dell'equalizzatore"
   </voice>
 </phrase>
 <phrase>
@@ -968,10 +968,10 @@
     *: "Browse EQ Presets"
   </source>
   <dest>
-    *: "Carica Programmazioni Equalizzatore"
+    *: "Carica preset EQ"
   </dest>
   <voice>
-    *: "Carica Programmazioni Equalizzatore"
+    *: "Carica preset dell'equalizzatore"
   </voice>
 </phrase>
 <phrase>
@@ -982,10 +982,10 @@
     *: "%d Hz Band Gain"
   </source>
   <dest>
-    *: "%d Hz Guadagno Banda"
+    *: "%d Hz - guadagno banda"
   </dest>
   <voice>
-    *: "Hertz, Guadagno Banda"
+    *: "Hertz, guadagno banda"
   </voice>
 </phrase>
 <phrase>
@@ -996,10 +996,10 @@
     *: "Low Shelf Filter"
   </source>
   <dest>
-    *: "Filtro Low Shelf"
+    *: "Filtro low shelf"
   </dest>
   <voice>
-    *: "Filtro Low Shelf"
+    *: "Filtro low shelf"
   </voice>
 </phrase>
 <phrase>
@@ -1010,10 +1010,10 @@
     *: "Peak Filter"
   </source>
   <dest>
-    *: "Filtro Picco"
+    *: "Filtro di picco"
   </dest>
   <voice>
-    *: "Filtro Picco"
+    *: "Filtro di picco"
   </voice>
 </phrase>
 <phrase>
@@ -1024,10 +1024,10 @@
     *: "High Shelf Filter"
   </source>
   <dest>
-    *: "Filtro High Shelf"
+    *: "Filtro high shelf"
   </dest>
   <voice>
-    *: "Filtro High Shelf"
+    *: "Filtro high shelf"
   </voice>
 </phrase>
 <phrase>
@@ -1038,10 +1038,10 @@
     *: "Cutoff Frequency"
   </source>
   <dest>
-    *: "Taglio Frequenza"
+    *: "Frequenza di taglio"
   </dest>
   <voice>
-    *: "Taglio Frequenza"
+    *: "Frequenza di taglio"
   </voice>
 </phrase>
 <phrase>
@@ -1052,10 +1052,10 @@
     *: "Centre Frequency"
   </source>
   <dest>
-    *: "Frequenza Centrale"
+    *: "Frequenza centrale"
   </dest>
   <voice>
-    *: "Frequenza Centrale"
+    *: "Frequenza centrale"
   </voice>
 </phrase>
 <phrase>
@@ -1097,7 +1097,7 @@
     *: "Impostazioni generali"
   </dest>
   <voice>
-    *: "Impostazioni Generali"
+    *: "Impostazioni generali"
   </voice>
 </phrase>
 <phrase>
@@ -1108,10 +1108,10 @@
     *: "Playback Settings"
   </source>
   <dest>
-    *: "Impostazioni Riproduzione"
+    *: "Impostazioni di riproduzione"
   </dest>
   <voice>
-    *: "Impostazioni Riproduzione"
+    *: "Impostazioni di riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -1209,7 +1209,7 @@
     *: "Avanzamento e riavvolgimento veloce"
   </dest>
   <voice>
-    *: "Avanzamento e Riavvolgimento Veloce"
+    *: "Avanzamento e riavvolgimento veloce"
   </voice>
 </phrase>
 <phrase>
@@ -1220,7 +1220,7 @@
     *: "FF/RW Min Step"
   </source>
   <dest>
-    *: "FF/RW: Passo minimo"
+    *: "FF/RW: passo minimo"
   </dest>
   <voice>
     *: "Passo minimo"
@@ -1234,7 +1234,7 @@
     *: "FF/RW Accel"
   </source>
   <dest>
-    *: "FF/RW: Accelerazione"
+    *: "FF/RW: accelerazione"
   </dest>
   <voice>
     *: "Accelerazione"
@@ -1279,10 +1279,10 @@
     *: "Party Mode"
   </source>
   <dest>
-    *: "Modo Party"
+    *: "Modalità party"
   </dest>
   <voice>
-    *: "Modo Party"
+    *: "Modalità party"
   </voice>
 </phrase>
 <phrase>
@@ -1312,7 +1312,7 @@
   </source>
   <dest>
     *: none
-    crossfade: "Attiva Crossfade"
+    crossfade: "Attiva crossfade"
   </dest>
   <voice>
     *: none
@@ -1329,11 +1329,11 @@
   </source>
   <dest>
     *: none
-    crossfade: "Solo Al Cambio Traccia Manuale"
+    crossfade: "Solo al cambio manuale di traccia"
   </dest>
   <voice>
     *: none
-    crossfade: "Solo Al Cambio Traccia Manuale"
+    crossfade: "Solo al cambio manuale di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -1346,11 +1346,11 @@
   </source>
   <dest>
     *: none
-    crossfade: "Casuale O Al Cambio Traccia"
+    crossfade: "Casuale o cambio manuale di traccia"
   </dest>
   <voice>
     *: none
-    crossfade: "Casuale O Al Cambio Traccia"
+    crossfade: "Casuale o cambio manuale di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -1363,7 +1363,7 @@
   </source>
   <dest>
     *: none
-    crossfade: "Ritardo Fade in"
+    crossfade: "Ritardo fade in"
   </dest>
   <voice>
     *: none
@@ -1380,7 +1380,7 @@
   </source>
   <dest>
     *: none
-    crossfade: "Durata Fade In"
+    crossfade: "Durata fade in"
   </dest>
   <voice>
     *: none
@@ -1477,7 +1477,7 @@
     *: "Prevent Clipping"
   </source>
   <dest>
-    *: "Previene Saturazione"
+    *: "Previene saturazione"
   </dest>
   <voice>
     *: "Previene saturazione"
@@ -1491,10 +1491,10 @@
     *: "Replaygain Type"
   </source>
   <dest>
-    *: "Tipo Replaygain"
+    *: "Tipo ReplayGain"
   </dest>
   <voice>
-    *: "Tipo Replaygain"
+    *: "Tipo ReplayGain"
   </voice>
 </phrase>
 <phrase>
@@ -1561,10 +1561,10 @@
     *: "Track Skip Beep"
   </source>
   <dest>
-    *: "Beep Cambio Traccia"
+    *: "Beep cambio traccia"
   </dest>
   <voice>
-    *: "beep Cambio Traccia"
+    *: "Beep cambio traccia"
   </voice>
 </phrase>
 <phrase>
@@ -1619,7 +1619,7 @@
   </source>
   <dest>
     *: none
-    spdif_power: "Uscita Ottica"
+    spdif_power: "Uscita ottica"
   </dest>
   <voice>
     *: none
@@ -1676,10 +1676,10 @@
     *: "Cuesheet Support"
   </source>
   <dest>
-    *: "Supporto Cuesheet"
+    *: "Supporto cue sheet"
   </dest>
   <voice>
-    *: "Supporto Cuesheet"
+    *: "Supporto cue sheet"
   </voice>
 </phrase>
 <phrase>
@@ -1692,11 +1692,11 @@
   </source>
   <dest>
     *: none
-    headphone_detection: "Pausa con Cuffia disconnessa"
+    headphone_detection: "Pausa allo scollegamento delle cuffie"
   </dest>
   <voice>
     *: none
-    headphone_detection: "Pausa con Cuffia disconnessa"
+    headphone_detection: "Pausa allo scollegamento delle cuffie"
   </voice>
 </phrase>
 <phrase>
@@ -1709,11 +1709,11 @@
   </source>
   <dest>
     *: none
-    headphone_detection: "Pausa e Riprendi"
+    headphone_detection: "Pausa e ripresa"
   </dest>
   <voice>
     *: none
-    headphone_detection: "Pausa e Riprendi"
+    headphone_detection: "Pausa e ripresa"
   </voice>
 </phrase>
 <phrase>
@@ -1811,10 +1811,10 @@
     *: "By Date"
   </source>
   <dest>
-    *: "Per Data"
+    *: "Per data"
   </dest>
   <voice>
-    *: "Per Data"
+    *: "Per data"
   </voice>
 </phrase>
 <phrase>
@@ -1828,7 +1828,7 @@
     *: "Dal più recente"
   </dest>
   <voice>
-    *: "dal più recente"
+    *: "Dal più recente"
   </voice>
 </phrase>
 <phrase>
@@ -1839,10 +1839,10 @@
     *: "By Type"
   </source>
   <dest>
-    *: "Per Tipo"
+    *: "Per tipo"
   </dest>
   <voice>
-    *: "per tipo"
+    *: "Per tipo"
   </voice>
 </phrase>
 <phrase>
@@ -1898,7 +1898,7 @@
     *: "Segui playlist"
   </dest>
   <voice>
-    *: "Segui Playlist"
+    *: "Segui playlist"
   </voice>
 </phrase>
 <phrase>
@@ -1940,7 +1940,7 @@
     *: "Intero percorso"
   </dest>
   <voice>
-    *: "Intero Percorso"
+    *: "Intero percorso"
   </voice>
 </phrase>
 <phrase>
@@ -2088,10 +2088,10 @@
     *: "Committing database"
   </source>
   <dest>
-    *: "Inizializzazione Database"
+    *: "Salvataggio del database"
   </dest>
   <voice>
-    *: "Inizializzazione Database"
+    *: "Salvataggio del database"
   </voice>
 </phrase>
 <phrase>
@@ -2158,10 +2158,10 @@
     *: "While Playing Screen"
   </source>
   <dest>
-    *: "Schermo Di Riproduzione"
+    *: "Schermata di riproduzione"
   </dest>
   <voice>
-    *: "Schermo Di Riproduzione"
+    *: "Schermata di riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -2174,11 +2174,11 @@
   </source>
   <dest>
     *: none
-    remote: "Schermo Di Riproduzione Per Telecomando"
+    remote: "Schermata di riproduzione del telecomando"
   </dest>
   <voice>
     *: none
-    remote: "Schermo Di Riproduzione Per Telecomando"
+    remote: "Schermata di riproduzione del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -2235,12 +2235,12 @@
     hold_button: "Backlight on Hold"
   </source>
   <dest>
-    *: "Retroilluminazione su Blocco"
-    hold_button: "Retroilluminazione Sul tasto di blocco"
+    *: "Retroilluminazione durante il blocco"
+    hold_button: "Retroilluminazione con tasto Hold"
   </dest>
   <voice>
-    *: "Retroilluminazione su Blocco"
-    hold_button: "RetroIlluminazione sul tasto di blocco"
+    *: "Retroilluminazione durante il blocco"
+    hold_button: "Retroilluminazione con tasto di blocco"
   </voice>
 </phrase>
 <phrase>
@@ -2315,11 +2315,11 @@
   </source>
   <dest>
     *: none
-    lcd_sleep: "Sospendi (Quando la luce è spenta)"
+    lcd_sleep: "Sospensione (retroilluminazione spenta)"
   </dest>
   <voice>
     *: none
-    lcd_sleep: "Sospendi Quando la luce è spenta"
+    lcd_sleep: "Sospensione dopo lo spegnimento della retroilluminazione"
   </voice>
 </phrase>
 <phrase>
@@ -2398,7 +2398,7 @@
     *: "Capovolgi display"
   </dest>
   <voice>
-    *: "Capovolgi Display"
+    *: "Capovolgi display"
   </voice>
 </phrase>
 <phrase>
@@ -2409,10 +2409,10 @@
     *: "Line Selector Type"
   </source>
   <dest>
-    *: "Tipo Selettore linea"
+    *: "Tipo selettore linea"
   </dest>
   <voice>
-    *: "Tipo Selettore Linea"
+    *: "Tipo selettore linea"
   </voice>
 </phrase>
 <phrase>
@@ -2437,10 +2437,10 @@
     *: "Bar (Inverse)"
   </source>
   <dest>
-    *: "Barra (Invertita)"
+    *: "Barra (invertita)"
   </dest>
   <voice>
-    *: "Barra Invertita"
+    *: "Barra invertita"
   </voice>
 </phrase>
 <phrase>
@@ -2453,11 +2453,11 @@
   </source>
   <dest>
     *: none
-    lcd_non-mono: "Elimina Sfondo"
+    lcd_non-mono: "Rimuovi sfondo"
   </dest>
   <voice>
     *: none
-    lcd_non-mono: "Elimina Sfondo"
+    lcd_non-mono: "Rimuovi sfondo"
   </voice>
 </phrase>
 <phrase>
@@ -2504,11 +2504,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Ripristina Colori"
+    lcd_color: "Ripristina colori"
   </dest>
   <voice>
     *: none
-    lcd_color: "Ripristina Colori"
+    lcd_color: "Ripristina colori"
   </voice>
 </phrase>
 <phrase>
@@ -2607,7 +2607,7 @@
     *: "Mostra icone"
   </dest>
   <voice>
-    *: "Mostra Icone"
+    *: "Mostra icone"
   </voice>
 </phrase>
 <phrase>
@@ -2747,10 +2747,10 @@
     *: "Screen Scroll Step Size"
   </source>
   <dest>
-    *: "Passo Scorrimento Schermo"
+    *: "Passo di scorrimento dello schermo"
   </dest>
   <voice>
-    *: "Passo Scorrimento Schermo"
+    *: "Passo di scorrimento dello schermo"
   </voice>
 </phrase>
 <phrase>
@@ -2776,11 +2776,11 @@
     wheel_acceleration: none
   </source>
   <dest>
-    *: "Ritardo Iniziale Accelerazione Lista"
+    *: "Ritardo iniziale dell'accelerazione dell'elenco"
     wheel_acceleration: none
   </dest>
   <voice>
-    *: "Ritardo Iniziale Accelerazione Lista"
+    *: "Ritardo iniziale dell'accelerazione dell'elenco"
     wheel_acceleration: none
   </voice>
 </phrase>
@@ -2793,11 +2793,11 @@
     wheel_acceleration: none
   </source>
   <dest>
-    *: "Velocità Accelerazione Lista"
+    *: "Velocità dell'accelerazione dell'elenco"
     wheel_acceleration: none
   </dest>
   <voice>
-    *: "Velocità Accelerazione Lista"
+    *: "Velocità dell'accelerazione dell'elenco"
     wheel_acceleration: none
   </voice>
 </phrase>
@@ -2812,7 +2812,7 @@
     *: "Barra di scorrimento e stato"
   </dest>
   <voice>
-    *: "Barra di Scorrimento e Stato"
+    *: "Barra di scorrimento e stato"
   </voice>
 </phrase>
 <phrase>
@@ -2840,7 +2840,7 @@
     *: "Barra di stato"
   </dest>
   <voice>
-    *: "Barra di Stato"
+    *: "Barra di stato"
   </voice>
 </phrase>
 <phrase>
@@ -2854,7 +2854,7 @@
     *: "Visualizzatore volume"
   </dest>
   <voice>
-    *: "Visualizzatore Volume"
+    *: "Visualizzatore volume"
   </voice>
 </phrase>
 <phrase>
@@ -2868,7 +2868,7 @@
     *: "Visualizzatore batteria"
   </dest>
   <voice>
-    *: "Visualizzatore Batteria"
+    *: "Visualizzatore batteria"
   </voice>
 </phrase>
 <phrase>
@@ -2910,7 +2910,7 @@
     *: "Indicatore di picco"
   </dest>
   <voice>
-    *: "Indicatore di Picco"
+    *: "Indicatore di picco"
   </voice>
 </phrase>
 <phrase>
@@ -3159,10 +3159,10 @@
     *: "Latin Extended (ISO-8859-2)"
   </source>
   <dest>
-    *: "Latin Esteso (ISO-8859-2)"
+    *: "Latino esteso (ISO-8859-2)"
   </dest>
   <voice>
-    *: "Latin Esteso"
+    *: "Latino esteso"
   </voice>
 </phrase>
 <phrase>
@@ -3187,10 +3187,10 @@
     *: "Simp. Chinese (GB2312)"
   </source>
   <dest>
-    *: "Cinese Sempl. (GB2312)"
+    *: "Cinese sempl. (GB2312)"
   </dest>
   <voice>
-    *: "Cinese Semplificato"
+    *: "Cinese semplificato"
   </voice>
 </phrase>
 <phrase>
@@ -3215,10 +3215,10 @@
     *: "Trad. Chinese (BIG5)"
   </source>
   <dest>
-    *: "Cinese Tradiz. (BIG5)"
+    *: "Cinese tradiz. (BIG5)"
   </dest>
   <voice>
-    *: "Cinese Tradizionale"
+    *: "Cinese tradizionale"
   </voice>
 </phrase>
 <phrase>
@@ -3265,11 +3265,11 @@
   </source>
   <dest>
     *: none
-    buttonlight_brightness: "Luminosità Tasti"
+    buttonlight_brightness: "Luminosità dei tasti"
   </dest>
   <voice>
     *: none
-    buttonlight_brightness: "Luminosità Tasti"
+    buttonlight_brightness: "Luminosità dei tasti"
   </voice>
 </phrase>
 <phrase>
@@ -3294,10 +3294,10 @@
     *: "Main Menu"
   </source>
   <dest>
-    *: "Menu Principale"
+    *: "Menu principale"
   </dest>
   <voice>
-    *: "Menu Principale"
+    *: "Menu principale"
   </voice>
 </phrase>
 <phrase>
@@ -3308,10 +3308,10 @@
     *: "Previous Screen"
   </source>
   <dest>
-    *: "Schermo Precedente"
+    *: "Schermata precedente"
   </dest>
   <voice>
-    *: "Schermo Precedente"
+    *: "Schermata precedente"
   </voice>
 </phrase>
 <phrase>
@@ -3339,7 +3339,7 @@
     *: "Capacità batteria"
   </dest>
   <voice>
-    *: "Capacità Batteria"
+    *: "Capacità batteria"
   </voice>
 </phrase>
 <phrase>
@@ -3383,7 +3383,7 @@
   </source>
   <dest>
     *: none
-    dircache: "Cache Cartelle"
+    dircache: "Cache cartelle"
   </dest>
   <voice>
     *: none
@@ -3404,7 +3404,7 @@
   </dest>
   <voice>
     *: none
-    rtc: "Data e Ora"
+    rtc: "Data e ora"
   </voice>
 </phrase>
 <phrase>
@@ -3417,11 +3417,11 @@
   </source>
   <dest>
     *: none
-    rtc: "Imposta Data/Ora"
+    rtc: "Imposta data/ora"
   </dest>
   <voice>
     *: none
-    rtc: "Imposta Data e Ora"
+    rtc: "Imposta data e ora"
   </voice>
 </phrase>
 <phrase>
@@ -3828,7 +3828,7 @@
     *: "Spegnimento per inattività"
   </dest>
   <voice>
-    *: "Spegnimento per Inattività"
+    *: "Spegnimento per inattività"
   </voice>
 </phrase>
 <phrase>
@@ -3901,7 +3901,7 @@
   </dest>
   <voice>
     *: none
-    charging: "Modo Adattatore Auto"
+    charging: "Modo adattatore auto"
   </voice>
 </phrase>
 <phrase>
@@ -3931,11 +3931,11 @@
   </source>
   <dest>
     *: none
-    alarm: "Schermo Allarme Sveglia"
+    alarm: "Schermata di sveglia"
   </dest>
   <voice>
     *: none
-    alarm: "Schermo Allarme Sveglia"
+    alarm: "Schermata di sveglia"
   </voice>
 </phrase>
 <phrase>
@@ -4031,7 +4031,7 @@
     *: "Segnalibro allo stop"
   </dest>
   <voice>
-    *: "Segnalibro Allo Stop"
+    *: "Segnalibro allo stop"
   </voice>
 </phrase>
 <phrase>
@@ -4042,10 +4042,10 @@
     *: "Yes - Recent only"
   </source>
   <dest>
-    *: "Sì - Solo recenti"
+    *: "Sì - solo recenti"
   </dest>
   <voice>
-    *: "Sì - Solo Recenti"
+    *: "Sì - solo recenti"
   </voice>
 </phrase>
 <phrase>
@@ -4056,10 +4056,10 @@
     *: "Ask - Recent only"
   </source>
   <dest>
-    *: "Chiedi - Solo recenti"
+    *: "Chiedi - solo recenti"
   </dest>
   <voice>
-    *: "Chiedi - Solo Recenti"
+    *: "Chiedi - solo recenti"
   </voice>
 </phrase>
 <phrase>
@@ -4073,7 +4073,7 @@
     *: "Carica l'ultimo segnalibro"
   </dest>
   <voice>
-    *: "Carica l'ultimo Segnalibro"
+    *: "Carica l'ultimo segnalibro"
   </voice>
 </phrase>
 <phrase>
@@ -4143,7 +4143,7 @@
     *: "Pronuncia menu"
   </dest>
   <voice>
-    *: "Pronuncia Menu"
+    *: "Pronuncia menu"
   </voice>
 </phrase>
 <phrase>
@@ -4168,10 +4168,10 @@
     *: "Use Directory .talk Clips"
   </source>
   <dest>
-    *: "Usa Cartelle con Clip audio .talk"
+    *: "Usa i file vocali .talk delle cartelle"
   </dest>
   <voice>
-    *: "Usa Cartelle con Clip audio .talk"
+    *: "Usa i file vocali .talk delle cartelle"
   </voice>
 </phrase>
 <phrase>
@@ -4196,10 +4196,10 @@
     *: "Use File .talk Clips"
   </source>
   <dest>
-    *: "Usa File con Clip audio .talk"
+    *: "Usa i file vocali .talk per i file"
   </dest>
   <voice>
-    *: "Usa File con Clip audio .talk"
+    *: "Usa i file vocali .talk per i file"
   </voice>
 </phrase>
 <phrase>
@@ -4238,10 +4238,10 @@
     *: ".talk Clip"
   </source>
   <dest>
-    *: "Clip Audio .Talk"
+    *: "File vocale .talk"
   </dest>
   <voice>
-    *: "Clip Audio .Talk"
+    *: "File vocale .talk"
   </voice>
 </phrase>
 <phrase>
@@ -4255,7 +4255,7 @@
     *: "Gestione impostazioni"
   </dest>
   <voice>
-    *: "Gestione Impostazioni"
+    *: "Gestione impostazioni"
   </voice>
 </phrase>
 <phrase>
@@ -4280,10 +4280,10 @@
     *: "Settings Loaded"
   </source>
   <dest>
-    *: "Impostazioni Caricate"
+    *: "Impostazioni caricate"
   </dest>
   <voice>
-    *: "Impostazioni Caricate"
+    *: "Impostazioni caricate"
   </voice>
 </phrase>
 <phrase>
@@ -4325,7 +4325,7 @@
     *: "Salva file .cfg"
   </dest>
   <voice>
-    *: "Salva File di Configurazione"
+    *: "Salva file di configurazione"
   </voice>
 </phrase>
 <phrase>
@@ -4336,10 +4336,10 @@
     *: "Settings Saved"
   </source>
   <dest>
-    *: "Impostazioni Salvate"
+    *: "Impostazioni salvate"
   </dest>
   <voice>
-    *: "Impostazioni Salvate"
+    *: "Impostazioni salvate"
   </voice>
 </phrase>
 <phrase>
@@ -4364,10 +4364,10 @@
     *: "Browse Theme Files"
   </source>
   <dest>
-    *: "Scegli File Di Tema"
+    *: "Sfoglia i file dei temi"
   </dest>
   <voice>
-    *: "Scegli File Di Tema"
+    *: "Sfoglia i file dei temi"
   </voice>
 </phrase>
 <phrase>
@@ -4397,11 +4397,11 @@
   </source>
   <dest>
     *: none
-    radio: "Menu Radio FM"
+    radio: "Menu radio FM"
   </dest>
   <voice>
     *: none
-    radio: "Menu Radio FM"
+    radio: "Menu radio FM"
   </voice>
 </phrase>
 <phrase>
@@ -4431,11 +4431,11 @@
   </source>
   <dest>
     *: none
-    radio: "Aggiungi Stazione"
+    radio: "Aggiungi stazione"
   </dest>
   <voice>
     *: none
-    radio: "Aggiungi Stazione"
+    radio: "Aggiungi stazione"
   </voice>
 </phrase>
 <phrase>
@@ -4652,7 +4652,7 @@
   </source>
   <dest>
     *: none
-    radio: "Carica Lista Stazioni"
+    radio: "Carica lista stazioni"
   </dest>
   <voice>
     *: none
@@ -4703,7 +4703,7 @@
   </source>
   <dest>
     *: none
-    radio: "Lista Stazioni"
+    radio: "Lista stazioni"
   </dest>
   <voice>
     *: none
@@ -4720,11 +4720,11 @@
   </source>
   <dest>
     *: none
-    radio: "Nessuna impostazione trovata. Ricercare automaticamente?"
+    radio: "Nessuna impostazione trovata. Avviare la ricerca automatica?"
   </dest>
   <voice>
     *: none
-    radio: "Nessuna impostazione trovata. Ricercare automaticamente?"
+    radio: "Nessuna impostazione trovata. Avviare la ricerca automatica?"
   </voice>
 </phrase>
 <phrase>
@@ -4904,11 +4904,11 @@
   </source>
   <dest>
     *: none
-    recording: "Impostazioni Encoder"
+    recording: "Impostazioni del codificatore"
   </dest>
   <voice>
     *: none
-    recording: "Impostazioni Encoder"
+    recording: "Impostazioni del codificatore"
   </voice>
 </phrase>
 <phrase>
@@ -4938,11 +4938,11 @@
   </source>
   <dest>
     *: none
-    recording: "(Nessuna Impostazione)"
+    recording: "(Nessuna impostazione)"
   </dest>
   <voice>
     *: none
-    recording: "Nessuna Impostazione disponibile"
+    recording: "Nessuna impostazione disponibile"
   </voice>
 </phrase>
 <phrase>
@@ -4972,11 +4972,11 @@
   </source>
   <dest>
     *: none
-    recording: "(Uguale alla Sorgente)"
+    recording: "(Uguale alla sorgente)"
   </dest>
   <voice>
     *: none
-    recording: "Uguale alla Sorgente"
+    recording: "Uguale alla sorgente"
   </voice>
 </phrase>
 <phrase>
@@ -5043,11 +5043,11 @@
   </source>
   <dest>
     *: none
-    recording: "Ingresso Line"
+    recording: "Ingresso di linea"
   </dest>
   <voice>
     *: none
-    recording: "Ingresso Line"
+    recording: "Ingresso di linea"
   </voice>
 </phrase>
 <phrase>
@@ -5179,11 +5179,11 @@
   </source>
   <dest>
     *: none
-    recording: "Tempo Pre-Registrazione"
+    recording: "Tempo di preregistrazione"
   </dest>
   <voice>
     *: none
-    recording: "Tempo Pre-Registrazione"
+    recording: "Tempo di preregistrazione"
   </voice>
 </phrase>
 <phrase>
@@ -5230,11 +5230,11 @@
   </source>
   <dest>
     *: none
-    recording: "Accensione Luce"
+    recording: "Indicatore di clipping"
   </dest>
   <voice>
     *: none
-    recording: "Accenzione Luce"
+    recording: "Indicatore di clipping"
   </voice>
 </phrase>
 <phrase>
@@ -5264,7 +5264,7 @@
   </source>
   <dest>
     *: none
-    remote: "Solo Telecomando"
+    remote: "Solo telecomando"
   </dest>
   <voice>
     *: none
@@ -5298,11 +5298,11 @@
   </source>
   <dest>
     *: none
-    recording: "Autoazionamento"
+    recording: "Attivazione automatica"
   </dest>
   <voice>
     *: none
-    recording: "Autoazionamento"
+    recording: "Attivazione automatica"
   </voice>
 </phrase>
 <phrase>
@@ -5332,11 +5332,11 @@
   </source>
   <dest>
     *: none
-    recording: "Tipo Autoazionamento"
+    recording: "Tipo di attivazione"
   </dest>
   <voice>
     *: none
-    recording: "Tipo autoazionamento"
+    recording: "Tipo di attivazione"
   </voice>
 </phrase>
 <phrase>
@@ -5383,11 +5383,11 @@
   </source>
   <dest>
     *: none
-    recording: "Livello Avvio"
+    recording: "Avvio sopra la soglia"
   </dest>
   <voice>
     *: none
-    recording: "Livello Avvio"
+    recording: "Avvio sopra la soglia"
   </voice>
 </phrase>
 <phrase>
@@ -5417,11 +5417,11 @@
   </source>
   <dest>
     *: none
-    recording: "Livello arresto"
+    recording: "Arresto sotto la soglia"
   </dest>
   <voice>
     *: none
-    recording: "Livello arresto"
+    recording: "Arresto sotto la soglia"
   </voice>
 </phrase>
 <phrase>
@@ -5451,7 +5451,7 @@
   </source>
   <dest>
     *: none
-    recording: "Pre-Registrazione"
+    recording: "Preregistrazione"
   </dest>
   <voice>
     *: none
@@ -5570,11 +5570,11 @@
   </source>
   <dest>
     *: none
-    remote: "(Vol- : Re-Attivato)"
+    remote: "(Vol-: riattiva)"
   </dest>
   <voice>
     *: none
-    remote: "(Volume, meno per riattivare)"
+    remote: "Volume meno per riattivare"
   </voice>
 </phrase>
 <phrase>
@@ -5588,7 +5588,7 @@
     *: "Crea playlist"
   </dest>
   <voice>
-    *: "Crea Playlist"
+    *: "Crea playlist"
   </voice>
 </phrase>
 <phrase>
@@ -5599,10 +5599,10 @@
     *: "Playlist Viewer Settings"
   </source>
   <dest>
-    *: "Impostazioni Visualizzatore Playlist"
+    *: "Impostazioni del visualizzatore playlist"
   </dest>
   <voice>
-    *: "Impostazioni Visualizzatore Playlist"
+    *: "Impostazioni del visualizzatore playlist"
   </voice>
 </phrase>
 <phrase>
@@ -5616,7 +5616,7 @@
     *: "Visualizza playlist corrente"
   </dest>
   <voice>
-    *: "Visualizza Playlist Corrente"
+    *: "Visualizza playlist corrente"
   </voice>
 </phrase>
 <phrase>
@@ -5658,7 +5658,7 @@
     *: "Visualizzazione traccia"
   </dest>
   <voice>
-    *: "Visualizza Traccia"
+    *: "Visualizzazione traccia"
   </voice>
 </phrase>
 <phrase>
@@ -5700,7 +5700,7 @@
     *: "Salva playlist corrente"
   </dest>
   <voice>
-    *: "Salva Playlist Corrente"
+    *: "Salva playlist corrente"
   </voice>
 </phrase>
 <phrase>
@@ -5753,10 +5753,10 @@
     *: "Warn When Erasing Dynamic Playlist"
   </source>
   <dest>
-    *: "Richiedi conferma cancellazione Playlist dinamica"
+    *: "Conferma cancellazione playlist dinamica"
   </dest>
   <voice>
-    *: "Richiedi conferma cancellazione Playlist dinamica"
+    *: "Richiedi conferma prima di cancellare la playlist dinamica"
   </voice>
 </phrase>
 <phrase>
@@ -5767,10 +5767,10 @@
     *: "Erase dynamic playlist?"
   </source>
   <dest>
-    *: "Cancellare la Playlist dinamica?"
+    *: "Cancellare la playlist dinamica?"
   </dest>
   <voice>
-    *: "Cancellare la Playlist dinamica?"
+    *: "Cancellare la playlist dinamica?"
   </voice>
 </phrase>
 <phrase>
@@ -5781,10 +5781,10 @@
     *: "Rockbox Info"
   </source>
   <dest>
-    *: "~Rockbox Info"
+    *: "Informazioni su Rockbox"
   </dest>
   <voice>
-    *: "~Rockbox Info"
+    *: "Informazioni su Rockbox"
   </voice>
 </phrase>
 <phrase>
@@ -5814,7 +5814,7 @@
     ipodmini1g,ipodmini2g,iriverh10: "~Batt: %d%% %dh %dm"
   </dest>
   <voice>
-    *: "Livello Batteria"
+    *: "Livello batteria"
   </voice>
 </phrase>
 <phrase>
@@ -5839,10 +5839,10 @@
     *: "Free:"
   </source>
   <dest>
-    *: "Liberi:"
+    *: "Libero:"
   </dest>
   <voice>
-    *: "Spazio Libero su Disco"
+    *: "Spazio libero su disco"
   </voice>
 </phrase>
 <phrase>
@@ -5916,7 +5916,7 @@
     *: "Tempo di funzionamento"
   </dest>
   <voice>
-    *: "Tempo di Funzionamento"
+    *: "Tempo di funzionamento"
   </voice>
 </phrase>
 <phrase>
@@ -5927,10 +5927,10 @@
     *: "Top Time"
   </source>
   <dest>
-    *: "Tempo Massimo"
+    *: "Tempo massimo"
   </dest>
   <voice>
-    *: "Tempo Massimo"
+    *: "Tempo massimo"
   </voice>
 </phrase>
 <phrase>
@@ -5958,7 +5958,7 @@
     *: "Debug (attenzione!)"
   </dest>
   <voice>
-    *: "Debug (Attenzione!)"
+    *: "Debug (attenzione!)"
   </voice>
 </phrase>
 <phrase>
@@ -6011,10 +6011,10 @@
     *: "Queue Last"
   </source>
   <dest>
-    *: "Accoda Come Ultima"
+    *: "Accoda per ultima"
   </dest>
   <voice>
-    *: "Accoda Come Ultima"
+    *: "Accoda per ultima"
   </voice>
 </phrase>
 <phrase>
@@ -6025,10 +6025,10 @@
     *: "Queue Shuffled"
   </source>
   <dest>
-    *: "Mescola e Accoda"
+    *: "Mescola e accoda"
   </dest>
   <voice>
-    *: "Mescola E Accoda"
+    *: "Mescola e accoda"
   </voice>
 </phrase>
 <phrase>
@@ -6056,7 +6056,7 @@
     *: "Accodate %d tracce (%s)"
   </dest>
   <voice>
-    *: "Traccie accodate"
+    *: "Tracce accodate"
   </voice>
 </phrase>
 <phrase>
@@ -6140,7 +6140,7 @@
     *: "%s non esiste"
   </dest>
   <voice>
-    *: "La cartella Playlist non esiste"
+    *: "La cartella delle playlist non esiste"
   </voice>
 </phrase>
 <phrase>
@@ -6151,10 +6151,10 @@
     *: "No Playlists"
   </source>
   <dest>
-    *: "Nessuna Playlist"
+    *: "Nessuna playlist"
   </dest>
   <voice>
-    *: "Nessuna Playlist"
+    *: "Nessuna playlist"
   </voice>
 </phrase>
 <phrase>
@@ -6179,10 +6179,10 @@
     *: "Create Bookmark"
   </source>
   <dest>
-    *: "Crea Segnalibro"
+    *: "Crea segnalibro"
   </dest>
   <voice>
-    *: "Crea Segnalibro"
+    *: "Crea segnalibro"
   </voice>
 </phrase>
 <phrase>
@@ -6196,7 +6196,7 @@
     *: "Elenca segnalibri"
   </dest>
   <voice>
-    *: "Elenca Segnalibri"
+    *: "Elenca segnalibri"
   </voice>
 </phrase>
 <phrase>
@@ -6235,10 +6235,10 @@
     *: "Browse Cuesheet"
   </source>
   <dest>
-    *: "Scegli Cuesheet"
+    *: "Sfoglia cue sheet"
   </dest>
   <voice>
-    *: "Scegli Cuesheet"
+    *: "Sfoglia cue sheet"
   </voice>
 </phrase>
 <phrase>
@@ -6389,10 +6389,10 @@
     *: "Album Artist"
   </source>
   <dest>
-    *: "Album Artista"
+    *: "Artista dell'album"
   </dest>
   <voice>
-    *: "Album Artista"
+    *: "Artista dell'album"
   </voice>
 </phrase>
 <phrase>
@@ -6459,10 +6459,10 @@
     *: "Track Gain"
   </source>
   <dest>
-    *: "Guadagno Traccia"
+    *: "Guadagno traccia"
   </dest>
   <voice>
-    *: "Guadagno Traccia"
+    *: "Guadagno traccia"
   </voice>
 </phrase>
 <phrase>
@@ -6487,10 +6487,10 @@
     *: "[No Info]"
   </source>
   <dest>
-    *: "[Nessuna0 Info]"
+    *: "[Nessuna informazione]"
   </dest>
   <voice>
-    *: "Nessuna Informazione"
+    *: "Nessuna informazione"
   </voice>
 </phrase>
 <phrase>
@@ -6557,10 +6557,10 @@
     *: "File/directory exists. Overwrite?"
   </source>
   <dest>
-    *: "File/cartella esistente. Sostituire?"
+    *: "Il file o la cartella esiste già. Sostituire?"
   </dest>
   <voice>
-    *: "File o cartella esistente. Sostituire?"
+    *: "Il file o la cartella esiste già. Sostituire?"
   </voice>
 </phrase>
 <phrase>
@@ -6585,10 +6585,10 @@
     *: "Delete Directory"
   </source>
   <dest>
-    *: "Cancella Cartella"
+    *: "Cancella cartella"
   </dest>
   <voice>
-    *: "cancella cartella"
+    *: "Cancella cartella"
   </voice>
 </phrase>
 <phrase>
@@ -6671,11 +6671,11 @@
   </source>
   <dest>
     *: none
-    lcd_non-mono: "Imposta come Sfondo"
+    lcd_non-mono: "Imposta come sfondo"
   </dest>
   <voice>
     *: none
-    lcd_non-mono: "Imposta come Sfondo"
+    lcd_non-mono: "Imposta come sfondo"
   </voice>
 </phrase>
 <phrase>
@@ -6686,7 +6686,7 @@
     *: "Open With..."
   </source>
   <dest>
-    *: "Apri Con..."
+    *: "Apri con..."
   </dest>
   <voice>
     *: "Apri con"
@@ -6700,10 +6700,10 @@
     *: "Create Directory"
   </source>
   <dest>
-    *: "Crea Cartella"
+    *: "Crea cartella"
   </dest>
   <voice>
-    *: "Crea Cartella"
+    *: "Crea cartella"
   </voice>
 </phrase>
 <phrase>
@@ -6744,11 +6744,11 @@
   </source>
   <dest>
     *: none
-    pitchscreen: "Tono e Velocità"
+    pitchscreen: "Tono e velocità"
   </dest>
   <voice>
     *: none
-    pitchscreen: "Tono e Velocità"
+    pitchscreen: "Tono e velocità"
   </voice>
 </phrase>
 <phrase>
@@ -6795,7 +6795,7 @@
   </source>
   <dest>
     *: none
-    pitchscreen: "Alza di un Semitono"
+    pitchscreen: "Aumenta di un semitono"
   </dest>
   <voice>
     *: none
@@ -6812,7 +6812,7 @@
   </source>
   <dest>
     *: none
-    pitchscreen: "Abbassa di un semitono "
+    pitchscreen: "Diminuisci di un semitono"
   </dest>
   <voice>
     *: none
@@ -6827,10 +6827,10 @@
     *: "Playlist Buffer Full"
   </source>
   <dest>
-    *: "Buffer Playlist pieno"
+    *: "Buffer della playlist pieno"
   </dest>
   <voice>
-    *: "Buffer Playlist pieno"
+    *: "Buffer della playlist pieno"
   </voice>
 </phrase>
 <phrase>
@@ -6841,10 +6841,10 @@
     *: "End of Song List"
   </source>
   <dest>
-    *: "Fine della Lista dei Brani"
+    *: "Fine dell'elenco dei brani"
   </dest>
   <voice>
-    *: "Fine della Lista dei Brani"
+    *: "Fine dell'elenco dei brani"
   </voice>
 </phrase>
 <phrase>
@@ -6883,10 +6883,10 @@
     *: "Error accessing playlist file"
   </source>
   <dest>
-    *: "Errore di accesso file playlist"
+    *: "Errore di accesso al file della playlist"
   </dest>
   <voice>
-    *: "Errore di accesso file playlist"
+    *: "Errore di accesso al file della playlist"
   </voice>
 </phrase>
 <phrase>
@@ -6897,10 +6897,10 @@
     *: "Error accessing playlist control file"
   </source>
   <dest>
-    *: "Errore di accesso file controllo playlist"
+    *: "Errore di accesso al file di controllo della playlist"
   </dest>
   <voice>
-    *: "Errore di accesso file controllo playlist"
+    *: "Errore di accesso al file di controllo della playlist"
   </voice>
 </phrase>
 <phrase>
@@ -6925,10 +6925,10 @@
     *: "Playlist control file is invalid"
   </source>
   <dest>
-    *: "File controllo playlist non valido"
+    *: "File di controllo della playlist non valido"
   </dest>
   <voice>
-    *: "File controllo playlist non valido"
+    *: "File di controllo della playlist non valido"
   </voice>
 </phrase>
 <phrase>
@@ -7012,7 +7012,7 @@
     *: "Buttons Unlocked"
   </source>
   <dest>
-    *: "Tasti Sbloccati"
+    *: "Tasti sbloccati"
   </dest>
   <voice>
     *: ""
@@ -7050,8 +7050,8 @@
   <dest>
     *: none
     iaudiom5,iaudiox5: "Disco pieno. Premi POWER per continuare."
-    iriverh100,iriverh120,iriverh300: "Disco pieno. Premi stop per continuare."
-    recording: "Disco pieno. Premi STOP per continuare."
+    iriverh100,iriverh120,iriverh300: "Disco pieno. Premi STOP per continuare."
+    recording: "Disco pieno. Premi OFF per continuare."
     samsungyh*: "Disco pieno. Premi LEFT per continuare."
     sansac200*,sansae200*,vibe500: "Disco pieno. Premi PREV per continuare."
   </dest>
@@ -7105,8 +7105,8 @@
     *: "OFF = Annulla"
     gigabeatfx: "POWER = Annulla"
     gigabeats,sansafuzeplus: "BACK = Annulla"
-    iaudiom5,iaudiox5: "PLAY LUNGO = Annulla"
-    ipod*: "PLAY/PAUSA = Annulla"
+    iaudiom5,iaudiox5: "PLAY prolungato = Annulla"
+    ipod*: "PLAY/PAUSE = Annulla"
     iriverh10,iriverh10_5gb,sansac200*,sansae200*,vibe500: "PREV = Annulla"
     iriverh100,iriverh120,iriverh300: "STOP = Annulla"
   </dest>
@@ -7234,10 +7234,10 @@
     *: "Dir Buffer is Full!"
   </source>
   <dest>
-    *: "Il buffer cartella è pieno!"
+    *: "Buffer delle cartelle pieno!"
   </dest>
   <voice>
-    *: "Il buffer cartella è pieno!"
+    *: "Buffer delle cartelle pieno!"
   </voice>
 </phrase>
 <phrase>
@@ -7278,11 +7278,11 @@
   </source>
   <dest>
     *: none
-    charging: "Batteria: In carica"
+    charging: "Batteria: in carica"
   </dest>
   <voice>
     *: none
-    charging: "Batteria In carica"
+    charging: "Batteria in carica"
   </voice>
 </phrase>
 <phrase>
@@ -8646,7 +8646,7 @@
     *: "Taglio"
   </dest>
   <voice>
-    *: "Frequenza di Taglio"
+    *: "Frequenza di taglio"
   </voice>
 </phrase>
 <phrase>
@@ -8841,11 +8841,11 @@
   </source>
   <dest>
     *: none
-    recording: "Contatore di Clip"
+    recording: "Contatore clipping"
   </dest>
   <voice>
     *: none
-    recording: "Contatore di Clip"
+    recording: "Contatore clipping"
   </voice>
 </phrase>
 <phrase>
@@ -8858,11 +8858,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Colore Primario"
+    lcd_color: "Colore primario"
   </dest>
   <voice>
     *: none
-    lcd_color: "Colore Primario"
+    lcd_color: "Colore primario"
   </voice>
 </phrase>
 <phrase>
@@ -8875,11 +8875,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Colore Secondario"
+    lcd_color: "Colore secondario"
   </dest>
   <voice>
     *: none
-    lcd_color: "Colore Secondario"
+    lcd_color: "Colore secondario"
   </voice>
 </phrase>
 <phrase>
@@ -8892,11 +8892,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Colore Testo"
+    lcd_color: "Colore del testo"
   </dest>
   <voice>
     *: none
-    lcd_color: "Colore Testo"
+    lcd_color: "Colore del testo"
   </voice>
 </phrase>
 <phrase>
@@ -8909,11 +8909,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Barra (Colore Marcato)"
+    lcd_color: "Barra (colore uniforme)"
   </dest>
   <voice>
     *: none
-    lcd_color: "Barra (Colore Marcato)"
+    lcd_color: "Barra (colore uniforme)"
   </voice>
 </phrase>
 <phrase>
@@ -8926,11 +8926,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Barra (Colore Sfumato)"
+    lcd_color: "Barra (colore sfumato)"
   </dest>
   <voice>
     *: none
-    lcd_color: "Barra (Colore Sfumato)"
+    lcd_color: "Barra (colore sfumato)"
   </voice>
 </phrase>
 <phrase>
@@ -8941,10 +8941,10 @@
     *: "Central European (CP1250)"
   </source>
   <dest>
-    *: "Europa Centrale (CP1250)"
+    *: "Europa centrale (CP1250)"
   </dest>
   <voice>
-    *: "Europa Centrale"
+    *: "Europa centrale"
   </voice>
 </phrase>
 <phrase>
@@ -8955,10 +8955,10 @@
     *: "Theme Settings"
   </source>
   <dest>
-    *: "Impostazioni Tema"
+    *: "Impostazioni del tema"
   </dest>
   <voice>
-    *: "Impostazioni Tema"
+    *: "Impostazioni del tema"
   </voice>
 </phrase>
 <phrase>
@@ -8988,11 +8988,11 @@
   </source>
   <dest>
     *: none
-    lcd_color: "Colori Selettore Linea"
+    lcd_color: "Colori del selettore"
   </dest>
   <voice>
     *: none
-    lcd_color: "Colori Selettore Linea"
+    lcd_color: "Colori del selettore"
   </voice>
 </phrase>
 <phrase>
@@ -9034,7 +9034,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Lista vuota"
+    *: "Elenco vuoto"
   </voice>
 </phrase>
 <phrase>
@@ -9062,10 +9062,10 @@
     *: "Announce Battery Level"
   </source>
   <dest>
-    *: "Annuncia Livello Batteria"
+    *: "Annuncia livello batteria"
   </dest>
   <voice>
-    *: "Annuncia Livello Batteria"
+    *: "Annuncia livello batteria"
   </voice>
 </phrase>
 <phrase>
@@ -9092,11 +9092,11 @@
   </source>
   <dest>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio Bassi"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio dei bassi"
   </dest>
   <voice>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio Bassi"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio dei bassi"
   </voice>
 </phrase>
 <phrase>
@@ -9109,11 +9109,11 @@
   </source>
   <dest>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio Alti"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio degli alti"
   </dest>
   <voice>
     *: none
-    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio Alti"
+    gigabeatfx,ipod6g,ipodnano3g,ipodnano4g,ipodvideo,mpiohd200,mpiohd300,mrobe100,samsungypcp3: "Taglio degli alti"
   </voice>
 </phrase>
 <phrase>
@@ -9138,10 +9138,10 @@
     *: "Save Sound Settings"
   </source>
   <dest>
-    *: "Salva Impostazioni Audio"
+    *: "Salva impostazioni audio"
   </dest>
   <voice>
-    *: "Salva Impostazioni Audio"
+    *: "Salva impostazioni audio"
   </voice>
 </phrase>
 <phrase>
@@ -9152,10 +9152,10 @@
     *: "Keyclick"
   </source>
   <dest>
-    *: "Click Tasti"
+    *: "Clic dei tasti"
   </dest>
   <voice>
-    *: "Click Tasti"
+    *: "Clic dei tasti"
   </voice>
 </phrase>
 <phrase>
@@ -9166,10 +9166,10 @@
     *: "Keyclick Repeats"
   </source>
   <dest>
-    *: "Click Tasti Ripetuto"
+    *: "Ripetizione clic dei tasti"
   </dest>
   <voice>
-    *: "Click Tasti Ripetuto"
+    *: "Ripetizione clic dei tasti"
   </voice>
 </phrase>
 <phrase>
@@ -9182,11 +9182,11 @@
   </source>
   <dest>
     *: none
-    accessory_supply: "Alimentazione Accessoria"
+    accessory_supply: "Alimentazione accessori"
   </dest>
   <voice>
     *: none
-    accessory_supply: "Alimentazione Accessoria"
+    accessory_supply: "Alimentazione accessori"
   </voice>
 </phrase>
 <phrase>
@@ -9214,7 +9214,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Menu Rapido"
+    *: "Menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -9241,11 +9241,11 @@
   </source>
   <dest>
     *: none
-    recording: "Ferma Registrazione e Spegni"
+    recording: "Interrompi la registrazione e spegni"
   </dest>
   <voice>
     *: none
-    recording: "Ferma Registrazione e Spegni"
+    recording: "Interrompi la registrazione e spegni"
   </voice>
 </phrase>
 <phrase>
@@ -9258,11 +9258,11 @@
   </source>
   <dest>
     *: none
-    fiiom3k,gigabeatfx,sansafuzeplus: "Sensibilità Touchpad"
+    fiiom3k,gigabeatfx,sansafuzeplus: "Sensibilità del touchpad"
   </dest>
   <voice>
     *: none
-    fiiom3k,gigabeatfx,sansafuzeplus: "Sensibilità Touchpad"
+    fiiom3k,gigabeatfx,sansafuzeplus: "Sensibilità del touchpad"
   </voice>
 </phrase>
 <phrase>
@@ -9292,11 +9292,11 @@
   </source>
   <dest>
     *: none
-    serial_port: "Bitrate Seriale"
+    serial_port: "Bitrate seriale"
   </dest>
   <voice>
     *: none
-    serial_port: "Bitrate Seriale"
+    serial_port: "Bitrate seriale"
   </voice>
 </phrase>
 <phrase>
@@ -9448,10 +9448,10 @@
     *: "Skip Length"
   </source>
   <dest>
-    *: "Modo Skip"
+    *: "Intervallo di salto"
   </dest>
   <voice>
-    *: "Modo Skip"
+    *: "Intervallo di salto"
   </voice>
 </phrase>
 <phrase>
@@ -9462,10 +9462,10 @@
     *: "Skip Track"
   </source>
   <dest>
-    *: "Cambio Traccia"
+    *: "Salta traccia"
   </dest>
   <voice>
-    *: "Cambio Traccia"
+    *: "Salta traccia"
   </voice>
 </phrase>
 <phrase>
@@ -9496,7 +9496,7 @@
   </dest>
   <voice>
     *: none
-    recording: "Guadagno Sinistro"
+    recording: "Guadagno sinistro"
   </voice>
 </phrase>
 <phrase>
@@ -9513,7 +9513,7 @@
   </dest>
   <voice>
     *: none
-    recording: "Guadagno Destro"
+    recording: "Guadagno destro"
   </voice>
 </phrase>
 <phrase>
@@ -9530,7 +9530,7 @@
   </dest>
   <voice>
     *: none
-    agc: "Controllo Automatico del Guadagno"
+    agc: "Controllo automatico del guadagno"
   </voice>
 </phrase>
 <phrase>
@@ -9543,11 +9543,11 @@
   </source>
   <dest>
     *: none
-    agc: "Tempo di Clip per AGC"
+    agc: "Durata clipping AGC"
   </dest>
   <voice>
     *: none
-    agc: "Tempo di Clip per Guadagno Automatico"
+    agc: "Durata clipping del controllo automatico del guadagno"
   </voice>
 </phrase>
 <phrase>
@@ -9560,11 +9560,11 @@
   </source>
   <dest>
     *: none
-    agc: "Guadagno Massimo per AGC"
+    agc: "Guadagno massimo AGC"
   </dest>
   <voice>
     *: none
-    agc: "Guadagno Massimo"
+    agc: "Guadagno massimo"
   </voice>
 </phrase>
 <phrase>
@@ -9611,7 +9611,7 @@
   </source>
   <dest>
     *: none
-    recording: "Tempo Split:"
+    recording: "Intervallo di suddivisione:"
   </dest>
   <voice>
     *: none
@@ -9660,10 +9660,10 @@
     *: "Search Results"
   </source>
   <dest>
-    *: "Risultati Ricerca"
+    *: "Risultati della ricerca"
   </dest>
   <voice>
-    *: "Risultati Ricerca"
+    *: "Risultati della ricerca"
   </voice>
 </phrase>
 <phrase>
@@ -9702,10 +9702,10 @@
     *: "Reset Setting"
   </source>
   <dest>
-    *: "Ripristina Impostazione"
+    *: "Ripristina impostazione"
   </dest>
   <voice>
-    *: "Ripristina Impostazione"
+    *: "Ripristina impostazione"
   </voice>
 </phrase>
 <phrase>
@@ -9718,11 +9718,11 @@
   </source>
   <dest>
     *: none
-    quickscreen: "Imposta Come Sinistro Nel Menu Rapido"
+    quickscreen: "Imposta come elemento sinistro del menu rapido"
   </dest>
   <voice>
     *: none
-    quickscreen: "Imposta Come Sinistro Nel Menu Rapido"
+    quickscreen: "Imposta come elemento sinistro del menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -9735,11 +9735,11 @@
   </source>
   <dest>
     *: none
-    quickscreen: "Imposta Come Destro Nel Menu Rapido"
+    quickscreen: "Imposta come elemento destro del menu rapido"
   </dest>
   <voice>
     *: none
-    quickscreen: "Imposta Come Destro Nel Menu Rapido"
+    quickscreen: "Imposta come elemento destro del menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -9752,11 +9752,11 @@
   </source>
   <dest>
     *: none
-    quickscreen: "Imposta Come Inferiore Nel Menu Rapido"
+    quickscreen: "Imposta come elemento inferiore del menu rapido"
   </dest>
   <voice>
     *: none
-    quickscreen: "Imposta Come Inferiore Nel Menu Rapido"
+    quickscreen: "Imposta come elemento inferiore del menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -9842,11 +9842,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Modo Touchscreen"
+    touchscreen: "Modalità touchscreen"
   </dest>
   <voice>
     *: none
-    touchscreen: "Modo Touchscreen"
+    touchscreen: "Modalità touchscreen"
   </voice>
 </phrase>
 <phrase>
@@ -9876,11 +9876,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Punto Assoluto"
+    touchscreen: "Tocco diretto"
   </dest>
   <voice>
     *: none
-    touchscreen: "Punto Assoluto"
+    touchscreen: "Tocco diretto"
   </voice>
 </phrase>
 <phrase>
@@ -9891,10 +9891,10 @@
     *: "Prevent Track Skipping"
   </source>
   <dest>
-    *: "Previene Salto Traccia"
+    *: "Impedisci il salto di traccia"
   </dest>
   <voice>
-    *: "Previene Salto Traccia"
+    *: "Impedisci il salto di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -9935,11 +9935,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Impostazioni Touchscreen"
+    touchscreen: "Impostazioni touchscreen"
   </dest>
   <voice>
     *: none
-    touchscreen: "Impostazioni Touchscreen"
+    touchscreen: "Impostazioni touchscreen"
   </voice>
 </phrase>
 <phrase>
@@ -9969,11 +9969,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Ripristina Calibrazione"
+    touchscreen: "Ripristina calibrazione"
   </dest>
   <voice>
     *: none
-    touchscreen: "Ripristina Calibrazione"
+    touchscreen: "Ripristina calibrazione"
   </voice>
 </phrase>
 <phrase>
@@ -9984,10 +9984,10 @@
     *: "Top"
   </source>
   <dest>
-    *: "In Alto"
+    *: "In alto"
   </dest>
   <voice>
-    *: "In Alto"
+    *: "In alto"
   </voice>
 </phrase>
 <phrase>
@@ -9998,10 +9998,10 @@
     *: "Bottom"
   </source>
   <dest>
-    *: "In Basso"
+    *: "In basso"
   </dest>
   <voice>
-    *: "In Basso"
+    *: "In basso"
   </voice>
 </phrase>
 <phrase>
@@ -10014,11 +10014,11 @@
   </source>
   <dest>
     *: none
-    remote: "Barra Di Stato Del Telecomando"
+    remote: "Barra di stato del telecomando"
   </dest>
   <voice>
     *: none
-    remote: "Barra Di Stato Del Telecomando"
+    remote: "Barra di stato del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10082,11 +10082,11 @@
   </source>
   <dest>
     *: none
-    usb_hid: "Modo Tasti USB"
+    usb_hid: "Modalità tasti USB"
   </dest>
   <voice>
     *: none
-    usb_hid: "Modo Tasti USB"
+    usb_hid: "Modalità dei tasti USB"
   </voice>
 </phrase>
 <phrase>
@@ -10165,10 +10165,10 @@
     *: "Scroll Bar Width"
   </source>
   <dest>
-    *: "Larghezza Barra di Scorrimento"
+    *: "Larghezza barra di scorrimento"
   </dest>
   <voice>
-    *: "Larghezza Barra di Scorrimento"
+    *: "Larghezza barra di scorrimento"
   </voice>
 </phrase>
 <phrase>
@@ -10195,11 +10195,11 @@
   </source>
   <dest>
     *: none
-    quickscreen: "Imposta Come Superiore Nel Menu Rapido"
+    quickscreen: "Imposta come elemento superiore del menu rapido"
   </dest>
   <voice>
     *: none
-    quickscreen: "Imposta Come Superiore Nel Menu Rapido"
+    quickscreen: "Imposta come elemento superiore del menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -10342,10 +10342,10 @@
     *: "Makeup Gain"
   </source>
   <dest>
-    *: "Guadagno"
+    *: "Guadagno di compensazione"
   </dest>
   <voice>
-    *: "Guadagno"
+    *: "Guadagno di compensazione"
   </voice>
 </phrase>
 <phrase>
@@ -10384,10 +10384,10 @@
     *: "Hard Knee"
   </source>
   <dest>
-    *: "Knee Hard"
+    *: "Hard knee"
   </dest>
   <voice>
-    *: "Knee Hard"
+    *: "Hard knee"
   </voice>
 </phrase>
 <phrase>
@@ -10398,10 +10398,10 @@
     *: "Soft Knee"
   </source>
   <dest>
-    *: "Knee Soft"
+    *: "Soft knee"
   </dest>
   <voice>
-    *: "Knee Soft"
+    *: "Soft knee"
   </voice>
 </phrase>
 <phrase>
@@ -10412,10 +10412,10 @@
     *: "Release Time"
   </source>
   <dest>
-    *: "Tempo Rilascio"
+    *: "Tempo di rilascio"
   </dest>
   <voice>
-    *: "Tempo Rilascio"
+    *: "Tempo di rilascio"
   </voice>
 </phrase>
 <phrase>
@@ -10426,10 +10426,10 @@
     *: "Skip to Outro"
   </source>
   <dest>
-    *: "Salta a Fine Traccia"
+    *: "Salta all'outro"
   </dest>
   <voice>
-    *: "Salta a Fine Traccia"
+    *: "Salta all'outro"
   </voice>
 </phrase>
 <phrase>
@@ -10443,7 +10443,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Skin Barra Di Stato"
+    *: "Skin della barra di stato"
   </voice>
 </phrase>
 <phrase>
@@ -10460,7 +10460,7 @@
   </dest>
   <voice>
     *: none
-    remote: "Skin Barra Di Stato Per Telecomando"
+    remote: "Skin della barra di stato del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10477,7 +10477,7 @@
   </dest>
   <voice>
     *: none
-    usb_hid: "Periferica USB Human Interface"
+    usb_hid: "Controllo del computer via USB"
   </voice>
 </phrase>
 <phrase>
@@ -10488,10 +10488,10 @@
     *: "Queue Last Shuffled"
   </source>
   <dest>
-    *: "Mescola E Accoda Come Ultima"
+    *: "Mescola e accoda per ultima"
   </dest>
   <voice>
-    *: "Mescola E Accoda Come Ultima"
+    *: "Mescola e accoda per ultima"
   </voice>
 </phrase>
 <phrase>
@@ -10504,11 +10504,11 @@
   </source>
   <dest>
     *: none
-    morse_input: "Usa Codice Morse Per Inserire"
+    morse_input: "Inserisci in codice Morse"
   </dest>
   <voice>
     *: none
-    morse_input: "Usa Codice Morse Per Inserire"
+    morse_input: "Inserisci in codice Morse"
   </voice>
 </phrase>
 <phrase>
@@ -10521,11 +10521,11 @@
   </source>
   <dest>
     *: none
-    crossfade: "Solo Al Cambio Traccia Automatico"
+    crossfade: "Solo al cambio automatico di traccia"
   </dest>
   <voice>
     *: none
-    crossfade: "Solo Al Cambio Traccia Automatico"
+    crossfade: "Solo al cambio automatico di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -10536,10 +10536,10 @@
     *: "Next Track:"
   </source>
   <dest>
-    *: "Prossima Traccia:"
+    *: "Prossima traccia:"
   </dest>
   <voice>
-    *: "Prossima Traccia"
+    *: "Prossima traccia"
   </voice>
 </phrase>
 <phrase>
@@ -10578,10 +10578,10 @@
     *: "Base Skin"
   </source>
   <dest>
-    *: "Skin Base "
+    *: "Skin di base"
   </dest>
   <voice>
-    *: "Skin Base "
+    *: "Skin di base"
   </voice>
 </phrase>
 <phrase>
@@ -10592,10 +10592,10 @@
     *: "Remote Base Skin"
   </source>
   <dest>
-    *: "Skin Base Per Telecomando"
+    *: "Skin di base del telecomando"
   </dest>
   <voice>
-    *: "Skin Base Per Telecomando"
+    *: "Skin di base del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10608,11 +10608,11 @@
   </source>
   <dest>
     *: none
-    remote: "Schermo Principale"
+    remote: "Schermata principale"
   </dest>
   <voice>
     *: none
-    remote: "Schermo Principale"
+    remote: "Schermata principale"
   </voice>
 </phrase>
 <phrase>
@@ -10625,11 +10625,11 @@
   </source>
   <dest>
     *: none
-    remote: "Schermo Telecomando"
+    remote: "Schermata del telecomando"
   </dest>
   <voice>
     *: none
-    remote: "Schermo Telecomando"
+    remote: "Schermata del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10642,11 +10642,11 @@
   </source>
   <dest>
     *: none
-    histogram: "Intervallo Istogramma"
+    histogram: "Intervallo dell'istogramma"
   </dest>
   <voice>
     *: none
-    histogram: "Intervallo Istogramma"
+    histogram: "Intervallo dell'istogramma"
   </voice>
 </phrase>
 <phrase>
@@ -10659,11 +10659,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Tasto Rapido"
+    hotkey: "Tasto rapido"
   </dest>
   <voice>
     *: none
-    hotkey: "Tasto Rapido"
+    hotkey: "Tasto rapido"
   </voice>
 </phrase>
 <phrase>
@@ -10676,11 +10676,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Tasto Rapido Schermo Riproduzione"
+    hotkey: "Tasto rapido della schermata di riproduzione"
   </dest>
   <voice>
     *: none
-    hotkey: "Tasto Rapido Schermo Riproduzione"
+    hotkey: "Tasto rapido della schermata di riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -10693,11 +10693,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Tasto Rapido Sfoglia File"
+    hotkey: "Tasto rapido di sfoglia file"
   </dest>
   <voice>
     *: none
-    hotkey: "Tasto Rapido Sfoglia File"
+    hotkey: "Tasto rapido di sfoglia file"
   </voice>
 </phrase>
 <phrase>
@@ -10708,10 +10708,10 @@
     *: "Rewind Before Resume"
   </source>
   <dest>
-    *: "Riavvolgi Prima di Riprendere"
+    *: "Riavvolgi prima di riprendere"
   </dest>
   <voice>
-    *: "Riavvolgi Prima di Riprendere"
+    *: "Riavvolgi prima di riprendere"
   </voice>
 </phrase>
 <phrase>
@@ -10724,11 +10724,11 @@
   </source>
   <dest>
     *: none
-    radio_remote: "Schermo Telecomando Radio"
+    radio_remote: "Schermata radio del telecomando"
   </dest>
   <voice>
     *: none
-    radio_remote: "Schermo Telecomando Radio"
+    radio_remote: "Schermata radio del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10745,7 +10745,7 @@
   </dest>
   <voice>
     *: none
-    radio: "Skin Schermo Radio"
+    radio: "Skin della schermata radio"
   </voice>
 </phrase>
 <phrase>
@@ -10762,7 +10762,7 @@
   </dest>
   <voice>
     *: none
-    radio_remote: "Skin Schermo Telecomando Radio"
+    radio_remote: "Skin della schermata radio del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -10809,11 +10809,11 @@
   </source>
   <dest>
     *: none
-    gigabeats,samsungypr1: "Impostazioni Avanzate Controllo tono"
+    gigabeats,samsungypr1: "Impostazioni avanzate dei toni"
   </dest>
   <voice>
     *: none
-    gigabeats,samsungypr1: "Impostazioni Avanzate Controllo tono"
+    gigabeats,samsungypr1: "Impostazioni avanzate dei toni"
   </voice>
 </phrase>
 <phrase>
@@ -10911,11 +10911,11 @@
   </source>
   <dest>
     *: none
-    depth_3d: "Miglioramento 3-D"
+    depth_3d: "Effetto 3D"
   </dest>
   <voice>
     *: none
-    depth_3d: "Miglioramento 3-D"
+    depth_3d: "Effetto 3D"
   </voice>
 </phrase>
 <phrase>
@@ -10926,10 +10926,10 @@
     *: "[Untagged]"
   </source>
   <dest>
-    *: "[Nessun Tag]"
+    *: "[Senza tag]"
   </dest>
   <voice>
-    *: "Nessun Tag"
+    *: "Senza tag"
   </voice>
 </phrase>
 <phrase>
@@ -10942,11 +10942,11 @@
   </source>
   <dest>
     *: none
-    radio: "Schermo Radio"
+    radio: "Schermata radio"
   </dest>
   <voice>
     *: none
-    radio: "Schermo Radio"
+    radio: "Schermata radio"
   </voice>
 </phrase>
 <phrase>
@@ -11050,10 +11050,10 @@
     *: "Update on Stop"
   </source>
   <dest>
-    *: "Aggiorna Allo Stop"
+    *: "Aggiorna allo stop"
   </dest>
   <voice>
-    *: "Aggiorna allo Stop"
+    *: "Aggiorna allo stop"
   </voice>
 </phrase>
 <phrase>
@@ -11064,10 +11064,10 @@
     *: "Start File Browser at /"
   </source>
   <dest>
-    *: "Avvia Sfoglia File Da /"
+    *: "Avvia Sfoglia file da /"
   </dest>
   <voice>
-    *: "Avvia Sfoglia File Dalla Radice"
+    *: "Avvia Sfoglia file dalla cartella radice"
   </voice>
 </phrase>
 <phrase>
@@ -11080,11 +11080,11 @@
   </source>
   <dest>
     *: none
-    radio: "Potenza segnale:"
+    radio: "Potenza del segnale:"
   </dest>
   <voice>
     *: none
-    radio: "Potenza segnale"
+    radio: "Potenza del segnale"
   </voice>
 </phrase>
 <phrase>
@@ -11095,10 +11095,10 @@
     *: "Filesize"
   </source>
   <dest>
-    *: "Dimensione file"
+    *: "Dimensione del file"
   </dest>
   <voice>
-    *: "Dimensione file"
+    *: "Dimensione del file"
   </voice>
 </phrase>
 <phrase>
@@ -11109,10 +11109,10 @@
     *: "Automatic Resume"
   </source>
   <dest>
-    *: "Riprendi Automaticamente"
+    *: "Ripresa automatica"
   </dest>
   <voice>
-    *: "Riprendi Automaticamente"
+    *: "Ripresa automatica"
   </voice>
 </phrase>
 <phrase>
@@ -11123,10 +11123,10 @@
     *: "Resume on automatic track change"
   </source>
   <dest>
-    *: "Riprendi al Cambio Traccia Automatico"
+    *: "Riprendi al cambio automatico di traccia"
   </dest>
   <voice>
-    *: "Riprendi al Cambio Traccia Automatico"
+    *: "Riprendi al cambio automatico di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -11137,10 +11137,10 @@
     *: "In custom directories only"
   </source>
   <dest>
-    *: "Solo In Cartelle Personalizzate"
+    *: "Solo nelle cartelle personalizzate"
   </dest>
   <voice>
-    *: "Solo In Cartelle Personalizzate"
+    *: "Solo nelle cartelle personalizzate"
   </voice>
 </phrase>
 <phrase>
@@ -11151,10 +11151,10 @@
     *: "Rewind on Pause"
   </source>
   <dest>
-    *: "Riavvolgi in Pausa"
+    *: "Riavvolgi alla pausa"
   </dest>
   <voice>
-    *: "Riavvolgi in Pausa"
+    *: "Riavvolgi alla pausa"
   </voice>
 </phrase>
 <phrase>
@@ -11165,10 +11165,10 @@
     *: "Reset Playlist Catalogue Directory"
   </source>
   <dest>
-    *: "Ripristina Cartella Catalogo Playlist"
+    *: "Ripristina la cartella del catalogo playlist"
   </dest>
   <voice>
-    *: "Ripristina Cartella Catalogo Playlist"
+    *: "Ripristina la cartella del catalogo playlist"
   </voice>
 </phrase>
 <phrase>
@@ -11179,10 +11179,10 @@
     *: "Current Playlist"
   </source>
   <dest>
-    *: "Playlist Corrente"
+    *: "Playlist corrente"
   </dest>
   <voice>
-    *: "Playlist Corrente"
+    *: "Playlist corrente"
   </voice>
 </phrase>
 <phrase>
@@ -11193,10 +11193,10 @@
     *: "Save Changes?"
   </source>
   <dest>
-    *: "Salva Modifiche?"
+    *: "Vuoi salvare le modifiche?"
   </dest>
   <voice>
-    *: "Salva Modifiche?"
+    *: "Vuoi salvare le modifiche?"
   </voice>
 </phrase>
 <phrase>
@@ -11209,11 +11209,11 @@
   </source>
   <dest>
     *: none
-    multidrive_usb: "Nascondi Drive interno USB"
+    multidrive_usb: "Nascondi la memoria interna su USB"
   </dest>
   <voice>
     *: none
-    multidrive_usb: "Nascondi Drive interno USB"
+    multidrive_usb: "Nascondi la memoria interna su USB"
   </voice>
 </phrase>
 <phrase>
@@ -11226,11 +11226,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Padding Linea in Elenchi"
+    touchscreen: "Spaziatura tra le righe degli elenchi"
   </dest>
   <voice>
     *: none
-    touchscreen: "Padding Linea in Elenchi"
+    touchscreen: "Spaziatura tra le righe degli elenchi"
   </voice>
 </phrase>
 <phrase>
@@ -11241,10 +11241,10 @@
     *: "Default Sleep Timer Duration"
   </source>
   <dest>
-    *: "Durata Default Tempo Spegnimento"
+    *: "Durata predefinita del timer di spegnimento"
   </dest>
   <voice>
-    *: "Durata Default Tempo Spegnimento"
+    *: "Durata predefinita del timer di spegnimento"
   </voice>
 </phrase>
 <phrase>
@@ -11255,10 +11255,10 @@
     *: "Start Sleep Timer on Boot"
   </source>
   <dest>
-    *: "Avvio Tempo Spegnimento All'accensione"
+    *: "Avvia il timer di spegnimento all'accensione"
   </dest>
   <voice>
-    *: "Avvio Tempo Spegnimento All'accensione"
+    *: "Avvia il timer di spegnimento all'accensione"
   </voice>
 </phrase>
 <phrase>
@@ -11269,10 +11269,10 @@
     *: "Cancel Sleep Timer"
   </source>
   <dest>
-    *: "Annulla Tempo Spegnimento"
+    *: "Annulla il timer di spegnimento"
   </dest>
   <voice>
-    *: "Annulla Tempo Spegnimento"
+    *: "Annulla il timer di spegnimento"
   </voice>
 </phrase>
 <phrase>
@@ -11283,7 +11283,7 @@
     *: "Shortcuts"
   </source>
   <dest>
-    *: "Tasti Rapidi"
+    *: "Scorciatoie"
   </dest>
   <voice>
     *: "Scorciatoie"
@@ -11299,11 +11299,11 @@
   </source>
   <dest>
     *: none
-    hardware_click: "Click Tasti Cuffia"
+    hardware_click: "Clic dei tasti in cuffia"
   </dest>
   <voice>
     *: none
-    hardware_click: "Click Tasti Cuffia"
+    hardware_click: "Clic dei tasti in cuffia"
   </voice>
 </phrase>
 <phrase>
@@ -11316,11 +11316,11 @@
   </source>
   <dest>
     *: none
-    hardware_click: "Click Tasti Altoparlante"
+    hardware_click: "Clic dei tasti dall'altoparlante"
   </dest>
   <voice>
     *: none
-    hardware_click: "Click Tasti Altoparlante"
+    hardware_click: "Clic dei tasti dall'altoparlante"
   </voice>
 </phrase>
 <phrase>
@@ -11331,10 +11331,10 @@
     *: "Glyphs To Cache"
   </source>
   <dest>
-    *: "Glyphs Nella Cache"
+    *: "Caratteri da tenere in cache"
   </dest>
   <voice>
-    *: "Glyphs Nella Cache"
+    *: "Caratteri da tenere in cache"
   </voice>
 </phrase>
 <phrase>
@@ -11359,10 +11359,10 @@
     *: "Restart Sleep Timer on Keypress"
   </source>
   <dest>
-    *: "Riavvia Tempo Spegnimento Al Tocco"
+    *: "Riavvia il timer di spegnimento alla pressione di un tasto"
   </dest>
   <voice>
-    *: "Riavvia Tempo Spegnimento Al Tocco"
+    *: "Riavvia il timer di spegnimento alla pressione di un tasto"
   </voice>
 </phrase>
 <phrase>
@@ -11373,10 +11373,10 @@
     *: "Constrain Auto-Change"
   </source>
   <dest>
-    *: "Forza camiamento automatico"
+    *: "Limita il cambio automatico di cartella"
   </dest>
   <voice>
-    *: "Forza Cambiamento Automatico"
+    *: "Limita il cambio automatico di cartella"
   </voice>
 </phrase>
 <phrase>
@@ -11389,11 +11389,11 @@
   </source>
   <dest>
     *: none
-    quickscreen: "Usa il Menu Scorciatoie Invece del Menu Rapido"
+    quickscreen: "Usa il menu Scorciatoie al posto del menu rapido"
   </dest>
   <voice>
     *: none
-    quickscreen: "Usa il Menu Scorciatoie Invece del Menu Rapido"
+    quickscreen: "Usa il menu Scorciatoie al posto del menu rapido"
   </voice>
 </phrase>
 <phrase>
@@ -11404,10 +11404,10 @@
     *: "Start Sleep Timer"
   </source>
   <dest>
-    *: "Avvia Tempo Spegnimento"
+    *: "Avvia il timer di spegnimento"
   </dest>
   <voice>
-    *: "Avvia Tempo Spegnimento"
+    *: "Avvia il timer di spegnimento"
   </voice>
 </phrase>
 <phrase>
@@ -11418,10 +11418,10 @@
     *: "Western European (CP1252)"
   </source>
   <dest>
-    *: "Europeo Occidentale (CP1252)"
+    *: "Europa occidentale (CP1252)"
   </dest>
   <voice>
-    *: "Europeo Occidentale"
+    *: "Europa occidentale"
   </voice>
 </phrase>
 <phrase>
@@ -11463,7 +11463,7 @@
     *: "Seleziona una o più cartelle"
   </dest>
   <voice>
-    *: "Seleziona Una o Più Cartelle"
+    *: "Seleziona una o più cartelle"
   </voice>
 </phrase>
 <phrase>
@@ -11490,11 +11490,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Filtro Roll-off del DAC"
+    filter_roll_off: "Pendenza del filtro DAC"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "Filtro Roll-off del DAC"
+    filter_roll_off: "Pendenza del filtro DAC"
   </voice>
 </phrase>
 <phrase>
@@ -11507,11 +11507,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Aspro"
+    filter_roll_off: "Ripido"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "Aspro"
+    filter_roll_off: "Ripido"
   </voice>
 </phrase>
 <phrase>
@@ -11524,11 +11524,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Morbido"
+    filter_roll_off: "Graduale"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "Morbido"
+    filter_roll_off: "Graduale"
   </voice>
 </phrase>
 <phrase>
@@ -11581,10 +11581,10 @@
     *: "Line Separator"
   </source>
   <dest>
-    *: "Separatore di linea"
+    *: "Separatore tra le righe"
   </dest>
   <voice>
-    *: "Separatore di linea"
+    *: "Separatore tra le righe"
   </voice>
 </phrase>
 <phrase>
@@ -11609,10 +11609,10 @@
     *: "Disable Touch"
   </source>
   <dest>
-    *: "Disabilitare il Tocco"
+    *: "Disabilita il tocco"
   </dest>
   <voice>
-    *: "Disabilitare il Tocco"
+    *: "Disabilita il tocco"
   </voice>
 </phrase>
 <phrase>
@@ -11625,11 +11625,11 @@
   </source>
   <dest>
     *: none
-    sansafuzeplus: "Zona Touchpad non attiva"
+    sansafuzeplus: "Zona inattiva del touchpad"
   </dest>
   <voice>
     *: none
-    sansafuzeplus: "Zona Touchpad non attiva"
+    sansafuzeplus: "Zona inattiva del touchpad"
   </voice>
 </phrase>
 <phrase>
@@ -11640,10 +11640,10 @@
     *: "Exempt Skip"
   </source>
   <dest>
-    *: "Skip Esente"
+    *: "Escludi il salto di traccia"
   </dest>
   <voice>
-    *: "Skip Esente"
+    *: "Escludi il salto di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -11654,10 +11654,10 @@
     *: "Perceptual Bass Enhancement"
   </source>
   <dest>
-    *: "Miglioramento Percettivo dei Bassi"
+    *: "Miglioramento percettivo dei bassi"
   </dest>
   <voice>
-    *: "Miglioramento Percettivo dei Bassi"
+    *: "Miglioramento percettivo dei bassi"
   </voice>
 </phrase>
 <phrase>
@@ -11668,10 +11668,10 @@
     *: "Autolock Off"
   </source>
   <dest>
-    *: "Blocco Automatico Off"
+    *: "Blocco automatico disattivato"
   </dest>
   <voice>
-    *: "Blocco Automatico Disattivo"
+    *: "Blocco automatico disattivato"
   </voice>
 </phrase>
 <phrase>
@@ -11682,10 +11682,10 @@
     *: "Disable Locked Reminders"
   </source>
   <dest>
-    *: "Disabilita Notifiche di Blocco"
+    *: "Disattiva gli avvisi di blocco"
   </dest>
   <voice>
-    *: "Disabilita Notifiche di Blocco"
+    *: "Disattiva gli avvisi di blocco"
   </voice>
 </phrase>
 <phrase>
@@ -11696,10 +11696,10 @@
     *: "Auditory Fatigue Reduction"
   </source>
   <dest>
-    *: "Riduzione della Fatica Uditiva"
+    *: "Riduzione della fatica uditiva"
   </dest>
   <voice>
-    *: "Riduzione della Fatica Uditiva"
+    *: "Riduzione della fatica uditiva"
   </voice>
 </phrase>
 <phrase>
@@ -11766,10 +11766,10 @@
     *: "Backlight Exemptions"
   </source>
   <dest>
-    *: "Retroilluminazione adattabile"
+    *: "Eccezioni alla retroilluminazione"
   </dest>
   <voice>
-    *: "Retroilluminazione adattabile"
+    *: "Eccezioni alla retroilluminazione"
   </voice>
 </phrase>
 <phrase>
@@ -11780,10 +11780,10 @@
     *: "Autolock On"
   </source>
   <dest>
-    *: "Blocco Automatico On"
+    *: "Blocco automatico attivato"
   </dest>
   <voice>
-    *: "Blocco Automatico Attivo"
+    *: "Blocco automatico attivato"
   </voice>
 </phrase>
 <phrase>
@@ -11808,10 +11808,10 @@
     *: "Advanced Key Lock"
   </source>
   <dest>
-    *: "Blocco Tasti Avanzato"
+    *: "Blocco tasti avanzato"
   </dest>
   <voice>
-    *: "Blocco Tasti Avanzato"
+    *: "Blocco tasti avanzato"
   </voice>
 </phrase>
 <phrase>
@@ -11895,10 +11895,10 @@
     *: "Line Separator Colour"
   </source>
   <dest>
-    *: "Colore separatore di linea"
+    *: "Colore del separatore tra le righe"
   </dest>
   <voice>
-    *: "Colore separatore di linea"
+    *: "Colore del separatore tra le righe"
   </voice>
 </phrase>
 <phrase>
@@ -11923,10 +11923,10 @@
     *: "Disable on External Power"
   </source>
   <dest>
-    *: "Disabilita con Alimentazione Esterna"
+    *: "Disabilita con alimentazione esterna"
   </dest>
   <voice>
-    *: "Disabilita con Alimentazione Esterna"
+    *: "Disabilita con alimentazione esterna"
   </voice>
 </phrase>
 <phrase>
@@ -11937,10 +11937,10 @@
     *: "Dry / Wet Mix"
   </source>
   <dest>
-    *: "Mix Dry / Wet"
+    *: "Mix dry/wet"
   </dest>
   <voice>
-    *: "Mix Dry / Wet"
+    *: "Mix dry/wet"
   </voice>
 </phrase>
 <phrase>
@@ -11979,10 +11979,10 @@
     *: "Slideshow Time"
   </source>
   <dest>
-    *: "Tempo della Presentazione"
+    *: "Durata per diapositiva"
   </dest>
   <voice>
-    *: "Tempo della Presentazione"
+    *: "Durata per diapositiva"
   </voice>
 </phrase>
 <phrase>
@@ -12049,10 +12049,10 @@
     *: "Select Other Game"
   </source>
   <dest>
-    *: "Scegli Altra Partita"
+    *: "Scegli un'altra partita"
   </dest>
   <voice>
-    *: "Scegli Altra Partita"
+    *: "Scegli un'altra partita"
   </voice>
 </phrase>
 <phrase>
@@ -12080,7 +12080,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Valutazione batteria già in esecuzione"
+    *: "Test della batteria già in corso"
   </voice>
 </phrase>
 <phrase>
@@ -12105,10 +12105,10 @@
     *: "Toggle Slideshow Mode"
   </source>
   <dest>
-    *: "Commuta Modalità Presentazione"
+    *: "Attiva o disattiva la modalità presentazione"
   </dest>
   <voice>
-    *: "Commuta Modalità Presentazione"
+    *: "Attiva o disattiva la modalità presentazione"
   </voice>
 </phrase>
 <phrase>
@@ -12161,10 +12161,10 @@
     *: "Hide album title"
   </source>
   <dest>
-    *: "Nascondi titolo album"
+    *: "Nascondi il titolo dell'album"
   </dest>
   <voice>
-    *: "Nascondi titolo album"
+    *: "Nascondi il titolo dell'album"
   </voice>
 </phrase>
 <phrase>
@@ -12189,10 +12189,10 @@
     *: "File error: %d"
   </source>
   <dest>
-    *: "Errore file: %d"
+    *: "Errore del file: %d"
   </dest>
   <voice>
-    *: "Errore file"
+    *: "Errore del file"
   </voice>
 </phrase>
 <phrase>
@@ -12220,10 +12220,10 @@
     *: "Previous Track"
   </source>
   <dest>
-    *: "Traccia Precedente"
+    *: "Traccia precedente"
   </dest>
   <voice>
-    *: "Traccia Precedente"
+    *: "Traccia precedente"
   </voice>
 </phrase>
 <phrase>
@@ -12262,10 +12262,10 @@
     *: "Pause / Play"
   </source>
   <dest>
-    *: "Pausa / Riproduzione"
+    *: "Pausa / riproduzione"
   </dest>
   <voice>
-    *: "Pausa / Riproduzione"
+    *: "Pausa / riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -12291,11 +12291,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Salta frames"
+    *: "Salta fotogrammi"
     lowmem: none
   </dest>
   <voice>
-    *: "Salta frames"
+    *: "Salta fotogrammi"
     lowmem: none
   </voice>
 </phrase>
@@ -12325,11 +12325,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Modalità Riproduzione"
+    *: "Modalità di riproduzione"
     lowmem: none
   </dest>
   <voice>
-    *: "Modalità Riproduzione"
+    *: "Modalità di riproduzione"
     lowmem: none
   </voice>
 </phrase>
@@ -12358,10 +12358,10 @@
     *: "Save Game"
   </source>
   <dest>
-    *: "Salva Partita"
+    *: "Salva partita"
   </dest>
   <voice>
-    *: "Salva Partita"
+    *: "Salva partita"
   </voice>
 </phrase>
 <phrase>
@@ -12373,11 +12373,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Limitare FPS"
+    *: "Limita FPS"
     lowmem: none
   </dest>
   <voice>
-    *: "Limitare FPS"
+    *: "Limita i fotogrammi al secondo"
     lowmem: none
   </voice>
 </phrase>
@@ -12404,11 +12404,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Usa impostazione comune"
+    *: "Usa l'impostazione comune"
     lowmem: none
   </dest>
   <voice>
-    *: "Usa impostazione comune"
+    *: "Usa l'impostazione comune"
     lowmem: none
   </voice>
 </phrase>
@@ -12420,10 +12420,10 @@
     *: "Swap Channels"
   </source>
   <dest>
-    *: "Scambiare Canali"
+    *: "Scambia i canali"
   </dest>
   <voice>
-    *: "Scambiare Canali"
+    *: "Scambia i canali"
   </voice>
 </phrase>
 <phrase>
@@ -12451,10 +12451,10 @@
     *: "Playback Control"
   </source>
   <dest>
-    *: "Controllo Riproduzione"
+    *: "Controlli di riproduzione"
   </dest>
   <voice>
-    *: "Controllo Riproduzione"
+    *: "Controlli di riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -12465,10 +12465,10 @@
     *: "Resize Covers"
   </source>
   <dest>
-    *: "Ridimensiona Copertine"
+    *: "Ridimensiona le copertine"
   </dest>
   <voice>
-    *: "Ridimensiona Copertine"
+    *: "Ridimensiona le copertine"
   </voice>
 </phrase>
 <phrase>
@@ -12479,10 +12479,10 @@
     *: "Load Default Configuration"
   </source>
   <dest>
-    *: "Caricare Configurazione Predefinita"
+    *: "Carica la configurazione predefinita"
   </dest>
   <voice>
-    *: "Caricare Configurazione Predefinita"
+    *: "Carica la configurazione predefinita"
   </voice>
 </phrase>
 <phrase>
@@ -12508,11 +12508,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Separazzione Panning"
+    *: "Separazione stereo"
     lowmem: none
   </dest>
   <voice>
-    *: "Separazzione Panning"
+    *: "Separazione stereo"
     lowmem: none
   </voice>
 </phrase>
@@ -12594,10 +12594,10 @@
     *: "Error parsing game !"
   </source>
   <dest>
-    *: "Errore parsing partita!"
+    *: "Errore nella lettura della partita"
   </dest>
   <voice>
-    *: "Errore parsing partita!"
+    *: "Errore nella lettura della partita"
   </voice>
 </phrase>
 <phrase>
@@ -12811,11 +12811,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Cancella tutti i ripristini"
+    *: "Cancella tutti i punti di ripresa"
     lowmem: none
   </dest>
   <voice>
-    *: "Cancella tutti i ripristini"
+    *: "Cancella tutti i punti di ripresa"
     lowmem: none
   </voice>
 </phrase>
@@ -12842,11 +12842,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Imposta tempo di ripresa (min)"
+    *: "Imposta il punto di ripresa (min)"
     lowmem: none
   </dest>
   <voice>
-    *: "Imposta tempo di ripresa (minuti)"
+    *: "Imposta il punto di ripresa in minuti"
     lowmem: none
   </voice>
 </phrase>
@@ -12875,10 +12875,10 @@
     *: "Rebuild cache"
   </source>
   <dest>
-    *: "Ricostruire la cache"
+    *: "Ricostruisci la cache"
   </dest>
   <voice>
-    *: "Ricostruire la cache"
+    *: "Ricostruisci la cache"
   </voice>
 </phrase>
 <phrase>
@@ -12959,10 +12959,10 @@
     *: "Saving position"
   </source>
   <dest>
-    *: "Salva posizione"
+    *: "Salvataggio della posizione in corso"
   </dest>
   <voice>
-    *: "Salva posizione"
+    *: "Salvataggio della posizione in corso"
   </voice>
 </phrase>
 <phrase>
@@ -12974,11 +12974,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Luminosità schermo"
+    *: "Luminosità della retroilluminazione"
     lowmem: none
   </dest>
   <voice>
-    *: "Luminosità schermo"
+    *: "Luminosità della retroilluminazione"
     lowmem: none
   </voice>
 </phrase>
@@ -12990,10 +12990,10 @@
     *: "New Game"
   </source>
   <dest>
-    *: "Nuova Partita"
+    *: "Nuova partita"
   </dest>
   <voice>
-    *: "Nuova Partita"
+    *: "Nuova partita"
   </voice>
 </phrase>
 <phrase>
@@ -13004,10 +13004,10 @@
     *: "Change Repeat Mode"
   </source>
   <dest>
-    *: "Cambiare la modalità di ripetizione"
+    *: "Cambia modalità di ripetizione"
   </dest>
   <voice>
-    *: "Cambiare la modalità di ripetizione"
+    *: "Cambia modalità di ripetizione"
   </voice>
 </phrase>
 <phrase>
@@ -13019,11 +13019,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Parametri Tonalità"
+    *: "Controllo dei toni"
     lowmem: none
   </dest>
   <voice>
-    *: "Parametri Tonalità"
+    *: "Controllo dei toni"
     lowmem: none
   </voice>
 </phrase>
@@ -13037,11 +13037,11 @@
   </source>
   <dest>
     *: none
-    recording: "Cartella Registrazioni"
+    recording: "Cartella delle registrazioni"
   </dest>
   <voice>
     *: none
-    recording: "Cartella Registrazioni"
+    recording: "Cartella delle registrazioni"
   </voice>
 </phrase>
 <phrase>
@@ -13066,10 +13066,10 @@
     *: "Stop Playback"
   </source>
   <dest>
-    *: "Arresta Riproduzione"
+    *: "Interrompi la riproduzione"
   </dest>
   <voice>
-    *: "Arresta Riproduzione"
+    *: "Interrompi la riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -13080,10 +13080,10 @@
     *: "Change Volume"
   </source>
   <dest>
-    *: "Modifica Volume"
+    *: "Cambia volume"
   </dest>
   <voice>
-    *: "Modifica Volume"
+    *: "Cambia volume"
   </voice>
 </phrase>
 <phrase>
@@ -13094,10 +13094,10 @@
     *: "View Played Games"
   </source>
   <dest>
-    *: "Visualizza Partite Giocate"
+    *: "Visualizza le partite giocate"
   </dest>
   <voice>
-    *: "Visualizza Partite Giocate"
+    *: "Visualizza le partite giocate"
   </voice>
 </phrase>
 <phrase>
@@ -13153,10 +13153,10 @@
     *: "Next Track"
   </source>
   <dest>
-    *: "Traccia Successiva"
+    *: "Prossima traccia"
   </dest>
   <voice>
-    *: "Traccia Successiva"
+    *: "Prossima traccia"
   </voice>
 </phrase>
 <phrase>
@@ -13282,10 +13282,10 @@
     *: "Show album title"
   </source>
   <dest>
-    *: "Mostra titolo album"
+    *: "Mostra il titolo dell'album"
   </dest>
   <voice>
-    *: "Mostra titolo album"
+    *: "Mostra il titolo dell'album"
   </voice>
 </phrase>
 <phrase>
@@ -13313,7 +13313,7 @@
     *: "Dimensione media delle tracce:"
   </dest>
   <voice>
-    *: "Dimensione media delle traccie"
+    *: "Dimensione media delle tracce"
   </voice>
 </phrase>
 <phrase>
@@ -13338,10 +13338,10 @@
     *: "Number of Players"
   </source>
   <dest>
-    *: "Numero di Giocatori"
+    *: "Numero di giocatori"
   </dest>
   <voice>
-    *: "Numero di Giocatori"
+    *: "Numero di giocatori"
   </voice>
 </phrase>
 <phrase>
@@ -13355,7 +13355,7 @@
     *: "Mostra FPS"
   </dest>
   <voice>
-    *: "Mostra FPS"
+    *: "Mostra i fotogrammi al secondo"
   </voice>
 </phrase>
 <phrase>
@@ -13366,10 +13366,10 @@
     *: "No games found !"
   </source>
   <dest>
-    *: "Nessuna partita trovata!"
+    *: "Nessuna partita trovata"
   </dest>
   <voice>
-    *: "Nessuna partita trovata!"
+    *: "Nessuna partita trovata"
   </voice>
 </phrase>
 <phrase>
@@ -13450,10 +13450,10 @@
     *: "Restore Game"
   </source>
   <dest>
-    *: "Ripristina Partita"
+    *: "Ripristina la partita"
   </dest>
   <voice>
-    *: "Ripristina Partita"
+    *: "Ripristina la partita"
   </voice>
 </phrase>
 <phrase>
@@ -13464,10 +13464,10 @@
     *: "Revert to Default Settings"
   </source>
   <dest>
-    *: "Ripristino delle impostazioni predefinite"
+    *: "Ripristina le impostazioni predefinite"
   </dest>
   <voice>
-    *: "Ripristino delle impostazioni predefinite"
+    *: "Ripristina le impostazioni predefinite"
   </voice>
 </phrase>
 <phrase>
@@ -13537,10 +13537,10 @@
     *: "Restart Game"
   </source>
   <dest>
-    *: "Riavvia Partita"
+    *: "Riavvia la partita"
   </dest>
   <voice>
-    *: "Riavvia Partita"
+    *: "Riavvia la partita"
   </voice>
 </phrase>
 <phrase>
@@ -13596,10 +13596,10 @@
     *: "Always On"
   </source>
   <dest>
-    *: "Sempre Acceso"
+    *: "Sempre acceso"
   </dest>
   <voice>
-    *: "Sempre Acceso"
+    *: "Sempre acceso"
   </voice>
 </phrase>
 <phrase>
@@ -13684,11 +13684,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Utilizzare l'impostazione del suono"
+    *: "Usa l'impostazione audio"
     lowmem: none
   </dest>
   <voice>
-    *: "Utilizzare l'impostazione del suono"
+    *: "Usa l'impostazione audio"
     lowmem: none
   </voice>
 </phrase>
@@ -13746,11 +13746,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "Opzioni Audio"
+    *: "Opzioni audio"
     lowmem: none
   </dest>
   <voice>
-    *: "Opzioni Audio"
+    *: "Opzioni audio"
     lowmem: none
   </voice>
 </phrase>
@@ -13793,7 +13793,7 @@
     *: "Error writing config"
   </source>
   <dest>
-    *: "Errore durante scrittura configurazione"
+    *: "Errore durante la scrittura della configurazione"
   </dest>
   <voice>
     *: "Errore durante la scrittura della configurazione"
@@ -13849,10 +13849,10 @@
     *: "Loading position"
   </source>
   <dest>
-    *: "Caricamento posizione"
+    *: "Caricamento della posizione"
   </dest>
   <voice>
-    *: "Caricamento posizione"
+    *: "Caricamento della posizione"
   </voice>
 </phrase>
 <phrase>
@@ -13863,10 +13863,10 @@
     *: "Move Item Up"
   </source>
   <dest>
-    *: "Sposta Elemento Su"
+    *: "Sposta elemento in alto"
   </dest>
   <voice>
-    *: "Sposta Elemento Su"
+    *: "Sposta elemento in alto"
   </voice>
 </phrase>
 <phrase>
@@ -13942,7 +13942,7 @@
     *: "Directory properties"
   </source>
   <dest>
-    *: "Proprietà cartelle"
+    *: "Proprietà della cartella"
   </dest>
   <voice>
     *: ""
@@ -13956,10 +13956,10 @@
     *: "Track elapsed:"
   </source>
   <dest>
-    *: "Traccia trascorsa:"
+    *: "Tempo trascorso nella traccia:"
   </dest>
   <voice>
-    *: "Traccia trascorsa"
+    *: "Tempo trascorso nella traccia"
   </voice>
 </phrase>
 <phrase>
@@ -13970,7 +13970,7 @@
     *: "Storage (Done / Remaining):"
   </source>
   <dest>
-    *: "Memoria (Usata / Rimanente):"
+    *: "Memoria (usata / rimanente):"
   </dest>
   <voice>
     *: "Memoria"
@@ -13998,10 +13998,10 @@
     *: "Save and Exit"
   </source>
   <dest>
-    *: "Salva e Esci"
+    *: "Salva ed esci"
   </dest>
   <voice>
-    *: "Salva e Esci"
+    *: "Salva ed esci"
   </voice>
 </phrase>
 <phrase>
@@ -14015,7 +14015,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Premere play per valutare lo stato della batteria o stop per annullare"
+    *: "Premi Play per avviare il test della batteria o Stop per annullare"
   </voice>
 </phrase>
 <phrase>
@@ -14026,10 +14026,10 @@
     *: "Resume Game"
   </source>
   <dest>
-    *: "Riprendere la  Partita"
+    *: "Riprendi la partita"
   </dest>
   <voice>
-    *: "Riprendere la Partita"
+    *: "Riprendi la partita"
   </voice>
 </phrase>
 <phrase>
@@ -14068,10 +14068,10 @@
     *: "Playlist elapsed:"
   </source>
   <dest>
-    *: "Playlist trascorsa:"
+    *: "Tempo trascorso nella playlist:"
   </dest>
   <voice>
-    *: "Playlist trascorsa"
+    *: "Tempo trascorso nella playlist"
   </voice>
 </phrase>
 <phrase>
@@ -14082,10 +14082,10 @@
     *: "Go to WPS"
   </source>
   <dest>
-    *: "Vai al WPS"
+    *: "Vai alla schermata di riproduzione"
   </dest>
   <voice>
-    *: "Vai al WPS"
+    *: "Vai alla schermata di riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -14138,10 +14138,10 @@
     *: "Move Item Down"
   </source>
   <dest>
-    *: "Sposta Elemento Giù"
+    *: "Sposta elemento in basso"
   </dest>
   <voice>
-    *: "Sposta Elemento Giù"
+    *: "Sposta elemento in basso"
   </voice>
 </phrase>
 <phrase>
@@ -14194,10 +14194,10 @@
     *: "Illegal move!"
   </source>
   <dest>
-    *: "Mossa non autorizzata!"
+    *: "Mossa non valida!"
   </dest>
   <voice>
-    *: "Mossa non autorizzata!"
+    *: "Mossa non valida!"
   </voice>
 </phrase>
 <phrase>
@@ -14222,10 +14222,10 @@
     *: "Failed to gather information"
   </source>
   <dest>
-    *: "Raccolta informazioni fallita"
+    *: "Impossibile ottenere le informazioni"
   </dest>
   <voice>
-    *: "Raccolta informazioni fallita"
+    *: "Impossibile ottenere le informazioni"
   </voice>
 </phrase>
 <phrase>
@@ -14264,10 +14264,10 @@
     *: "Shuffle Mode"
   </source>
   <dest>
-    *: "Modalità Casuale"
+    *: "Riproduzione casuale"
   </dest>
   <voice>
-    *: "Modalità Casuale"
+    *: "Riproduzione casuale"
   </voice>
 </phrase>
 <phrase>
@@ -14278,10 +14278,10 @@
     *: "Update cache"
   </source>
   <dest>
-    *: "Aggiornare la cache"
+    *: "Aggiorna la cache"
   </dest>
   <voice>
-    *: "Aggiornare la cache"
+    *: "Aggiorna la cache"
   </voice>
 </phrase>
 <phrase>
@@ -14292,10 +14292,10 @@
     *: "Show album and artist at the top"
   </source>
   <dest>
-    *: "Mostrare l'album e l'artista all'inizio"
+    *: "Mostra album e artista in alto"
   </dest>
   <voice>
-    *: "Mostrare l'album e l'artista all'inizio"
+    *: "Mostra album e artista in alto"
   </voice>
 </phrase>
 <phrase>
@@ -14306,10 +14306,10 @@
     *: "Hide Information"
   </source>
   <dest>
-    *: "Nascondere le informazioni"
+    *: "Nascondi le informazioni"
   </dest>
   <voice>
-    *: "Nascondere le informazioni"
+    *: "Nascondi le informazioni"
   </voice>
 </phrase>
 <phrase>
@@ -14320,10 +14320,10 @@
     *: "Show album at the top"
   </source>
   <dest>
-    *: "Mostrare l'album all'inizio"
+    *: "Mostra l'album in alto"
   </dest>
   <voice>
-    *: "Mostrare l'album all'inizio"
+    *: "Mostra l'album in alto"
   </voice>
 </phrase>
 <phrase>
@@ -14334,10 +14334,10 @@
     *: "Show album at the bottom"
   </source>
   <dest>
-    *: "Mostrare l'album alla fine"
+    *: "Mostra l'album in basso"
   </dest>
   <voice>
-    *: "Mostrare l'album alla fine"
+    *: "Mostra l'album in basso"
   </voice>
 </phrase>
 <phrase>
@@ -14348,10 +14348,10 @@
     *: "Show album and artist at the bottom"
   </source>
   <dest>
-    *: "Mostrare l'album e l'artista alla fine"
+    *: "Mostra album e artista in basso"
   </dest>
   <voice>
-    *: "Mostrare l'album e l'artista alla fine"
+    *: "Mostra album e artista in basso"
   </voice>
 </phrase>
 <phrase>
@@ -14425,10 +14425,10 @@
     *: "Clear all"
   </source>
   <dest>
-    *: "Annulla tutto"
+    *: "Cancella tutto"
   </dest>
   <voice>
-    *: "Annulla tutto"
+    *: "Cancella tutto"
   </voice>
 </phrase>
 <phrase>
@@ -14511,11 +14511,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Formato annuncio"
+    hotkey: "Formato dell'annuncio"
   </dest>
   <voice>
     *: none
-    hotkey: "Formato annuncio"
+    hotkey: "Formato dell'annuncio"
   </voice>
 </phrase>
 <phrase>
@@ -14528,11 +14528,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Rimane"
+    hotkey: "Rimanente"
   </dest>
   <voice>
     *: none
-    hotkey: "Rimane"
+    hotkey: "Rimanente"
   </voice>
 </phrase>
 <phrase>
@@ -14562,11 +14562,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Annucio on"
+    hotkey: "Annuncio al cambio di traccia"
   </dest>
   <voice>
     *: none
-    hotkey: "Annuncio attivato"
+    hotkey: "Annuncio al cambio di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -14579,11 +14579,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Cambiamento traccia"
+    hotkey: "Cambio di traccia"
   </dest>
   <voice>
     *: none
-    hotkey: "Cambiamento traccia"
+    hotkey: "Cambio di traccia"
   </voice>
 </phrase>
 <phrase>
@@ -14596,11 +14596,11 @@
   </source>
   <dest>
     *: none
-    hotkey: "Temere premuto per le impostazioni"
+    hotkey: "Tieni premuto per le impostazioni"
   </dest>
   <voice>
     *: none
-    hotkey: "Temere premuto per le impostazioni"
+    hotkey: "Tieni premuto per le impostazioni"
   </voice>
 </phrase>
 <phrase>
@@ -14616,7 +14616,7 @@
     lowmem: none
   </dest>
   <voice>
-    *: "Mixer Alta Qualità"
+    *: "Mixer ad alta qualità"
     lowmem: none
   </voice>
 </phrase>
@@ -14629,11 +14629,11 @@
     lowmem: none
   </source>
   <dest>
-    *: "~Sample Rate"
+    *: "Frequenza di campionamento"
     lowmem: none
   </dest>
   <voice>
-    *: "~Sample Rate"
+    *: "Frequenza di campionamento"
     lowmem: none
   </voice>
 </phrase>
@@ -14645,10 +14645,10 @@
     *: "Open Plugin"
   </source>
   <dest>
-    *: "Apri Plugin"
+    *: "Apri plugin"
   </dest>
   <voice>
-    *: "Apri Plugin"
+    *: "Apri plugin"
   </voice>
 </phrase>
 <phrase>
@@ -14659,7 +14659,7 @@
     *: "Not a plugin: %s"
   </source>
   <dest>
-    *: "%s: Non è un plugin"
+    *: "Non è un plugin: %s"
   </dest>
   <voice>
     *: "Non è un plugin"
@@ -14785,10 +14785,10 @@
     *: "Voice Prompt Volume"
   </source>
   <dest>
-    *: "Volume dei prompt vocali"
+    *: "Volume dei messaggi vocali"
   </dest>
   <voice>
-    *: "Volume dei prompt vocali"
+    *: "Volume dei messaggi vocali"
   </voice>
 </phrase>
 <phrase>
@@ -14801,11 +14801,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Acuto breve"
+    filter_roll_off: "Corto, ripido"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "Acuto breve"
+    filter_roll_off: "Corto, ripido"
   </voice>
 </phrase>
 <phrase>
@@ -14818,11 +14818,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Basso breve"
+    filter_roll_off: "Corto, graduale"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "basso breve"
+    filter_roll_off: "Corto, graduale"
   </voice>
 </phrase>
 <phrase>
@@ -14833,10 +14833,10 @@
     *: "Enter USB mass storage mode?"
   </source>
   <dest>
-    *: "Entrare in modo memoria di massa USB?"
+    *: "Vuoi attivare la modalità memoria di massa USB?"
   </dest>
   <voice>
-    *: "Entrare in modo memoria di massa USB?"
+    *: "Vuoi attivare la modalità memoria di massa USB?"
   </voice>
 </phrase>
 <phrase>
@@ -14870,7 +14870,7 @@
   </source>
   <dest>
     *: none
-    dac_power_mode: "Alte Prestazioni"
+    dac_power_mode: "Alte prestazioni"
     es9218: "Alto Guadagno (2 Vrms)"
   </dest>
   <voice>
@@ -14907,10 +14907,10 @@
     *: "Queue..."
   </source>
   <dest>
-    *: "Coda..."
+    *: "Accoda..."
   </dest>
   <voice>
-    *: "Coda"
+    *: "Accoda"
   </voice>
 </phrase>
 <phrase>
@@ -14921,10 +14921,10 @@
     *: "Show Queue Options"
   </source>
   <dest>
-    *: "Mostra Opzioni Coda"
+    *: "Mostra le opzioni di accodamento"
   </dest>
   <voice>
-    *: "Mostra Opzioni Coda"
+    *: "Mostra le opzioni di accodamento"
   </voice>
 </phrase>
 <phrase>
@@ -14935,10 +14935,10 @@
     *: "Show Shuffled Adding Options"
   </source>
   <dest>
-    *: "Mostra Opzioni di Aggiunta in Ordine Casuale"
+    *: "Mostra le opzioni di aggiunta in ordine casuale"
   </dest>
   <voice>
-    *: "Mostra Opzioni di Aggiunta in Ordine Casuale"
+    *: "Mostra le opzioni di aggiunta in ordine casuale"
   </voice>
 </phrase>
 <phrase>
@@ -14949,7 +14949,7 @@
     *: "In Submenu"
   </source>
   <dest>
-    *: "Nel Sottomenu"
+    *: "Nel sottomenu"
   </dest>
   <voice>
     *: "Nel sottomenu"
@@ -14963,10 +14963,10 @@
     *: "Disable All Lock Notifications"
   </source>
   <dest>
-    *: "Disabilita Tutte Le Notifiche Di Blocco"
+    *: "Disattiva tutti gli avvisi di blocco"
   </dest>
   <voice>
-    *: "Disabilita Tutte Le Notifiche Di Blocco"
+    *: "Disattiva tutti gli avvisi di blocco"
   </voice>
 </phrase>
 <phrase>
@@ -14977,10 +14977,10 @@
     *: "Exempt Volume"
   </source>
   <dest>
-    *: "Volume Esente"
+    *: "Escludi la regolazione del volume"
   </dest>
   <voice>
-    *: "Volume Esente"
+    *: "Escludi la regolazione del volume"
   </voice>
 </phrase>
 <phrase>
@@ -14991,10 +14991,10 @@
     *: "Always Autolock"
   </source>
   <dest>
-    *: "Sempre Blocco Automatico"
+    *: "Blocca sempre in automatico"
   </dest>
   <voice>
-    *: "Sempre Blocco Automatico"
+    *: "Blocca sempre in automatico"
   </voice>
 </phrase>
 <phrase>
@@ -15005,10 +15005,10 @@
     *: "Single Mode"
   </source>
   <dest>
-    *: "Modo Singolo"
+    *: "Modalità singola"
   </dest>
   <voice>
-    *: "Modo Singolo"
+    *: "Modalità singola"
   </voice>
 </phrase>
 <phrase>
@@ -15021,11 +15021,11 @@
   </source>
   <dest>
     *: none
-    filter_roll_off: "Super Lento"
+    filter_roll_off: "Molto graduale"
   </dest>
   <voice>
     *: none
-    filter_roll_off: "Super Lento"
+    filter_roll_off: "Molto graduale"
   </voice>
 </phrase>
 <phrase>
@@ -15038,11 +15038,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Lineare Veloce"
+    es9218: "Fase lineare, ripido"
   </dest>
   <voice>
     *: none
-    es9218: "Lineare Veloce"
+    es9218: "Fase lineare, ripido"
   </voice>
 </phrase>
 <phrase>
@@ -15055,11 +15055,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Lineare Lento"
+    es9218: "Fase lineare, graduale"
   </dest>
   <voice>
     *: none
-    es9218: "Lineare Lento"
+    es9218: "Fase lineare, graduale"
   </voice>
 </phrase>
 <phrase>
@@ -15072,11 +15072,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Minimo Veloce"
+    es9218: "Fase minima, ripido"
   </dest>
   <voice>
     *: none
-    es9218: "Minimo Veloce"
+    es9218: "Fase minima, ripido"
   </voice>
 </phrase>
 <phrase>
@@ -15089,11 +15089,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Minimo Lento"
+    es9218: "Fase minima, graduale"
   </dest>
   <voice>
     *: none
-    es9218: "Minimo Lento"
+    es9218: "Fase minima, graduale"
   </voice>
 </phrase>
 <phrase>
@@ -15106,11 +15106,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Apodizing tipo 1"
+    es9218: "Apodizzante, tipo 1"
   </dest>
   <voice>
     *: none
-    es9218: "Apodizing tipo 1"
+    es9218: "Apodizzante, tipo 1"
   </voice>
 </phrase>
 <phrase>
@@ -15123,11 +15123,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Apodizing tipo 2"
+    es9218: "Apodizzante, tipo 2"
   </dest>
   <voice>
     *: none
-    es9218: "Apodizing tipo 2"
+    es9218: "Apodizzante, tipo 2"
   </voice>
 </phrase>
 <phrase>
@@ -15140,11 +15140,11 @@
   </source>
   <dest>
     *: none
-    es9218: "Ibrido Veloce"
+    es9218: "Ibrido, ripido"
   </dest>
   <voice>
     *: none
-    es9218: "Ibrido Veloce"
+    es9218: "Ibrido, ripido"
   </voice>
 </phrase>
 <phrase>
@@ -15200,10 +15200,10 @@
     *: "List Wraparound"
   </source>
   <dest>
-    *: "Riepilogo Lista"
+    *: "Scorrimento circolare degli elenchi"
   </dest>
   <voice>
-    *: "Riepilogo Lista"
+    *: "Scorrimento circolare degli elenchi"
   </voice>
 </phrase>
 <phrase>
@@ -15214,10 +15214,10 @@
     *: "Show Shutdown Message"
   </source>
   <dest>
-    *: "Mostra Messaggio Di Spegnimento"
+    *: "Mostra il messaggio di spegnimento"
   </dest>
   <voice>
-    *: "Mostra Messaggio Di Spegnimento"
+    *: "Mostra il messaggio di spegnimento"
   </voice>
 </phrase>
 <phrase>
@@ -15228,10 +15228,10 @@
     *: "List Order"
   </source>
   <dest>
-    *: "Ordinamento Lista"
+    *: "Ordine dell'elenco"
   </dest>
   <voice>
-    *: "Ordinamento Lista"
+    *: "Ordine dell'elenco"
   </voice>
 </phrase>
 <phrase>
@@ -15242,10 +15242,10 @@
     *: "Ascending"
   </source>
   <dest>
-    *: "Ascendente"
+    *: "Crescente"
   </dest>
   <voice>
-    *: "Ascendente"
+    *: "Crescente"
   </voice>
 </phrase>
 <phrase>
@@ -15256,10 +15256,10 @@
     *: "Descending"
   </source>
   <dest>
-    *: "Discendente"
+    *: "Decrescente"
   </dest>
   <voice>
-    *: "Discendente"
+    *: "Decrescente"
   </voice>
 </phrase>
 <phrase>
@@ -15270,10 +15270,10 @@
     *: "Album Art"
   </source>
   <dest>
-    *: "Copertina Album"
+    *: "Copertina dell'album"
   </dest>
   <voice>
-    *: "Copertina Album"
+    *: "Copertina dell'album"
   </voice>
 </phrase>
 <phrase>
@@ -15284,10 +15284,10 @@
     *: "Prefer Embedded"
   </source>
   <dest>
-    *: "Preferire Incorporato"
+    *: "Preferisci la copertina incorporata"
   </dest>
   <voice>
-    *: "Preferire Incorporato"
+    *: "Preferisci la copertina incorporata"
   </voice>
 </phrase>
 <phrase>
@@ -15298,10 +15298,10 @@
     *: "Prefer Image File"
   </source>
   <dest>
-    *: "Preferire File Immagine"
+    *: "Preferisci il file immagine"
   </dest>
   <voice>
-    *: "Preferire File Immagine"
+    *: "Preferisci il file immagine"
   </voice>
 </phrase>
 <phrase>
@@ -15314,11 +15314,11 @@
   </source>
   <dest>
     *: none
-    rds: "Sync Orario con RDS"
+    rds: "Sincronizza l'ora tramite RDS"
   </dest>
   <voice>
     *: none
-    rds: "Sync Orario con RDS"
+    rds: "Sincronizza l'ora tramite RDS"
   </voice>
 </phrase>
 <phrase>
@@ -15329,10 +15329,10 @@
     *: "Sort albums by"
   </source>
   <dest>
-    *: "Ordina album per"
+    *: "Ordina gli album per"
   </dest>
   <voice>
-    *: "Ordina album per"
+    *: "Ordina gli album per"
   </voice>
 </phrase>
 <phrase>
@@ -15343,10 +15343,10 @@
     *: "Artist + Name"
   </source>
   <dest>
-    *: "Artista + Nome"
+    *: "Artista + nome"
   </dest>
   <voice>
-    *: "Artista E Nome"
+    *: "Artista e nome"
   </voice>
 </phrase>
 <phrase>
@@ -15357,10 +15357,10 @@
     *: "Artist + Year"
   </source>
   <dest>
-    *: "Artista + Anno"
+    *: "Artista + anno"
   </dest>
   <voice>
-    *: "Artista E Anno"
+    *: "Artista e anno"
   </voice>
 </phrase>
 <phrase>
@@ -15371,10 +15371,10 @@
     *: "Year sort order"
   </source>
   <dest>
-    *: "Ordina per anno"
+    *: "Ordine per anno"
   </dest>
   <voice>
-    *: "Ordina per anno"
+    *: "Ordine per anno"
   </voice>
 </phrase>
 <phrase>
@@ -15399,10 +15399,10 @@
     *: "Cache needs to finish updating first!"
   </source>
   <dest>
-    *: "La cache deve prima completare l'aggiornamento!"
+    *: "Attendi che la cache finisca di aggiornarsi"
   </dest>
   <voice>
-    *: "La cache deve prima completare l'aggiornamento!"
+    *: "Attendi che la cache finisca di aggiornarsi"
   </voice>
 </phrase>
 <phrase>
@@ -15413,10 +15413,10 @@
     *: "Track Info"
   </source>
   <dest>
-    *: "Info Traccia"
+    *: "Informazioni sulla traccia"
   </dest>
   <voice>
-    *: "Info Traccia"
+    *: "Informazioni sulla traccia"
   </voice>
 </phrase>
 <phrase>
@@ -15441,10 +15441,10 @@
     *: "Play Shuffled"
   </source>
   <dest>
-    *: "Riproduci Casualmente"
+    *: "Riproduci in ordine casuale"
   </dest>
   <voice>
-    *: "Riproduci Casualmente"
+    *: "Riproduci in ordine casuale"
   </voice>
 </phrase>
 <phrase>
@@ -15455,10 +15455,10 @@
     *: "Keep Current Track When Replacing Playlist"
   </source>
   <dest>
-    *: "Mantieni La Traccia Corrente Quando Sostituisci La Playlist"
+    *: "Mantieni la traccia corrente quando sostituisci la playlist"
   </dest>
   <voice>
-    *: "Mantieni La Traccia Corrente Quando Sostituisci La Playlist"
+    *: "Mantieni la traccia corrente quando sostituisci la playlist"
   </voice>
 </phrase>
 <phrase>
@@ -15472,13 +15472,13 @@
   </source>
   <dest>
     *: none
-    clear_settings_on_hold,iriverh10: "Cancella le impostazioni quando si tiene premuto il pulsante reset durante l'avvio"
-    ipod4g,ipodcolor,ipodmini1g,ipodmini2g,ipodnano1g,ipodvideo: "Cancella le impostazioni quando l'interruttore di blocco è attivo durante l'avvio"
+    clear_settings_on_hold,iriverh10: "Cancella le impostazioni se tieni premuto Reset all'avvio"
+    ipod4g,ipodcolor,ipodmini1g,ipodmini2g,ipodnano1g,ipodvideo: "Cancella le impostazioni se l'interruttore di blocco è attivo all'avvio"
   </dest>
   <voice>
     *: none
-    clear_settings_on_hold,iriverh10: "Cancella le impostazioni quando si tiene premuto il pulsante reset durante l'avvio"
-    ipod4g,ipodcolor,ipodmini1g,ipodmini2g,ipodnano1g,ipodvideo: "Cancella le impostazioni quando l'interruttore di blocco è attivo durante l'avvio"
+    clear_settings_on_hold,iriverh10: "Cancella le impostazioni se tieni premuto Reset all'avvio"
+    ipod4g,ipodcolor,ipodmini1g,ipodmini2g,ipodnano1g,ipodvideo: "Cancella le impostazioni se l'interruttore di blocco è attivo all'avvio"
   </voice>
 </phrase>
 <phrase>
@@ -15503,10 +15503,10 @@
     *: "Set As..."
   </source>
   <dest>
-    *: "Imposta Come..."
+    *: "Imposta come..."
   </dest>
   <voice>
-    *: "Imposta Come"
+    *: "Imposta come"
   </voice>
 </phrase>
 <phrase>
@@ -15517,10 +15517,10 @@
     *: "Playlist Directory"
   </source>
   <dest>
-    *: "Cartella Playlist"
+    *: "Cartella delle playlist"
   </dest>
   <voice>
-    *: "Cartella Playlist"
+    *: "Cartella delle playlist"
   </voice>
 </phrase>
 <phrase>
@@ -15531,10 +15531,10 @@
     *: "Start Directory"
   </source>
   <dest>
-    *: "Cartella Iniziale"
+    *: "Cartella iniziale"
   </dest>
   <voice>
-    *: "Cartella Iniziale"
+    *: "Cartella iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -15547,11 +15547,11 @@
   </source>
   <dest>
     *: none
-    recording: "Cartella Di Registrazione"
+    recording: "Cartella delle registrazioni"
   </dest>
   <voice>
     *: none
-    recording: "Cartella Di Registrazione"
+    recording: "Cartella delle registrazioni"
   </voice>
 </phrase>
 <phrase>
@@ -15562,10 +15562,10 @@
     *: "Add to Playlist..."
   </source>
   <dest>
-    *: "Aggiungi alla  Playlist..."
+    *: "Aggiungi alla playlist..."
   </dest>
   <voice>
-    *: "Aggiungi alla Playlist"
+    *: "Aggiungi alla playlist"
   </voice>
 </phrase>
 <phrase>
@@ -15576,10 +15576,10 @@
     *: "Add to Existing Playlist"
   </source>
   <dest>
-    *: "Aggiungi alla Playlist Esistente"
+    *: "Aggiungi a una playlist esistente"
   </dest>
   <voice>
-    *: "Aggiungi alla Playlist Esistente"
+    *: "Aggiungi a una playlist esistente"
   </voice>
 </phrase>
 <phrase>
@@ -15590,10 +15590,10 @@
     *: "Playing Next..."
   </source>
   <dest>
-    *: "Riproduzione Brano Successivo..."
+    *: "Riproduzione della traccia successiva..."
   </dest>
   <voice>
-    *: "Riproduzione Brano Successivo"
+    *: "Riproduzione della traccia successiva"
   </voice>
 </phrase>
 <phrase>
@@ -15604,10 +15604,10 @@
     *: "Play Next"
   </source>
   <dest>
-    *: "Riproduci Successivo"
+    *: "Riproduci come prossima traccia"
   </dest>
   <voice>
-    *: "Riproduci Successivo"
+    *: "Riproduci come prossima traccia"
   </voice>
 </phrase>
 <phrase>
@@ -15618,10 +15618,10 @@
     *: "Add Shuffled"
   </source>
   <dest>
-    *: "Aggiungi Casualmente"
+    *: "Aggiungi in ordine casuale"
   </dest>
   <voice>
-    *: "Aggiungi Casualmente"
+    *: "Aggiungi in ordine casuale"
   </voice>
 </phrase>
 <phrase>
@@ -15632,10 +15632,10 @@
     *: "Play Last"
   </source>
   <dest>
-    *: "Riproduci Ultimo"
+    *: "Riproduci in coda"
   </dest>
   <voice>
-    *: "Riproduci Ultimo"
+    *: "Riproduci in coda"
   </voice>
 </phrase>
 <phrase>
@@ -15646,10 +15646,10 @@
     *: "Play Last Shuffled"
   </source>
   <dest>
-    *: "Riproduci Ultimo Casualmente"
+    *: "Riproduci in coda in ordine casuale"
   </dest>
   <voice>
-    *: "Riproduci Ultimo Casualmente"
+    *: "Riproduci in coda in ordine casuale"
   </voice>
 </phrase>
 <phrase>
@@ -15662,11 +15662,11 @@
   </source>
   <dest>
     *: none
-    perceptual_volume: "Modalità Aggiustamento Volume"
+    perceptual_volume: "Modalità di regolazione del volume"
   </dest>
   <voice>
     *: none
-    perceptual_volume: "Modalità Aggiustamento Volume"
+    perceptual_volume: "Modalità di regolazione del volume"
   </voice>
 </phrase>
 <phrase>
@@ -15679,11 +15679,11 @@
   </source>
   <dest>
     *: none
-    perceptual_volume: "Numero di Passi per il Volume"
+    perceptual_volume: "Numero di livelli del volume"
   </dest>
   <voice>
     *: none
-    perceptual_volume: "Numero di Passi per il Volume"
+    perceptual_volume: "Numero di livelli del volume"
   </voice>
 </phrase>
 <phrase>
@@ -15725,10 +15725,10 @@
     *: "Go to Last Album"
   </source>
   <dest>
-    *: "Vai all'Ultimo Album"
+    *: "Vai all'ultimo album"
   </dest>
   <voice>
-    *: "Vai all'Ultimo Album"
+    *: "Vai all'ultimo album"
   </voice>
 </phrase>
 <phrase>
@@ -15739,10 +15739,10 @@
     *: "Database Directory"
   </source>
   <dest>
-    *: "Directory Del Database"
+    *: "Cartella del database"
   </dest>
   <voice>
-    *: "Directory Del Database"
+    *: "Cartella del database"
   </voice>
 </phrase>
 <phrase>
@@ -15753,10 +15753,10 @@
     *: "Remove Queued Tracks?"
   </source>
   <dest>
-    *: "Rimuovere Le Tracce In Coda?"
+    *: "Vuoi rimuovere le tracce in coda?"
   </dest>
   <voice>
-    *: "Rimuovere Le Tracce In Coda?"
+    *: "Vuoi rimuovere le tracce in coda?"
   </voice>
 </phrase>
 <phrase>
@@ -15767,10 +15767,10 @@
     *: "Quick (Ignore Directory Cache)"
   </source>
   <dest>
-    *: "Veloce (Ignora Cache Della Directory)"
+    *: "Rapido (ignora la cache delle cartelle)"
   </dest>
   <voice>
-    *: "Veloce (Ignora Cache Della Directory)"
+    *: "Rapido (ignora la cache delle cartelle)"
   </voice>
 </phrase>
 <phrase>
@@ -15809,10 +15809,10 @@
     *: "View Map"
   </source>
   <dest>
-    *: "Visualizza Mappa"
+    *: "Visualizza la mappa"
   </dest>
   <voice>
-    *: "Visualizza Mappa"
+    *: "Visualizza la mappa"
   </voice>
 </phrase>
 <phrase>
@@ -15865,10 +15865,10 @@
     *: "Use Large Tiles"
   </source>
   <dest>
-    *: "Usa Piastrelle Grandi"
+    *: "Usa tessere grandi"
   </dest>
   <voice>
-    *: "Usa Piastrelle Grandi"
+    *: "Usa tessere grandi"
   </voice>
 </phrase>
 <phrase>
@@ -16019,10 +16019,10 @@
     *: "Legal Notices"
   </source>
   <dest>
-    *: "Note Legali"
+    *: "Note legali"
   </dest>
   <voice>
-    *: "Note Legali"
+    *: "Note legali"
   </voice>
 </phrase>
 <phrase>
@@ -16047,7 +16047,7 @@
     *: "Mikmod Settings"
   </source>
   <dest>
-    *: "Impostazioni Mikmod"
+    *: "Impostazioni MikMod"
   </dest>
   <voice>
     *: "Impostazioni Mik mod"
@@ -16064,7 +16064,7 @@
     *: ""
   </dest>
   <voice>
-    *: "Fail della voce non valido"
+    *: "File vocale non valido"
   </voice>
 </phrase>
 <phrase>
@@ -16117,10 +16117,10 @@
     *: "Selection too big, %d random tracks will be selected"
   </source>
   <dest>
-    *: "Selezione troppo grande, verranno prese solamente %d tracce casuali dalla selezione"
+    *: "Selezione troppo grande. Saranno scelte %d tracce a caso."
   </dest>
   <voice>
-    *: "Selezione troppo grande, verranno prese solamente alcune tracce casuali dalla selezione"
+    *: "Selezione troppo grande. Saranno scelte alcune tracce a caso."
   </voice>
 </phrase>
 <phrase>
@@ -16145,10 +16145,10 @@
     *: "Title & Album from ID3 tags"
   </source>
   <dest>
-    *: "Titolo e Album da ID3 tag"
+    *: "Titolo e album dai tag ID3"
   </dest>
   <voice>
-    *: "Titolo e Album da tag"
+    *: "Titolo e album dai tag"
   </voice>
 </phrase>
 <phrase>
@@ -16159,10 +16159,10 @@
     *: "Title from ID3 tags"
   </source>
   <dest>
-    *: "Titolo da ID3 tag"
+    *: "Titolo dai tag ID3"
   </dest>
   <voice>
-    *: "Titolo da tag"
+    *: "Titolo dai tag"
   </voice>
 </phrase>
 <phrase>
@@ -16217,11 +16217,11 @@
   </source>
   <dest>
     *: none
-    erosqnative: "Selezione uscita"
+    erosqnative: "Seleziona l'uscita audio"
   </dest>
   <voice>
     *: none
-    erosqnative: "Selezione uscita"
+    erosqnative: "Seleziona l'uscita audio"
   </voice>
 </phrase>
 <phrase>
@@ -16251,11 +16251,11 @@
   </source>
   <dest>
     *: none
-    erosqnative,lineout_poweroff: "Uscita linea"
+    erosqnative,lineout_poweroff: "Uscita di linea"
   </dest>
   <voice>
     *: none
-    erosqnative,lineout_poweroff: "Uscita linea"
+    erosqnative,lineout_poweroff: "Uscita di linea"
   </voice>
 </phrase>
 <phrase>
@@ -16297,7 +16297,7 @@
     *: "~Logging"
   </dest>
   <voice>
-    *: "~logging"
+    *: "~Logging"
   </voice>
 </phrase>
 <phrase>
@@ -16311,7 +16311,7 @@
     *: "Visualizza log"
   </dest>
   <voice>
-    *: "visualizza log"
+    *: "Visualizza log"
   </voice>
 </phrase>
 <phrase>
@@ -16322,10 +16322,10 @@
     *: "Playlist finished. Play again?"
   </source>
   <dest>
-    *: "La playlist è finita. Riprodurla di nuovo?"
+    *: "La playlist è terminata. Vuoi riprodurla di nuovo?"
   </dest>
   <voice>
-    *: "La playlist è finita. Riprodurla di nuovo?"
+    *: "La playlist è terminata. Vuoi riprodurla di nuovo?"
   </voice>
 </phrase>
 <phrase>
@@ -16350,10 +16350,10 @@
     *: "Album Artists"
   </source>
   <dest>
-    *: "Artisti Album"
+    *: "Artisti degli album"
   </dest>
   <voice>
-    *: "Artisti Album"
+    *: "Artisti degli album"
   </voice>
 </phrase>
 <phrase>
@@ -16364,10 +16364,10 @@
     *: "First Letter"
   </source>
   <dest>
-    *: "Prima Lettera"
+    *: "Prima lettera"
   </dest>
   <voice>
-    *: "Prima Lettera"
+    *: "Prima lettera"
   </voice>
 </phrase>
 <phrase>
@@ -16378,10 +16378,10 @@
     *: "By First Letter..."
   </source>
   <dest>
-    *: "Dalla prima lettera..."
+    *: "Per iniziale..."
   </dest>
   <voice>
-    *: "Dalla prima lettera"
+    *: "Per iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -16392,10 +16392,10 @@
     *: "Artists by First Letter"
   </source>
   <dest>
-    *: "Artisti dalla Prima Lettera"
+    *: "Artisti per iniziale"
   </dest>
   <voice>
-    *: "Artisti dalla Prima Lettera"
+    *: "Artisti per iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -16406,10 +16406,10 @@
     *: "Album Artists by First Letter"
   </source>
   <dest>
-    *: "Artisti Album dalla Prima Lettera"
+    *: "Artisti degli album per iniziale"
   </dest>
   <voice>
-    *: "Artisti Album dalla Prima Lettera"
+    *: "Artisti degli album per iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -16420,10 +16420,10 @@
     *: "Albums by First Letter"
   </source>
   <dest>
-    *: "Album dalla Prima Lettera"
+    *: "Album per iniziale"
   </dest>
   <voice>
-    *: "Album dalla Prima Lettera"
+    *: "Album per iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -16434,10 +16434,10 @@
     *: "Tracks by First Letter"
   </source>
   <dest>
-    *: "Tracce dalla Prima Lettera"
+    *: "Tracce per iniziale"
   </dest>
   <voice>
-    *: "Tracce dalla Prima Lettera"
+    *: "Tracce per iniziale"
   </voice>
 </phrase>
 <phrase>
@@ -16490,10 +16490,10 @@
     *: "Shuffle Songs"
   </source>
   <dest>
-    *: "Brani Casuali"
+    *: "Riproduci in ordine casuale"
   </dest>
   <voice>
-    *: "Brani Casuali"
+    *: "Riproduci in ordine casuale"
   </voice>
 </phrase>
 <phrase>
@@ -16532,10 +16532,10 @@
     *: "User Rating"
   </source>
   <dest>
-    *: "Valutazione Utente"
+    *: "Valutazione dell'utente"
   </dest>
   <voice>
-    *: "Valutazione Utente"
+    *: "Valutazione dell'utente"
   </voice>
 </phrase>
 <phrase>
@@ -16588,10 +16588,10 @@
     *: "Playback History"
   </source>
   <dest>
-    *: "Storico Ascolti"
+    *: "Cronologia degli ascolti"
   </dest>
   <voice>
-    *: "Storico Ascolti"
+    *: "Cronologia degli ascolti"
   </voice>
 </phrase>
 <phrase>
@@ -16616,10 +16616,10 @@
     *: "Same as currently played track"
   </source>
   <dest>
-    *: "Come la traccia attualmente in riproduzione"
+    *: "Come la traccia in riproduzione"
   </dest>
   <voice>
-    *: "Come la traccia attualmente in riproduzione"
+    *: "Come la traccia in riproduzione"
   </voice>
 </phrase>
 <phrase>
@@ -16644,10 +16644,10 @@
     *: "Albums by Year"
   </source>
   <dest>
-    *: "Album per Anno"
+    *: "Album per anno"
   </dest>
   <voice>
-    *: "Album per Anno"
+    *: "Album per anno"
   </voice>
 </phrase>
 <phrase>
@@ -16658,10 +16658,10 @@
     *: "Albums between Years"
   </source>
   <dest>
-    *: "Album tra gli anni"
+    *: "Album per intervallo di anni"
   </dest>
   <voice>
-    *: "Album tra gli anni"
+    *: "Album per intervallo di anni"
   </voice>
 </phrase>
 <phrase>
@@ -16672,10 +16672,10 @@
     *: "Artists between Years"
   </source>
   <dest>
-    *: "Artisti tra gli anni"
+    *: "Artisti per intervallo di anni"
   </dest>
   <voice>
-    *: "Artisti tra gli anni"
+    *: "Artisti per intervallo di anni"
   </voice>
 </phrase>
 <phrase>
@@ -16686,10 +16686,10 @@
     *: "Most played (Plays|Score)"
   </source>
   <dest>
-    *: "Più ascoltati (punteggio|ascolti)"
+    *: "Più ascoltati (ascolti|punteggio)"
   </dest>
   <voice>
-    *: "Più ascoltati in base agli ascolti e poi al punteggio"
+    *: "Più ascoltati, per numero di ascolti e poi per punteggio"
   </voice>
 </phrase>
 <phrase>
@@ -16812,10 +16812,10 @@
     *: "Sort Playlists"
   </source>
   <dest>
-    *: "Ordina Playlist"
+    *: "Ordina le playlist"
   </dest>
   <voice>
-    *: "Ordina Playlist"
+    *: "Ordina le playlist"
   </voice>
 </phrase>
 <phrase>
@@ -16842,11 +16842,11 @@
   </source>
   <dest>
     *: none
-    usbdac: "DAC-USB"
+    usbdac: "DAC USB"
   </dest>
   <voice>
     *: none
-    usbdac: "DAC-USB"
+    usbdac: "DAC USB"
   </voice>
 </phrase>
 <phrase>
@@ -16876,11 +16876,11 @@
   </source>
   <dest>
     *: none
-    usbdac: "In modalità di archiviazione di massa USB"
+    usbdac: "In modalità memoria di massa USB"
   </dest>
   <voice>
     *: none
-    usbdac: "In modalità di archiviazione di massa USB"
+    usbdac: "In modalità memoria di massa USB"
   </voice>
 </phrase>
 <phrase>
@@ -16893,11 +16893,11 @@
   </source>
   <dest>
     *: none
-    usbdac: "DAC-USB Attivo"
+    usbdac: "DAC USB attivo"
   </dest>
   <voice>
     *: none
-    usbdac: "DAC-USB Attivo"
+    usbdac: "DAC USB attivo"
   </voice>
 </phrase>
 <phrase>
@@ -16910,11 +16910,11 @@
   </source>
   <dest>
     *: none
-    general_purpose_led: "Usa indicatori led"
+    general_purpose_led: "Usa gli indicatori LED"
   </dest>
   <voice>
     *: none
-    general_purpose_led: "Usa indicatori led"
+    general_purpose_led: "Usa gli indicatori LED"
   </voice>
 </phrase>
 <phrase>
@@ -16925,10 +16925,10 @@
     *: "Announce Status"
   </source>
   <dest>
-    *: "Annuncia Lo Stato"
+    *: "Annuncia lo stato"
   </dest>
   <voice>
-    *: "Annuncia Lo Stato"
+    *: "Annuncia lo stato"
   </voice>
 </phrase>
 <phrase>
@@ -16981,10 +16981,10 @@
     *: "Show in Files"
   </source>
   <dest>
-    *: "Mostra nei file"
+    *: "Mostra in Sfoglia file"
   </dest>
   <voice>
-    *: "Mostra nei file"
+    *: "Mostra in Sfoglia file"
   </voice>
 </phrase>
 <phrase>
@@ -16995,10 +16995,10 @@
     *: "Swap Left & Right"
   </source>
   <dest>
-    *: "Scambia sinistro & destro"
+    *: "Scambia i canali sinistro e destro"
   </dest>
   <voice>
-    *: "Scambia sinistro e destro"
+    *: "Scambia i canali sinistro e destro"
   </voice>
 </phrase>
 <phrase>
@@ -17079,10 +17079,10 @@
     *: "Set Context Item"
   </source>
   <dest>
-    *: "Imposta Elemento Contestuale"
+    *: "Imposta elemento contestuale"
   </dest>
   <voice>
-    *: "Imposta Elemento Contestuale"
+    *: "Imposta elemento contestuale"
   </voice>
 </phrase>
 <phrase>
@@ -17107,10 +17107,10 @@
     *: "Filter Type"
   </source>
   <dest>
-    *: "Tipo Filtro"
+    *: "Tipo di filtro"
   </dest>
   <voice>
-    *: "Tipo Filtro"
+    *: "Tipo di filtro"
   </voice>
 </phrase>
 <phrase>
@@ -17123,11 +17123,11 @@
   </source>
   <dest>
     *: none
-    videoout: "Uscita Video Composito"
+    videoout: "Uscita video composito"
   </dest>
   <voice>
     *: none
-    videoout: "Uscita Video Composito"
+    videoout: "Uscita video composito"
   </voice>
 </phrase>
 <phrase>
@@ -17140,11 +17140,11 @@
   </source>
   <dest>
     *: none
-    touchscreen: "Scorciatoie mediante lo scorrimento sul touchscreen"
+    touchscreen: "Scorciatoie con scorrimento rapido sul touchscreen"
   </dest>
   <voice>
     *: none
-    touchscreen: "Scorciatoie mediante lo scorrimento sul touchscreen"
+    touchscreen: "Scorciatoie con scorrimento rapido sul touchscreen"
   </voice>
 </phrase>
 <phrase>
@@ -17178,7 +17178,7 @@
   </dest>
   <voice>
     *: none
-    recording: "File Skin Schermata di registrazione"
+    recording: "Skin della schermata di registrazione"
   </voice>
 </phrase>
 <phrase>
@@ -17191,11 +17191,11 @@
   </source>
   <dest>
     *: none
-    recording_remote: "Schermata di registrazione remota"
+    recording_remote: "Schermata di registrazione del telecomando"
   </dest>
   <voice>
     *: none
-    recording_remote: "Schermata di registrazione remota"
+    recording_remote: "Schermata di registrazione del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -17212,7 +17212,7 @@
   </dest>
   <voice>
     *: none
-    recording_remote: "File Skin Schermata di registrazione remota"
+    recording_remote: "Skin della schermata di registrazione del telecomando"
   </voice>
 </phrase>
 <phrase>
@@ -17223,10 +17223,10 @@
     *: "Edit Menus"
   </source>
   <dest>
-    *: "Modifica Menu"
+    *: "Modifica i menu"
   </dest>
   <voice>
-    *: "Modifica Menu"
+    *: "Modifica i menu"
   </voice>
 </phrase>
 <phrase>
@@ -17240,6 +17240,6 @@
     *: "Ottimizzatore EQ"
   </dest>
   <voice>
-    *: "Ottimizzatore Equalizzatore"
+    *: "Ottimizzatore dell'equalizzatore"
   </voice>
 </phrase>
