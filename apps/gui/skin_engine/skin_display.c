@@ -760,13 +760,26 @@ void draw_peakmeters(struct gui_wps *gwps, int line_number,
    Call with clear = true to clear the bitmap instead of drawing it. */
 void draw_album_art(struct gui_wps *gwps, int handle_id, bool clear)
 {
-    if (!gwps || !gwps->data || !gwps->display || handle_id < 0)
+    if (!gwps || !gwps->data || !gwps->display)
         return;
 
     struct wps_data *data = gwps->data;
     struct skin_albumart *aa = SKINOFFSETTOPTR(get_skin_buffer(data), data->albumart);
 
     if (!aa)
+        return;
+
+    /* What is on screen may be another track's art, and the playing track
+       may have none, so clear the whole box when its size is known */
+    if (clear && aa->width > 0 && aa->height > 0)
+    {
+        gwps->display->set_drawmode(DRMODE_SOLID|DRMODE_INVERSEVID);
+        gwps->display->fillrect(aa->x, aa->y, aa->width, aa->height);
+        gwps->display->set_drawmode(DRMODE_SOLID);
+        return;
+    }
+
+    if (handle_id < 0)
         return;
 
     struct bitmap *bmp;
