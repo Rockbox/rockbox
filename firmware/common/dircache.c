@@ -766,7 +766,10 @@ static int alloc_name(size_t size)
 
         while (1)
         {
-            if ((size_t)(bufend - p) >= size && (p = memchr(p, 0xff, end - p)))
+            /* p can pass end after a failed fit; the fit is checked against
+               the buffer end since a gap may run on past the wrap point */
+            if (p < end && (p = memchr(p, 0xff, end - p)) &&
+                (size_t)(bufend - p) >= size)
             {
                 /* found a sentinel; see if there are enough in a row */
                 unsigned char *q = p + size - 1;
