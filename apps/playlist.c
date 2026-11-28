@@ -1359,6 +1359,11 @@ static int add_track_to_playlist_unlocked(struct playlist_info* playlist,
             int playlist_end = playlist->first_index > 0 ?
                                playlist->first_index : playlist->amount;
 
+            /* Tracks may have gone since last_shuffled_start was set, such
+               as a queued track removed when it finished playing */
+            if (playlist->last_shuffled_start > playlist_end)
+                playlist->last_shuffled_start = playlist_end;
+
             int newpos = playlist->last_shuffled_start +
                 rand() % (playlist_end - playlist->last_shuffled_start + 1);
 
