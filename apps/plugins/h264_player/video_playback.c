@@ -1038,8 +1038,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
                         "Cannot read video file");
         else if (demux.fail_box == 0)
+        {
             rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
                         "No supported video track");
+            result = 0; /* not an error: back to the browser */
+        }
         else
             error_splashf(HZ * 2, "Cannot read movie at %c%c%c%c (0x%lx)",
                           (int)(demux.fail_box >> 24) & 0xff,
