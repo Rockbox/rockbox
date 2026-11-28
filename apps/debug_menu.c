@@ -2053,10 +2053,8 @@ static int database_callback(int btn, struct gui_synclist *lists)
 
     simplelist_reset_lines();
 
-    simplelist_addline("Initialized: %s",
-             stat->initialized ? "Yes" : "No");
-    simplelist_addline("DB %s: %s", "Ready",
-             stat->ready ? "Yes" : "No");
+    simplelist_addline("ready state: %d",
+             stat->ready_state);
     simplelist_addline("DB Path: %s", stat->db_path);
     simplelist_addline("RAM Cache: %s",
              stat->ramcache ? "Yes" : "No");

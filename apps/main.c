@@ -349,7 +349,7 @@ static void init_tagcache(void)
 #endif
     tagcache_init();
 
-    while (!tagcache_is_initialized())
+    while (!tagcache_is_usable())
     {
         int ret = tagcache_get_commit_step();
 

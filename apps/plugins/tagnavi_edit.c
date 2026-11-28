@@ -1588,9 +1588,9 @@ static bool load_values(int fld, size_t *mark)
     if (!(fields[fld].flags & F_PICK))
         return false;
     struct tagcache_stat *st = rb->tagcache_get_stat();
-    if (!st || !st->ready)
+    if (!st || (st->ready_state < TC_READYSTATE_READY))
     {
-        rb->splash(HZ * 2, LSTR(LANG_TAGCACHE_BUSY));
+        rb->splash(HZ * 2, LSTR(LANG_TAGCACHE_BUSY)); // TODO: could check for err here?
         return false;
     }
     values = alloc(sizeof(char *) * MAX_VALUES);

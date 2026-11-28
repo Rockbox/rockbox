@@ -653,7 +653,7 @@ static bool check_database(void)
 
     struct tagcache_stat *stat = rb->tagcache_get_stat();
 
-    while ( !(stat->initialized && stat->ready) )
+    while (stat->ready_state < TC_READYSTATE_READY)
     {
         if (--spin > 0)
         {

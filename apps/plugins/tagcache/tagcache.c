@@ -823,7 +823,7 @@ static int commit_menu(void)
                     const struct text_message prompt =
                      { (const char*[]) {"Are you sure?", "This will destroy database."}, 2};
                     if (rb->gui_syncyesno_run(&prompt, NULL, NULL) == YESNO_YES)
-                        remove_files();
+                        remove_files(true);
                     break;
                 }
                 case 7: /*sep*/
@@ -866,7 +866,7 @@ enum plugin_status plugin_start(const void* parameter)
     strlcpy(tc_stat.db_path, rb->global_settings->tagcache_db_path, sizeof(tc_stat.db_path));
     if (!rb->dir_exists(tc_stat.db_path)) /* on fail use default DB path */
         strlcpy(tc_stat.db_path, ROCKBOX_DIR, sizeof(tc_stat.db_path));
-    tc_stat.initialized = true;
+    tc_stat.ready_state = TC_READYSTATE_READY;
     tc_stat.commit_step = -1;
 
     logf("started");
@@ -914,7 +914,9 @@ enum plugin_status plugin_start(const void* parameter)
                 break;
             case SYS_POWEROFF:
             case ACTION_STD_CANCEL:
-                if (tc_stat.commit_step >= 0 && !tc_stat.ready)
+                if (tc_stat.commit_step >= 0
+                    && tc_stat.ready_state > TC_READYSTATE_ERR
+                    && tc_stat.ready_state < TC_READYSTATE_READY)
                 {
                     if (!confirm_quit())
                         break;
@@ -953,14 +955,15 @@ enum plugin_status plugin_start(const void* parameter)
     rb->queue_delete(&gThread.queue);
     free_tempbuf();
 
-    if (tc_stat.commit_delayed || !tc_stat.ready)
+    if (tc_stat.commit_delayed ||
+        (tc_stat.ready_state < TC_READYSTATE_READY && tc_stat.ready_state > TC_READYSTATE_ERR))
     {
-        remove_files();
+        remove_files(true);
         if (gStatus.bu_exists && !prompt_backup_restore(false))
             rb->splash(HZ, "Restore failed!");
     }
 
-    if (tc_stat.ready)
+    if (tc_stat.ready_state < TC_READYSTATE_READY && tc_stat.ready_state > TC_READYSTATE_ERR)
         rb->tagcache_commit_finalize();
 
     /* Turn on backlight timeout (revert to settings) */
@@ -987,8 +990,7 @@ static void thread(void)
             case EV_STARTUP:
                 logf("Thread Started");
                 cpu_boost(true);
-                if (commit())
-                    tc_stat.ready = true;
+                commit();
                 cpu_boost(false);
                 logdump(true);
                 gThread.user_index++;

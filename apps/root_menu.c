@@ -194,15 +194,8 @@ static int browser(void* param)
                         break;
                     }
 
-                    /* Check if ready status is known */
-                    if (!stat->readyvalid)
-                    {
-                        splash(0, ID2P(LANG_TAGCACHE_BUSY));
-                        continue;
-                    }
-
                     /* Re-init if required */
-                    if (!reinit_attempted && !stat->ready &&
+                    if (!reinit_attempted && (stat->ready_state < TC_READYSTATE_READY) &&
                         stat->processed_entries == 0 && stat->commit_step == 0)
                     {
                         /* Prompt the user */
