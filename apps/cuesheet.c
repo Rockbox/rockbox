@@ -299,8 +299,7 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
             read_bytes = bytes_left;
     }
 
-    while ((line_len = read_line(fd, line, read_bytes)) > 0
-        && cue->track_count < MAX_TRACKS )
+    while ((line_len = read_line(fd, line, read_bytes)) > 0)
     {
         if (char_enc == CHAR_ENC_UTF_16_LE)
         {
@@ -327,6 +326,10 @@ bool parse_cuesheet(struct cuesheet_file *cue_file, struct cuesheet *cue)
         enum eCS_SUPPORTED_TAGS option = cuesheet_tag_get_option(s);
         if (option == eCS_TRACK)
         {
+            /* Stop at a track past the last that fits, not straight after
+               reading the last one, which still needs its index and title */
+            if (cue->track_count >= MAX_TRACKS)
+                break;
             cue->track_count++;
         }
         else if (option == eCS_INDEX_01)
