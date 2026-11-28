@@ -3443,7 +3443,7 @@ static bool commit(void)
 
     /* At first be sure to unload the ramcache! */
 #ifdef HAVE_TC_RAMCACHE
-    tc_stat.ramcache = false;
+    tagcache_unload_ramcache();
 #endif
 
     /* Beyond here, jump to commit_error to undo locks and restore dircache */
