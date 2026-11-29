@@ -711,6 +711,11 @@ struct eq_band_setting eq_defaults[EQ_NUM_BANDS] = {
     { EQ_FILTER_HIGH_SHELF, 16000, 7, 0 },
 };
 
+#ifdef HAVE_HOTKEY
+static const int tree_hotkey_default = HOTKEY_OFF;
+#endif
+
+#ifndef __PCTOOL__
 static const int wps_context_menu_default =
     HK_CTX_SET(0, HOTKEY_VIEW_PLAYLIST) /* hotkey*/
   | HK_CTX_SET(1, HOTKEY_SHOW_TRACK_INFO)
@@ -722,11 +727,6 @@ static const int wps_context_menu_default =
 #endif
   | HK_CTX_SET(4, HOTKEY_ALBUMART);
 
-#ifdef HAVE_HOTKEY
-static const int tree_hotkey_default = HOTKEY_OFF;
-#endif
-
-#ifndef __PCTOOL__
 static void eq_load_from_cfg(void *setting, char *value, bool new)
 {
     struct eq_band_setting *eq = setting;

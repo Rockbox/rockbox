@@ -224,7 +224,7 @@ static int validate_font(int fd, const char *name)
     close(fd);
 
     if (memcmp(&version, "RB12", 4) && memcmp(&version, "RB11", 4)) {
-        printf("ERROR: Font '%s' bad version (%d)\n", name);
+        printf("ERROR: Font '%s' bad version\n", name);
         return -20;
     }
 #if LCD_DEPTH < 16
@@ -234,6 +234,7 @@ static int validate_font(int fd, const char *name)
     }
 #endif
     close(fd);
+    return 0;
 }
 
 /* mode 0 is for fonts in the WPS
