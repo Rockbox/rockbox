@@ -2751,13 +2751,13 @@ static void audio_finalise_track_change(void)
 
     struct track_info info;
     bool have_info = track_list_current(0, &info);
-    struct mp3entry *track_id3 = NULL;
+    int track_id3_hid = ERR_HANDLE_NOT_FOUND;
 
     /* Update the current cuesheet if any and enabled */
     if (have_info)
     {
         buf_read_cuesheet(info.cuesheet_hid);
-        track_id3 = bufgetid3(info.id3_hid);
+        track_id3_hid = info.id3_hid;
 
         /* When pause_on_track_change is calculated, next track_info may be missing
          * (due to a low buffer or an automatic directory change),
@@ -2775,7 +2775,10 @@ static void audio_finalise_track_change(void)
 
     id3_mutex_lock();
 
-    id3_write(PLAYING_ID3, track_id3);
+    /* Find the metadata only now: waiting for the lock may have let the
+       buffering thread move the handle, and a pointer taken before would
+       copy whatever is there now */
+    id3_write(PLAYING_ID3, bufgetid3(track_id3_hid));
 
     /* The skip is technically over */
     skip_pending = TRACK_SKIP_NONE;
@@ -2789,7 +2792,7 @@ static void audio_finalise_track_change(void)
 
 #ifdef HAVE_PLAY_FREQ
     if (filling == STATE_STOPPED)
-        audio_auto_change_frequency(track_id3, true);
+        audio_auto_change_frequency(id3_get(PLAYING_ID3), true);
 #endif
 }
 
