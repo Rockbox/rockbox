@@ -108,10 +108,12 @@ int resize_on_load(struct bitmap *bm, bool dither,
 
 static char pluginbuf[PLUGIN_BUFFER_SIZE];
 
+#if LCD_DEPTH > 1
 static unsigned dummy_func2(void)
 {
     return 0;
 }
+#endif
 
 void* plugin_get_buffer(size_t *buffer_size)
 {
