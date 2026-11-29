@@ -1133,7 +1133,10 @@ static void read_chapter_track(int fd, int size, chapter_add_fn *add,
             }
         }
 
-        add(ctx, time * 1000 / timescale, (char *)title);
+        /* The samples are in time order: once no later chapter would be
+           kept, the rest need not be read */
+        if (!add(ctx, time * 1000 / timescale, (char *)title))
+            return;
 
         time += delta;
         stts_left--;

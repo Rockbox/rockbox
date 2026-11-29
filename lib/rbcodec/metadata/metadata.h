@@ -344,8 +344,9 @@ void copy_mp3entry(struct mp3entry *dest, const struct mp3entry *orig);
 void wipe_mp3entry(struct mp3entry *id3);
 
 /* Called by the chapter readers with the start and UTF-8 title of each
- * chapter */
-typedef void chapter_add_fn(void *ctx, unsigned long ms, const char *title);
+ * chapter. Returns false once a chapter starting later could not be kept,
+ * so a reader whose chapters come in time order can stop there. */
+typedef bool chapter_add_fn(void *ctx, unsigned long ms, const char *title);
 
 void id3_read_chapters(int fd, int size, bool v24, chapter_add_fn *add,
                        void *ctx);

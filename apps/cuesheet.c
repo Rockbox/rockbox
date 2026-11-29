@@ -201,14 +201,14 @@ static enum eCS_SUPPORTED_TAGS cuesheet_tag_get_option(const char *option)
 
 /* Add a chapter from a reader in the metadata code, keeping the tracks in
  * order of their start */
-static void cue_add_chapter(void *ctx, unsigned long ms, const char *title)
+static bool cue_add_chapter(void *ctx, unsigned long ms, const char *title)
 {
     struct cuesheet *cue = ctx;
     if (cue->track_count >= MAX_TRACKS)
     {
         /* Keep the first chapters in time, whatever order they come in */
         if (ms >= cue->tracks[MAX_TRACKS-1].offset)
-            return;
+            return false;
         cue->track_count--;
     }
 
@@ -220,6 +220,8 @@ static void cue_add_chapter(void *ctx, unsigned long ms, const char *title)
     memset(track, 0, sizeof(*track));
     track->offset = ms;
     strmemccpy(track->title, title, sizeof(track->title));
+
+    return cue->track_count < MAX_TRACKS;
 }
 
 /* parse cuesheet "cue_file" and store the information in "cue" */
