@@ -370,6 +370,11 @@ static bool flac_seek(FLACContext* fc, uint32_t target_sample) {
     unsigned this_block_size = fc->blocksize;
     bool needs_seek = true, first_seek = true;
 
+    /* A seek to the end asks for the sample after the last one, which no
+       frame holds: go to the last sample, so the track plays out */
+    if(fc->totalsamples > 0 && target_sample >= fc->totalsamples)
+        target_sample = fc->totalsamples - 1;
+
     /* We are just guessing here. */
     if(fc->max_framesize > 0)
         approx_bytes_per_frame = (fc->max_framesize + fc->min_framesize)/2 + 1;
@@ -412,6 +417,7 @@ static bool flac_seek(FLACContext* fc, uint32_t target_sample) {
         /* Check if bounds are still ok. */
         if(lower_bound_sample >= upper_bound_sample ||
            lower_bound > upper_bound) {
+            ci->seek_buffer(orig_pos);
             return false;
         }
 
