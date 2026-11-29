@@ -24,14 +24,14 @@ ifneq ($(strip $(BMP2RB_REMOTENATIVE)),)
 BMP += $(call preprocess, $(BITMAPDIR)/remote_native/SOURCES)
 endif
 
-BMPOBJ = $(call full_path_subst,$(ROOTDIR)/%.bmp,$(BUILDDIR)/%.o,$(BMP))
-
-BMPHFILES = $(BMPINCDIR)/usblogo.h $(BMPINCDIR)/remote_usblogo.h \
-	$(BMPINCDIR)/default_icons.h $(BMPINCDIR)/remote_default_icons.h \
-	$(BMPINCDIR)/rockboxlogo.h $(BMPINCDIR)/remote_rockboxlogo.h \
-	$(BMPINCDIR)/rockboxicon.h $(BMPINCDIR)/toolsicon.h
-
-$(BMPHFILES): $(BMPOBJ)
+# bmp2rb writes bitmaps/<name>.h while generating <name>.<size>.c, so the
+# generated .c files stand in for the headers.
+BMPCFILES = $(call full_path_subst,$(ROOTDIR)/%.bmp,$(BUILDDIR)/%.c,$(BMP))
+GENERATED_HEADERS += $(BMPCFILES)
+bmp_hdr = $(BMPINCDIR)/$(firstword $(subst ., ,$(notdir $(1)))).h
+$(foreach c,$(BMPCFILES),$(eval $(call bmp_hdr,$(c)): $(c)))
+# empty recipe: make re-reads the header's mtime after bmp2rb has written it
+$(sort $(foreach c,$(BMPCFILES),$(call bmp_hdr,$(c)))): ;
 
 # pattern rules to create .c files from .bmp, one for each subdir:
 $(BUILDDIR)/apps/bitmaps/mono/%.c: $(ROOTDIR)/apps/bitmaps/mono/%.bmp $(TOOLSDIR)/bmp2rb

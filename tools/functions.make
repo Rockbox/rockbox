@@ -19,13 +19,18 @@
 # the shell. To safely pass a literal "#", it has to go in a variable.
 _hash_ = \#
 
+# strip the dependency-file flags from compiler runs that don't produce an
+# object (preprocessing, -S to stdout, stdin input), where gcc would write
+# stray .d files such as '-.d'
+nodeps = $(filter-out $(DEPFLAGS),$(1))
+
 preprocess = $(shell $(CC) $(PPCFLAGS) $(2) -E -P -x c -include config.h $(1) | \
 		grep -v "^$(_hash_)" | grep -v "^ *$$" | \
 		sed -e 's:^..*:$(dir $(1))&:')
 
 preprocess2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -E -P -x c -include config.h $(1) -o $(2)
 
-asmdefs2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -S -x c -o - -include config.h $(1) | \
+asmdefs2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -MMD -MP -MF $(2).d -MT $(2) -S -x c -o - -include config.h $(1) | \
 	perl -ne 'if(/^_?AD_(\w+):$$/){$$var=$$1}else{/^\W\.(?:word|long)\W(.*)$$/ && $$var && print "\#define $$var $$1\n";$$var=0}' > $(2)
 
 c2obj = $(addsuffix .o,$(basename $(call full_path_subst,$(ROOTDIR)/%,$(BUILDDIR)/%,$(1))))
@@ -57,6 +62,8 @@ else
 endif
 
 # calculate dependencies for a list of source files $(2) and output them to $(1)
+# (only used by packaging/psp/psp-eboot-standalone.make now; the main build
+# gets dependencies from the compiler, see DEPFLAGS in root.make)
 mkdepfile = $(SILENT)perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC) -MG -MM -include config.h -- $(2) | \
 	sed -e "s: lang.h: lang/lang.h:" \
 	-e 's:_asmdefs.o:_asmdefs.h:' \
@@ -64,17 +71,6 @@ mkdepfile = $(SILENT)perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC)
 	$(TOOLSDIR)/addtargetdir.pl $(ROOTDIR) $(BUILDDIR) \
 	>> $(1)
 
-# function to create .bmp dependencies
-bmpdepfile = $(SILENT) \
-	for each in $(2); do \
-	    obj=`echo $$each | sed -e 's/\.bmp/.o/' -e 's:$(ROOTDIR):$(BUILDDIR):'`; \
-	    src=`echo $$each | sed -e 's/\.bmp/.c/' -e 's:$(ROOTDIR):$(BUILDDIR):'`; \
-	    hdr=`echo $$each | sed -e 's/.*\/\(.*\)\..*\.bmp/bitmaps\/\1\.h/'`; \
-	    echo $$obj: $$src; \
-	    echo $$src: $$each; \
-	    echo $(BUILDDIR)/$$hdr: $$src; \
-	done \
-	>> $(1)
 
 ifndef V
 SILENT:=@

@@ -104,6 +104,8 @@ $(OVERLAYREF_LDS): $(PLUGIN_LDS)
 $(BUILDDIR)/credits.raw credits.raw: $(DOCSDIR)/CREDITS
 	$(call PRINTS,Create credits.raw)perl $(APPSDIR)/plugins/credits.pl < $< > $(BUILDDIR)/$(@F)
 
+GENERATED_HEADERS += $(BUILDDIR)/credits.raw
+
 $(BUILDDIR)/apps/plugins/open_plugins.opx:
 	$(SILENT)mkdir -p $(dir $@)
 	$(call PRINTS,MK open_plugins.opx) touch $< $(BUILDDIR)/apps/plugins/open_plugins.opx
@@ -130,7 +132,7 @@ ACTION_REQ := $(addprefix $(ROOT_PLUGINSLIB_DIR)/,action_helper.pl action_helper
 # special rule for generating and compiling action_helper
 $(BUILD_PLUGINSLIB_DIR)/action_helper.o: $(ACTION_REQ)
 	$(SILENT)mkdir -p $(dir $@)
-	$(call PRINTS,GEN $(@F))$(CC) $(PLUGINFLAGS) $(INCLUDES) -E -P \
+	$(call PRINTS,GEN $(@F))$(CC) $(call nodeps,$(PLUGINFLAGS)) $(INCLUDES) -E -P \
 		$(ROOT_PLUGINSLIB_DIR)/pluginlib_actions.h - < /dev/null | $< > $(basename $@).c
 	$(call PRINTS,CC $(subst $(ROOTDIR)/,,$<))$(CC) -I$(ROOT_PLUGINSLIB_DIR) \
 		$(PLUGINLIBFLAGS) -c $(basename $@).c -o $@
@@ -142,7 +144,7 @@ BUTTON_REQ := $(addprefix $(ROOT_PLUGINSLIB_DIR)/,button_helper.pl button_helper
 # special rule for generating and compiling button_helper
 $(BUILD_PLUGINSLIB_DIR)/button_helper.o: $(BUTTON_REQ) $(ROOTDIR)/firmware/export/button.h
 	$(SILENT)mkdir -p $(dir $@)
-	$(call PRINTS,GEN $(@F))$(CC) $(PLUGINFLAGS) $(INCLUDES) -dM -E -P \
+	$(call PRINTS,GEN $(@F))$(CC) $(call nodeps,$(PLUGINFLAGS)) $(INCLUDES) -dM -E -P \
 		$(addprefix -include ,button-target.h button.h) - < /dev/null | $< > $(basename $@).c
 	$(call PRINTS,CC $(subst $(ROOTDIR)/,,$<))$(CC) -I$(ROOT_PLUGINSLIB_DIR) \
 		$(PLUGINLIBFLAGS) -c $(basename $@).c -o $@

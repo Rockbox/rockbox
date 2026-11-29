@@ -25,6 +25,17 @@ $(DEMACLIB): $(DEMACLIB_OBJ)
 	$(SILENT)$(shell rm -f $@)
 	$(call PRINTS,AR $(@F))$(AR) rcs $@ $^ >/dev/null
 
+# udiv32_arm.S includes ape_free_iram.h (made from a first link of the codec)
+# only when this condition holds; ask the preprocessor, as the header can't be
+# built before compiling everything else.
+ifeq ($(ARCH),arch_arm)
+APE_FREE_IRAM := $(shell printf '$(_hash_)if defined(USE_IRAM) && ARM_ARCH < 5\nyes\n$(_hash_)endif\n' | \
+	$(CC) $(call nodeps,$(CODECFLAGS)) -E -P -x c -include config.h - 2>/dev/null)
+ifeq (yes,$(strip $(APE_FREE_IRAM)))
+$(filter %/udiv32_arm.o,$(DEMACLIB_OBJ)): | $(CODECDIR)/ape_free_iram.h
+endif
+endif
+
 $(CODECDIR)/ape_free_iram.h: $(CODECDIR)/ape-pre.map
 	$(call PRINTS,GEN $(@F))perl -an \
 		-e 'if(/^PLUGIN_IRAM/){$$istart=hex($$F[1]);$$ilen=hex($$F[2])}' \

@@ -13,8 +13,13 @@ DEFINES = -DROCKBOX -DMEMORYSIZE=$(MEMORYSIZE) $(TARGET) \
 	$(EXTRA_DEFINES) # <-- -DSIMULATOR or not
 INCLUDES = -I$(BUILDDIR) -I$(BUILDDIR)/lang $(TARGET_INC)
 
-CFLAGS = $(INCLUDES) $(DEFINES) $(GCCOPTS)
-PPCFLAGS = $(filter-out -g -Dmain=SDL_main,$(CFLAGS)) # cygwin sdl-config fix
+# Header dependencies are written by the compiler as a side effect of each
+# compile (foo.o -> foo.d) and included below. -MP adds an empty rule for every
+# header so that deleting one doesn't break the next build.
+DEPFLAGS = -MMD -MP
+
+CFLAGS = $(INCLUDES) $(DEFINES) $(GCCOPTS) $(DEPFLAGS)
+PPCFLAGS = $(filter-out -g -Dmain=SDL_main $(DEPFLAGS),$(CFLAGS)) # cygwin sdl-config fix
 CORE_LDOPTS = $(GLOBAL_LDOPTS)  # linker ops specifically for core build
 
 TOOLS = $(TOOLSDIR)/rdf2binary $(TOOLSDIR)/convbdf \
@@ -52,13 +57,7 @@ RBINFO = $(BUILDDIR)/rockbox-info.txt
 
 .PHONY: all clean tags zip tools manual bin build info langs
 
-ifeq (,$(filter clean veryclean reconf tags voice voicetools manual manual-pdf manual-html manual-zhtml manual-txt manual-ztxt manual-zip manual-7zip help fontzip ,$(MAKECMDGOALS)))
-# none of the above
-DEPFILE = $(BUILDDIR)/make.dep
-
-endif
-
-all: $(DEPFILE) build
+all: build
 
 # Subdir makefiles. their primary purpose is to populate SRC, OTHER_SRC,
 # ASMDEFS_SRC and CORE_LIBS. But they also define special dependencies and
@@ -211,20 +210,45 @@ $(RBINFO): $(BUILDDIR)/$(BINARY)
 	$(SILENT)echo Creating $(@F)
 	$(SILENT)$(TOOLSDIR)/mkinfo.pl $@
 
-$(DEPFILE) dep:
-	$(call PRINTS,Generating dependencies)
-	$(call mkdepfile,$(DEPFILE)_,$(SRC))
-	$(call mkdepfile,$(DEPFILE)_,$(OTHER_SRC:%.lua=))
-	$(call mkdepfile,$(DEPFILE)_,$(ASMDEFS_SRC))
-	$(call bmpdepfile,$(DEPFILE)_,$(BMP) $(PBMP))
-	@mv $(DEPFILE)_ $(DEPFILE)
+# Dependencies are now generated while compiling; kept for scripts calling it.
+dep:
+	@:
 
-bin: $(DEPFILE) $(TOOLS) $(BUILDDIR)/$(BINARY) $(RBINFO)
-rocks: $(DEPFILE) $(TOOLS) $(ROCKS)
-codecs: $(DEPFILE) $(TOOLS) $(CODECS)
+bin: $(TOOLS) $(BUILDDIR)/$(BINARY) $(RBINFO)
+rocks: $(TOOLS) $(ROCKS)
+codecs: $(TOOLS) $(CODECS)
 tools: $(TOOLS)
 
--include $(DEPFILE)
+# Per-object dependency files from earlier compiles. On a fresh build there are
+# none, which is fine: every object gets compiled anyway.
+-include $(shell find $(BUILDDIR) -name '*.d' -type f 2>/dev/null)
+
+# A build directory from before this scheme has objects without .d files, so
+# header changes wouldn't rebuild them. Its make.dep gives it away.
+ifneq (,$(wildcard $(BUILDDIR)/make.dep))
+ifeq (,$(filter clean veryclean reconf help tags manual% voice% fontzip,$(MAKECMDGOALS)))
+$(error This build directory predates compiler-generated dependencies \
+	(it still has make.dep), so its objects would not be rebuilt when \
+	headers change. Run 'make clean' once, then build again)
+endif
+endif
+
+# Generated headers. On a fresh build no .d files exist yet, so make can't know
+# which objects include which generated header; build them all before compiling
+# anything that could include one (the same set of sources the old make.dep
+# pass scanned). Order-only, so a regenerated header only causes rebuilds
+# through the real dependencies recorded in the .d files.
+ASMDEFS_HDR := $(call full_path_subst,$(ROOTDIR)/%.c,$(BUILDDIR)/%.h,$(ASMDEFS_SRC))
+GENERATED_HEADERS += $(ASMDEFS_HDR)
+
+DEP_OBJ := $(filter %.c %.S,$(SRC) $(OTHER_SRC))
+DEP_OBJ := $(call full_path_subst,$(ROOTDIR)/%,$(BUILDDIR)/%,$(DEP_OBJ:.c=.o))
+DEP_OBJ := $(DEP_OBJ:.S=.o)
+# config.o is a prerequisite of sysfont.h, so it can't also wait for it.
+DEP_OBJ := $(filter-out $(BUILDDIR)/firmware/common/config.o,$(DEP_OBJ))
+
+$(DEP_OBJ): | $(GENERATED_HEADERS)
+$(ASMDEFS_HDR): | $(filter-out $(ASMDEFS_HDR),$(GENERATED_HEADERS))
 
 veryclean: clean
 	$(SILENT)rm -rf $(TOOLS)
@@ -236,6 +260,7 @@ clean::
 		firmware tools comsim sim lang lib manual \
 		*.pdf *.a credits.raw rockbox.ipod bitmaps \
 		pluginbitmaps UI256.bmp rockbox-full.zip html txt \
+		*.d \
 		rockbox-manual*.zip sysfont.h rockbox-info.txt voicefontids \
 		*.wav *.mp3 *.voice *.talk $(CLEANOBJS) \
 		$(LINKRAM) $(LINKROM) rockbox.elf rockbox.map rockbox.bin \

@@ -72,3 +72,5 @@ endif
 
 $(BUILDDIR)/rbversion.h:
 	$(call PRINTS,GEN $(@F))$(TOOLSDIR)/genversion.sh $(BUILDDIR) $(SVNVERSION)
+
+GENERATED_HEADERS += $(BUILDDIR)/rbversion.h $(BUILDDIR)/sysfont.h

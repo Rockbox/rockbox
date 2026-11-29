@@ -24,3 +24,6 @@ $(BUILDDIR)/regs/%.h: $(REGGEN_STAMP) $(FIRMDIR)/export/reggen.h
 	$(SILENT)touch $@
 
 CLEANOBJS += $(BUILDDIR)/regs
+
+# the stamps produce every regs/*.h header
+GENERATED_HEADERS += $(REGGEN_STAMP)

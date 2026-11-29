@@ -32,9 +32,14 @@ PLUGIN_BITMAPS := $(PBMP_BUILD:%.bmp=%.o)
 PLUGINBITMAPLIB := $(BUILDDIR)/apps/plugins/bitmaps/libpluginbitmaps.a
 PLUGINBITMAPDIR := $(dir $(PLUGINBITMAPLIB))
 
-PBMPHFILES := $(shell echo $(PBMP_BUILD) | sed  -e 's/\.[0-9x]*\.bmp/.h/g' -e 's/\.bmp/.h/g' | awk "{ gsub(/apps\/plugins\/bitmaps\/(mono|native|remote_mono|remote_native)/, \"pluginbitmaps\"); print }" )
+# each header is written by bmp2rb along with its .c (not by the objects, which
+# include it: that made a dependency cycle once -MMD records the include)
+pbmp_hdr = $(PBMPINCDIR)/$(firstword $(subst ., ,$(notdir $(1)))).h
+$(foreach c,$(PBMP_BUILD:%.bmp=%.c),$(eval $(call pbmp_hdr,$(c)): $(c)))
+$(sort $(foreach c,$(PBMP_BUILD:%.bmp=%.c),$(call pbmp_hdr,$(c)))): ;
 
-$(PBMPHFILES): $(PLUGIN_BITMAPS)
+# bmp2rb writes the header while generating the .c (see bitmaps.make)
+GENERATED_HEADERS += $(PBMP_BUILD:%.bmp=%.c)
 
 $(PLUGINBITMAPLIB): $(PLUGIN_BITMAPS)
 	$(SILENT)$(shell rm -f $@)
