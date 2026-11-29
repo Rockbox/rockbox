@@ -211,6 +211,31 @@ bool radio_hardware_present(void)
 static int loaded_fonts = 0;
 static struct font _font;
 
+static int validate_font(int fd, const char *name)
+{
+    uint32_t version;
+    uint16_t depth;
+
+    read(fd, &version, 4);
+    version = letoh32(version);
+    lseek(fd, 4+64+256+2+2+2, SEEK_SET);
+    read(fd, &depth, 2);
+    depth = letoh16(depth);
+    close(fd);
+
+    if (memcmp(&version, "RB12", 4) && memcmp(&version, "RB11", 4)) {
+        printf("ERROR: Font '%s' bad version (%d)\n", name);
+        return -20;
+    }
+#if LCD_DEPTH < 16
+    if (depth > 0) {
+        printf("ERROR: Font '%s' requires 16bit display\n", name);
+        return -21;
+    }
+#endif
+    close(fd);
+}
+
 /* mode 0 is for fonts in the WPS
    mode 1 is for fonts in the cfg file
    mode 2 is everything else in the cfg file
@@ -262,6 +287,7 @@ static int checkwps_loader(const char *path, const char *search, int mode, const
             close(fd);
         }
     }
+    fd = -1; /* clean up the fd searching for rockbox */
 
     /* Strip off anything leading up to .rockbox and try again */
     const char *tmp = strstr(path, ".rockbox");
@@ -366,6 +392,15 @@ static int checkwps_loader(const char *path, const char *search, int mode, const
     }
 
 done:
+    /* Validate a font file */
+    if (fd > 0 && (mode == 0 || mode == 1)) {
+         int rval = validate_font(fd, path);
+         if (rval) {
+             close(fd);
+             fd = rval;
+         }
+    }
+
     if (fd >= 0)
         close(fd);
 
