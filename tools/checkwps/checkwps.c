@@ -52,53 +52,16 @@ char *skin_buffer;
                                                (((unsigned long)(x) & 0xff0000ul) >> 8) | \
                                                (((unsigned long)(x) & 0xff00ul) << 8) | \
                                                 ((unsigned long)(x) << 24)))
-
-#ifndef letoh16
-unsigned short letoh16(unsigned short x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_16(x);
-    }
-}
-#endif
-
-#ifndef letoh32
-unsigned short letoh32(unsigned short x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_32(x);
-    }
-}
-#endif
-
-#ifndef htole32
-unsigned int htole32(unsigned int x)
-{
-    unsigned short n = 0x1234;
-    unsigned char* ch = (unsigned char*)&n;
-
-    if (*ch == 0x34)
-    {
-        /* Little-endian */
-        return x;
-    } else {
-        return SWAP_32(x);
-    }
-}
+#ifdef __LITTLE_ENDIAN
+#define letoh32(x) (x)
+#define htole32(x) (x)
+#define letoh16(x) (x)
+#define htole16(x) (x)
+#else
+#define letoh32(x) SWAP_32(x)
+#define htole32(x) SWAP_32(x)
+#define letoh16(x) SWAP_16(x)
+#define htole16(x) SWAP_16(x)
 #endif
 
 int recalc_dimension(struct dim *dst, struct dim *src)
