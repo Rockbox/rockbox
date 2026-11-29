@@ -68,7 +68,7 @@
 /* define this if you have a flash memory storage */
 #define HAVE_FLASH_STORAGE
 
-#define CONFIG_STORAGE STORAGE_NAND
+#define CONFIG_STORAGE STORAGE(0, NAND)
 
 #define CONFIG_NAND NAND_SAMSUNG
 

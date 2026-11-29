@@ -236,7 +236,7 @@ backlight_fade_bool
 disk_storage
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 sd_storage
 #endif
 

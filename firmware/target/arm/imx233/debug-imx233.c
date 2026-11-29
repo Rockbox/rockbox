@@ -1243,21 +1243,21 @@ bool dbg_hw_info_sdmmc(void)
 
         lcd_clear_display();
         int line = 0;
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
         int mmc_idx = 0;
 #endif
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
         int sd_idx = 0;
 #endif
         for(int drive = 0; drive < storage_num_drives(); drive++)
         {
             struct sdmmc_info_t info;
             if(false) {}
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
             else if(storage_driver_type(drive) == STORAGE_MMC_NUM)
                 info = imx233_mmc_get_info(mmc_idx++);
 #endif
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
             else if(storage_driver_type(drive) == STORAGE_SD_NUM)
                 info = imx233_sd_get_info(sd_idx++);
 #endif

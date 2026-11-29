@@ -35,7 +35,7 @@
 #define HAVE_FLASH_STORAGE
 
 /* define this if you use an SD controller */
-#define CONFIG_STORAGE STORAGE_SD
+#define CONFIG_STORAGE STORAGE(0, SD)
 
 #define HAVE_MULTIDRIVE
 #define NUM_DRIVES 2

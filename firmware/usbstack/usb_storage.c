@@ -75,7 +75,7 @@
 #ifdef USB_WRITE_BUFFER_SIZE
 #define WRITE_BUFFER_SIZE USB_WRITE_BUFFER_SIZE
 #else
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 #if CONFIG_USBOTG == USBOTG_AS3525
 /* We'd need to implement multidescriptor dma for sizes >65535 */
 #define WRITE_BUFFER_SIZE (1024*63)
@@ -84,7 +84,7 @@
 #endif /* CONFIG_CPU == AS3525 */
 #else
 #define WRITE_BUFFER_SIZE (1024*24)
-#endif /* (CONFIG_STORAGE & STORAGE_SD) */
+#endif /* CONFIG_STORAGE_HAS(SD) */
 #endif /* USB_WRITE_BUFFER_SIZE */
 
 #define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
@@ -747,7 +747,7 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
     }
 }
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 static void usb_storage_send_ata_identify(void)
 {
     unsigned short* identify_info = ata_get_identify();
@@ -773,7 +773,7 @@ static void usb_storage_send_smart(uint8_t cmd)
     send_block_data(cur_cmd.data[0], 512);
 }
 #endif /* HAVE_ATA_SMART */
-#endif /* STORAGE_ATA */
+#endif /* CONFIG_STORAGE_HAS(ATA) */
 
 /* called by usb_core_control_request() */
 static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* reqdata, size_t reqdata_size)
@@ -1461,7 +1461,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             break;
 #endif /* CONFIG_RTC */
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     case SAT_ATA_PASSTHROUGH_12:
             if (cbw->command_block[1] == 0x08 &&
                 cbw->command_block[2] == 0x0e &&
@@ -1502,7 +1502,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             cur_sense_data.asc=ASC_INVALID_COMMAND;
             cur_sense_data.ascq=0;
             break;
-#endif /* STORAGE_ATA */
+#endif /* CONFIG_STORAGE_HAS(ATA) */
         default:
             logf("scsi unknown cmd %x",cbw->command_block[0x0]);
             reject_command(cbw);

@@ -78,7 +78,7 @@
 /* define this if you have a flash memory storage */
 #define HAVE_FLASH_STORAGE
 
-#define CONFIG_STORAGE STORAGE_NAND
+#define CONFIG_STORAGE STORAGE(0, NAND)
 
 /* The flash controller DMAs straight into and out of the caller's buffer
  * and only handles word-aligned ones: a read into a buffer 1-3 bytes off

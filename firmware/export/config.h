@@ -25,7 +25,11 @@
 
 /* symbolic names for multiple choice configurations: */
 
-/* CONFIG_STORAGE (note these are combineable bit-flags) */
+/* CONFIG_STORAGE: the storage drivers of a target, in probe order. Each
+ * slot holds a type code, 0 ends the list; drives are numbered in slot
+ * order, e.g. for internal flash as drive 0 and the card after it:
+ *   #define CONFIG_STORAGE (STORAGE(0, NAND) | STORAGE(1, SD))
+ * Test it with CONFIG_STORAGE_HAS(SD) etc., never directly. */
 #define STORAGE_ATA_NUM     0
 #define STORAGE_MMC_NUM     1
 #define STORAGE_SD_NUM      2
@@ -36,15 +40,53 @@
 #define STORAGE_MS_NUM      7
 #define STORAGE_NUM_TYPES   8
 
-#define STORAGE_ATA         (1 << STORAGE_ATA_NUM)
-#define STORAGE_MMC         (1 << STORAGE_MMC_NUM)
-#define STORAGE_SD          (1 << STORAGE_SD_NUM)
-#define STORAGE_NAND        (1 << STORAGE_NAND_NUM)
-#define STORAGE_RAMDISK     (1 << STORAGE_RAMDISK_NUM)
-#define STORAGE_USB         (1 << STORAGE_USB_NUM)
+/* runtime driver ids, combinable into a mask (event routing,
+ * storage_drivers[]); not to be tested against CONFIG_STORAGE */
+#define STORAGE_ATA_BIT     (1 << STORAGE_ATA_NUM)
+#define STORAGE_MMC_BIT     (1 << STORAGE_MMC_NUM)
+#define STORAGE_SD_BIT      (1 << STORAGE_SD_NUM)
+#define STORAGE_NAND_BIT    (1 << STORAGE_NAND_NUM)
+#define STORAGE_RAMDISK_BIT (1 << STORAGE_RAMDISK_NUM)
+#define STORAGE_USB_BIT     (1 << STORAGE_USB_NUM)
  /* meant for APPLICATION targets (implicit for SIMULATOR) */
-#define STORAGE_HOSTFS      (1 << STORAGE_HOSTFS_NUM)
-#define STORAGE_MS          (1 << STORAGE_MS_NUM)
+#define STORAGE_HOSTFS_BIT  (1 << STORAGE_HOSTFS_NUM)
+#define STORAGE_MS_BIT      (1 << STORAGE_MS_NUM)
+
+#define STORAGE_SLOT_BITS   4
+#define STORAGE_MAX_SLOTS   8
+/* type code of a slot: 0 means none / end of the list. type##_NUM is
+ * pasted first: STORAGE_##type would form a poisoned name (see below) */
+#define STORAGE_CODE(type)  STORAGE_CODE_(type##_NUM)
+#define STORAGE_CODE_(num)  (STORAGE_##num + 1)
+/* storage driver TYPE (ATA, MMC, SD, ...) at probe position idx */
+#define STORAGE(idx, type)  (STORAGE_CODE(type) << (STORAGE_SLOT_BITS * (idx)))
+/* type code at probe position idx of CONFIG_STORAGE, 0 past the end */
+#define CONFIG_STORAGE_AT(idx) \
+    (((CONFIG_STORAGE) >> (STORAGE_SLOT_BITS * (idx))) & 0xf)
+/* the STORAGE_x_BIT of the driver at probe position idx, 0 past the end */
+#define CONFIG_STORAGE_BIT_AT(idx) \
+    ((1 << CONFIG_STORAGE_AT(idx)) >> 1)
+/* does the target have storage driver TYPE (ATA, MMC, SD, ...) */
+#define CONFIG_STORAGE_HAS(type) \
+    (CONFIG_STORAGE_AT(0) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(1) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(2) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(3) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(4) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(5) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(6) == STORAGE_CODE(type) || \
+     CONFIG_STORAGE_AT(7) == STORAGE_CODE(type))
+/* all the target's drivers as a mask of STORAGE_x_BIT (event routing) */
+#define CONFIG_STORAGE_MASK \
+    (CONFIG_STORAGE_BIT_AT(0) | CONFIG_STORAGE_BIT_AT(1) | \
+     CONFIG_STORAGE_BIT_AT(2) | CONFIG_STORAGE_BIT_AT(3) | \
+     CONFIG_STORAGE_BIT_AT(4) | CONFIG_STORAGE_BIT_AT(5) | \
+     CONFIG_STORAGE_BIT_AT(6) | CONFIG_STORAGE_BIT_AT(7))
+
+/* CONFIG_STORAGE used to be a mask of these: "CONFIG_STORAGE & STORAGE_SD"
+ * would still build but test the wrong thing, so the names are an error */
+#pragma GCC poison STORAGE_ATA STORAGE_MMC STORAGE_SD STORAGE_NAND
+#pragma GCC poison STORAGE_RAMDISK STORAGE_USB STORAGE_HOSTFS STORAGE_MS
 
 /* CONFIG_TUNER (note these are combineable bit-flags) */
 #define TEA5767    0x02 /* Philips */
@@ -910,7 +952,7 @@ Lyre prototype 1 */
  * pages in RAM (ftl-scheme-a.c) until a later write completes them;
  * storage_flush() commits them at shutdown, ROLO and wherever else it is
  * called. */
-#if (CONFIG_STORAGE & STORAGE_NAND) && defined(CONFIG_NAND) \
+#if CONFIG_STORAGE_HAS(NAND) && defined(CONFIG_NAND) \
     && (CONFIG_NAND == NAND_RK27XX) \
     && (CONFIG_RK27XX_FTL == RK27XX_FTL_SCHEME_A) \
     && !defined(HAVE_STORAGE_FLUSH)
@@ -919,11 +961,15 @@ Lyre prototype 1 */
 
 /* ATA drives may cache writes, so flush them before power may be cut: on
  * USB eject, at shutdown and on ROLO. */
-#if (CONFIG_STORAGE & STORAGE_ATA) && !defined(HAVE_STORAGE_FLUSH)
+#if CONFIG_STORAGE_HAS(ATA) && !defined(HAVE_STORAGE_FLUSH)
 #define HAVE_STORAGE_FLUSH
 #endif
 
-#if (CONFIG_STORAGE & (CONFIG_STORAGE - 1)) != 0
+#if !defined(__PCTOOL__) && CONFIG_STORAGE_AT(0) == 0
+#error CONFIG_STORAGE needs at least one STORAGE(0, type)
+#endif
+
+#if CONFIG_STORAGE_AT(1) != 0
 /* Multiple storage drivers */
 #define CONFIG_STORAGE_MULTI
 #endif
@@ -944,9 +990,9 @@ Lyre prototype 1 */
 #if defined(HAVE_MULTIDRIVE)
 /* Multidrive strongly implies multivolume */
 #define HAVE_MULTIVOLUME
-#elif (CONFIG_STORAGE & STORAGE_SD)
+#elif CONFIG_STORAGE_HAS(SD)
 /* SD routinely have multiple partitions */
-#elif (CONFIG_STORAGE & STORAGE_ATA) && defined(HAVE_LBA48)
+#elif CONFIG_STORAGE_HAS(ATA) && defined(HAVE_LBA48)
 /* ATA routinely haves multiple partitions, but don't bother if we can't do LBA48 */
 #define HAVE_MULTIVOLUME
 #endif
@@ -1353,7 +1399,7 @@ Lyre prototype 1 */
 # define INCLUDE_TIMEOUT_API
 #endif
 
-#if (!defined(SIMULATOR) && !defined(HAVE_HOSTFS) && !(CONFIG_STORAGE & STORAGE_HOSTFS))
+#if (!defined(SIMULATOR) && !defined(HAVE_HOSTFS) && !CONFIG_STORAGE_HAS(HOSTFS))
 #define STORAGE_GET_INFO
 #endif
 

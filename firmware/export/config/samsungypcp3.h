@@ -47,7 +47,7 @@
 /* define this if you have a flash memory storage */
 #define HAVE_FLASH_STORAGE
 
-#define CONFIG_STORAGE (STORAGE_SD | STORAGE_NAND)
+#define CONFIG_STORAGE (STORAGE(0, SD) | STORAGE(1, NAND))
 
 #define CONFIG_NAND NAND_RK27XX
 #define CONFIG_RK27XX_FTL RK27XX_FTL_SCHEME_A

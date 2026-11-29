@@ -216,13 +216,13 @@ static struct sdmmc_status_t sdmmc_status[SDMMC_NUM_DRIVES];
 #define SDMMC_STATUS(drive) sdmmc_status[drive]
 
 /* sd only */
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 static int sd_first_drive;
 static unsigned _sd_num_drives;
 static int sd_map[SDMMC_NUM_DRIVES]; /* sd->sdmmc map */
 #endif
 /* mmc only */
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 static int mmc_first_drive;
 static unsigned _mmc_num_drives;
 static int mmc_map[SDMMC_NUM_DRIVES]; /* mmc->sdmmc map */
@@ -268,13 +268,13 @@ static void sdmmc_detect_callback(int ssp)
         int first_drive, *map;
         switch (SDMMC_MODE(drive))
         {
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
         case MMC_MODE:
             first_drive = mmc_first_drive;
             map = mmc_map;
             break;
 #endif
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
         case SD_MODE:
             first_drive = sd_first_drive;
             map = sd_map;
@@ -385,7 +385,7 @@ static int wait_for_state(int drive, unsigned state)
     return 0;
 }
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 static int init_sd_card(int drive)
 {
     int ssp = SDMMC_SSP(drive);
@@ -542,15 +542,15 @@ int sd_event(long id, intptr_t data)
 #endif /* HAVE_HOTSWAP */
     default:
         rc = storage_event_default_handler(id, data, sd_last_disk_activity(),
-                                           STORAGE_SD);
+                                           STORAGE_SD_BIT);
         break;
     }
 
     return rc;
 }
-#endif /* CONFIG_STORAGE & STORAGE_SD */
+#endif /* CONFIG_STORAGE_HAS(SD) */
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 static int init_mmc_drive(int drive)
 {
     int ssp = SDMMC_SSP(drive);
@@ -642,9 +642,9 @@ static int init_mmc_drive(int drive)
 int mmc_event(long id, intptr_t data)
 {
     return storage_event_default_handler(id, data, mmc_last_disk_activity(),
-                                         STORAGE_MMC);
+                                         STORAGE_MMC_BIT);
 }
-#endif /* CONFIG_STORAGE & STORAGE_MMC */
+#endif /* CONFIG_STORAGE_HAS(MMC) */
 
 /* low-level function, don't call directly! */
 static int __xfer_sectors(int drive, sector_t start, int count, void *buf, bool read)
@@ -702,7 +702,7 @@ static int transfer_sectors(int drive, sector_t start, int count, void *buf, boo
     led(true);
 
     /* for SD cards, init if necessary */
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
     if(SDMMC_MODE(drive) == SD_MODE && SDMMC_INFO(drive).initialized <= 0)
     {
         ret = init_drive(drive);
@@ -815,10 +815,10 @@ static int init_drive(int drive)
     int ret;
     switch(SDMMC_MODE(drive))
     {
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
         case SD_MODE: ret = init_sd_card(drive); break;
 #endif
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
         case MMC_MODE: ret = init_mmc_drive(drive); break;
 #endif
         default: ret = 0;
@@ -860,7 +860,7 @@ static int sdmmc_init(void)
     return 0;
 }
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 int sd_init(void)
 {
     int ret = sdmmc_init();
@@ -933,7 +933,7 @@ int sd_write_sectors(IF_MD(int sd_drive,) sector_t start, int count, const void*
 }
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 int mmc_init(void)
 {
     int ret = sdmmc_init();
@@ -1087,7 +1087,7 @@ struct sdmmc_info_t imx233_sdmmc_get_info(int drive, int storage_drive)
     return info;
 }
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 /* return information about a particular sd device (use regular drive number) */
 struct sdmmc_info_t imx233_sd_get_info(int card_no)
 {
@@ -1095,7 +1095,7 @@ struct sdmmc_info_t imx233_sd_get_info(int card_no)
 }
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 /* return information about a particular mmc device (use regular drive number) */
 struct sdmmc_info_t imx233_mmc_get_info(int card_no)
 {

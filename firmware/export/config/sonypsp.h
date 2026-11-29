@@ -108,7 +108,7 @@
 
 /* Rockbox's own FAT driver on the raw Memory Stick (msstor0:), see
  * psp/ms-psp.c. */
-#define CONFIG_STORAGE STORAGE_MS
+#define CONFIG_STORAGE STORAGE(0, MS)
 /* FAT16 (cards up to 2 GB) and FAT32. FAT12 (sticks of about 32 MB and
  * less) is not supported: fat.c refuses it. */
 #define HAVE_FAT16SUPPORT

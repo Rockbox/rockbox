@@ -133,7 +133,7 @@ int nand_event(long id, intptr_t data)
         if (!nand_powered ||
             TIME_BEFORE(current_tick, nand_last_activity() + HZ / 5))
         {
-            STG_EVENT_ASSERT_ACTIVE(STORAGE_NAND);
+            STG_EVENT_ASSERT_ACTIVE(STORAGE_NAND_BIT);
         }
     }
     else if (id == Q_STORAGE_SLEEPNOW)
@@ -143,7 +143,7 @@ int nand_event(long id, intptr_t data)
     else
     {
         rc = storage_event_default_handler(id, data, nand_last_activity(),
-                                           STORAGE_NAND);
+                                           STORAGE_NAND_BIT);
     }
 #endif
     return rc;

@@ -60,7 +60,7 @@
 #include "talk.h"
 #include "sound.h"
 #include "storage.h"
-#if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_LED == LED_REAL) \
+#if CONFIG_STORAGE_HAS(ATA) && (CONFIG_LED == LED_REAL) \
    && !defined(SIMULATOR)
 #include "ata.h"
 #endif
@@ -1088,7 +1088,7 @@ bool recording_screen(bool no_source)
     rec_status = RCSTAT_IN_RECSCREEN;
     push_current_activity(ACTIVITY_RECORDING);
 
-#if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_LED == LED_REAL) \
+#if CONFIG_STORAGE_HAS(ATA) && (CONFIG_LED == LED_REAL) \
    && !defined(SIMULATOR)
     ata_set_led_enabled(false);
 #endif
@@ -1986,7 +1986,7 @@ rec_abort:
     if (rec_status & (RCSTAT_CREATED_DIRECTORY | RCSTAT_HAVE_RECORDED))
         reload_directory();
 
-#if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_LED == LED_REAL) \
+#if CONFIG_STORAGE_HAS(ATA) && (CONFIG_LED == LED_REAL) \
    && !defined(SIMULATOR)
     ata_set_led_enabled(true);
 #endif

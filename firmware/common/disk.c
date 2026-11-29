@@ -172,7 +172,7 @@ bool disk_init(IF_MD_NONVOID(int drive))
     unsigned int sector_size = info->sector_size;
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     disk_writer_lock();
 #ifdef MAX_VARIABLE_LOG_SECTOR
     disk_log_sector_size[IF_MD_DRV(drive)] = info->sector_size;
@@ -190,7 +190,7 @@ bool disk_init(IF_MD_NONVOID(int drive))
                info->sector_size);
     }
 #endif  /* !MAX_VARIABLE_LOG_SECTOR */
-#endif  /* STORAGE_ATA */
+#endif  /* CONFIG_STORAGE_HAS(ATA) */
 
     memset(sector, 0, DC_CACHE_BUFSIZE);
     storage_read_sectors(IF_MD(drive,) 0, 1, sector);
@@ -500,7 +500,7 @@ int disk_mount(int drive)
         }
 
 #if defined(MAX_VIRT_SECTOR_SIZE) && defined(MAX_PHYS_SECTOR_SIZE)
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
         if (mounted)
             ata_set_phys_sector_mult(disk_sector_multiplier[IF_MD_DRV(drive)]);
 #else

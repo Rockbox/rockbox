@@ -14,7 +14,7 @@
 #define MODEL_NUMBER 21
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 /* For the Gigabeat S, we mount the second partition */
 #define CONFIG_DEFAULT_PARTNUM 1

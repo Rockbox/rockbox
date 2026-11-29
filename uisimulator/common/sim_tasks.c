@@ -281,7 +281,7 @@ int volume_partition(int volume)
     return 0;
 }
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 bool mmc_touched(void)
 {
     return hostfs_present(1);
@@ -292,17 +292,17 @@ bool mmc_touched(void)
 int hostfs_driver_type(int drive)
 {
     /* Hack alert */
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
  #define SIMEXT1_TYPE_NUM   STORAGE_ATA_NUM
-#elif (CONFIG_STORAGE & STORAGE_SD)
+#elif CONFIG_STORAGE_HAS(SD)
  #define SIMEXT1_TYPE_NUM   STORAGE_SD_NUM
-#elif (CONFIG_STORAGE & STORAGE_MMC)
+#elif CONFIG_STORAGE_HAS(MMC)
  #define SIMEXT1_TYPE_NUM   STORAGE_MMC_NUM
-#elif (CONFIG_STORAGE & STORAGE_NAND)
+#elif CONFIG_STORAGE_HAS(NAND)
  #define SIMEXT1_TYPE_NUM   STORAGE_NAND_NUM
-#elif (CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif CONFIG_STORAGE_HAS(RAMDISK)
  #define SIMEXT1_TYPE_NUM   STORAGE_RAMDISK_NUM
-#elif (CONFIG_STORAGE & STORAGE_USB)
+#elif CONFIG_STORAGE_HAS(USB)
  #define SIMEXT1_TYPE_NUM   STORAGE_USB_NUM
 #else
 #error Unknown storage driver

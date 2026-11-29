@@ -43,25 +43,25 @@ typedef struct
     unsigned int blocksize;         /* block size in bytes */
     unsigned long rca;              /* RCA register */
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
     unsigned char bitrate_register;
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
     unsigned int current_bank;
 #endif
 
     unsigned int sd2plus;  /* SD 2.0 or better */
 } tCardInfo;
 
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 
 #include "sd.h"
 #define card_get_info          card_get_info_target
 tCardInfo *card_get_info_target(int card_no);
 void sd_parse_csd(tCardInfo *card);
 
-#else /* STORAGE_MMC */
+#else /* CONFIG_STORAGE_HAS(MMC) */
 
 #include "ata_mmc.h"
 #define card_get_info          mmc_card_info

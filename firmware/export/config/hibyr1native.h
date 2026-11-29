@@ -83,7 +83,7 @@
 
 /* microSD on MSC1, with card detect on PB22 and power on PC25. MSC0 is
  * wired to Wi-Fi. Internal SPI-NAND is not exposed as Rockbox storage. */
-#define CONFIG_STORAGE  STORAGE_SD
+#define CONFIG_STORAGE  STORAGE(0, SD)
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME

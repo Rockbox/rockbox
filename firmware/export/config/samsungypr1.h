@@ -137,7 +137,7 @@
 /* This mount point resides in the rootfs, binded to /mnt/media0/.rockbox */
 
 /* No special storage */
-#define CONFIG_STORAGE STORAGE_HOSTFS
+#define CONFIG_STORAGE STORAGE(0, HOSTFS)
 #define HAVE_STORAGE_FLUSH
 
 /** Non-simulator section **/

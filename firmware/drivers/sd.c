@@ -43,7 +43,7 @@ void sd_get_info(IF_MD(int drive,) struct storage_info *info)
     info->sector_size=card->blocksize;
     info->num_sectors=card->numblocks;
     info->vendor="Rockbox";
-#if CONFIG_STORAGE == STORAGE_SD
+#if CONFIG_STORAGE == STORAGE(0, SD)
     info->product = (drive==0) ? "Internal Storage" : "SD Card Slot";
 #else   /* Internal storage is not SD */
     info->product = "SD Card Slot";

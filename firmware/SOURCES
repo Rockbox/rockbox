@@ -432,26 +432,26 @@ drivers/touchscreen.c
 
 /* Storage */
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_TCC)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_TCC)
 target/arm/ata-nand-telechips.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_SAMSUNG)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_SAMSUNG)
 target/arm/s5l8700/ata-nand-s5l8700.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_NAND) && (CONFIG_NAND == NAND_RK27XX)
+#if CONFIG_STORAGE_HAS(NAND) && (CONFIG_NAND == NAND_RK27XX)
 target/arm/rk27xx/ata-nand-rk27xx.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_ATA) && !defined(IPOD_6G)
+#if CONFIG_STORAGE_HAS(ATA) && !defined(IPOD_6G)
 drivers/ata.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 drivers/sd.c
 #endif
-#if (CONFIG_STORAGE & STORAGE_RAMDISK)
+#if CONFIG_STORAGE_HAS(RAMDISK)
 drivers/ramdisk.c
 #endif
 storage.c
-#if (CONFIG_STORAGE & STORAGE_MMC) || (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(SD)
 sdmmc.c
 #endif
 #endif /* PLATFORM_NATIVE */
@@ -657,7 +657,7 @@ target/coldfire/debug-coldfire.c
 #if CONFIG_I2C == I2C_COLDFIRE
 target/coldfire/i2c-coldfire.c
 #endif /* CONFIG_I2C == I2C_COLDFIRE */
-#if CONFIG_STORAGE & STORAGE_ATA
+#if CONFIG_STORAGE_HAS(ATA)
 target/coldfire/ata-as-coldfire.S
 #endif
 
@@ -686,7 +686,7 @@ target/arm/system-arm-micro.c
 target/arm/vectors-arm-micro.S
 #endif
 
-#if CONFIG_STORAGE & STORAGE_ATA
+#if CONFIG_STORAGE_HAS(ATA)
 # ifdef CPU_PP502x
 target/arm/pp/ata-pp5020.c
 # endif
@@ -731,10 +731,10 @@ target/arm/imx233/clkctrl-imx233.c
 target/arm/imx233/system-imx233.c
 target/arm/imx233/timrot-imx233.c
 target/arm/imx233/kernel-imx233.c
-# if (CONFIG_STORAGE & (STORAGE_SD | STORAGE_MMC))
+# if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC))
 target/arm/imx233/sdmmc-imx233.c
 # endif
-# if (CONFIG_STORAGE & (STORAGE_ATA))
+# if CONFIG_STORAGE_HAS(ATA)
 target/arm/imx233/ata-imx233.c
 # endif
 target/arm/imx233/partitions-imx233.c
@@ -843,7 +843,7 @@ target/arm/pp/i2s-pp.c
 target/arm/pp/kernel-pp.c
 target/arm/pp/timer-pp.c
 target/arm/pp/mi4-loader.c
-# if CONFIG_STORAGE & STORAGE_SD
+# if CONFIG_STORAGE_HAS(SD)
 target/arm/pp/ata-sd-pp.c
 # endif
 # if !defined(HAVE_AS3514) && !defined(HAVE_AK4537)
@@ -1723,7 +1723,7 @@ target/arm/rk27xx/backlight-rk27xx.c
 target/arm/rk27xx/adc-rk27xx.c
 target/arm/rk27xx/sd-rk27xx.c
 #if CONFIG_NAND == NAND_RK27XX
-#if (CONFIG_STORAGE & STORAGE_NAND)
+#if CONFIG_STORAGE_HAS(NAND)
 target/arm/rk27xx/flash-rk27xx.c
 target/arm/rk27xx/nand-rk27xx.c
 target/arm/rk27xx/ftl-rk27xx.c
@@ -1827,7 +1827,7 @@ target/mips/ingenic_x1000/uart-x1000.c
 #ifndef USB_NONE
 target/mips/ingenic_x1000/usb-x1000.c
 #endif
-#if (CONFIG_STORAGE & (STORAGE_SD|STORAGE_MMC|STORAGE_ATA))
+#if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(ATA))
 target/mips/ingenic/msc-ingenic.c
 #endif
 #ifdef BOOTLOADER
@@ -1862,7 +1862,7 @@ target/mips/ingenic_x1600/uart-x1600.c
 #ifndef USB_NONE
 target/mips/ingenic_x1600/usb-x1600.c
 #endif
-#if (CONFIG_STORAGE & (STORAGE_SD|STORAGE_MMC|STORAGE_ATA))
+#if (CONFIG_STORAGE_HAS(SD) || CONFIG_STORAGE_HAS(MMC) || CONFIG_STORAGE_HAS(ATA))
 target/mips/ingenic/msc-ingenic.c
 target/mips/ingenic_x1600/hibyr1/sdmmc-hibyr1.c
 #endif

@@ -106,7 +106,7 @@
 #if CONFIG_TUNER
 #include "radio.h"
 #endif
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #include "ata_mmc.h"
 #endif
 
@@ -635,7 +635,7 @@ static void init(void)
 #endif
         /* enter USB mode early, before trying to mount */
         if (button_get_w_tmo(HZ/10) == SYS_USB_CONNECTED)
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
             if (!mmc_touched() ||
                 (mmc_remove_request() == SYS_HOTSWAP_EXTRACTED))
 #endif
@@ -664,7 +664,7 @@ static void init(void)
 #ifndef USB_NONE
             lcd_puts(0, line++, "Insert USB cable");
             lcd_puts(0, line++, "and fix it.");
-#elif !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             lcd_puts(0, line++, "Rebooting in 5s");
 #endif
             lcd_puts(0, line++, rbversion);
@@ -698,11 +698,11 @@ static void init(void)
             usb_start_monitoring();
             while(button_get(true) != SYS_USB_CONNECTED) {};
             gui_usb_screen_run(true, button_get_data());
-#elif !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             sleep(HZ*5);
 #endif
 
-#if !defined(DEBUG) && !(CONFIG_STORAGE & STORAGE_RAMDISK)
+#if !defined(DEBUG) && !CONFIG_STORAGE_HAS(RAMDISK)
             system_reboot();
 #else
             rc = disk_mount_all();

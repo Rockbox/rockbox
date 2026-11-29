@@ -73,7 +73,7 @@
 #include "option_select.h"
 #include "wps.h"
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 #include "ata.h" /* ata_disk_isssd() */
 #endif
 
@@ -277,7 +277,7 @@ void wps_playlist_percent_prepare(void)
 
     if (!tmp)
         return;
-#if (CONFIG_STORAGE & STORAGE_ATA) /* Harddrive estimate length based on filesize */
+#if CONFIG_STORAGE_HAS(ATA) /* Harddrive estimate length based on filesize */
     unsigned int last_afmt = AFMT_UNKNOWN;
     uint32_t last_bps = 0;
 #endif
@@ -292,7 +292,7 @@ void wps_playlist_percent_prepare(void)
         if (slot < 0 || slot >= amount)
             goto abort;
 
-#if (CONFIG_STORAGE & STORAGE_ATA) /* Harddrive */
+#if CONFIG_STORAGE_HAS(ATA) /* Harddrive */
         int fd = open(info.filename, O_RDONLY);
         if (fd >= 0)
         {

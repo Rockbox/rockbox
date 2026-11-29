@@ -133,7 +133,7 @@
 #define HAVE_HOTKEY
 
 /* Supports internal and microSD storage */
-#define CONFIG_STORAGE (STORAGE_HOSTFS|STORAGE_SD)
+#define CONFIG_STORAGE (STORAGE(0, HOSTFS) | STORAGE(1, SD))
 #define HOSTFS_VOL_DEC "Internal"
 #define HAVE_STORAGE_FLUSH
 #define HAVE_MULTIDRIVE  /* But _not_ CONFIG_STORAGE_MULTI */

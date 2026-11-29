@@ -48,7 +48,7 @@
 #include "bitmaps/remote_usblogo.h"
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #include "ata_mmc.h"
 #endif
 
@@ -77,9 +77,9 @@ static void draw_usb_keypad_mode(struct viewport *title)
 
 static void handle_usb_events(struct viewport *title)
 {
-#if (CONFIG_STORAGE & STORAGE_MMC) && !defined(SIMULATOR)
+#if CONFIG_STORAGE_HAS(MMC) && !defined(SIMULATOR)
     int next_update = 0;
-#endif /* STORAGE_MMC */
+#endif /* CONFIG_STORAGE_HAS(MMC) */
     int button;
 
     /* Don't return until we get SYS_USB_DISCONNECTED */
@@ -108,7 +108,7 @@ static void handle_usb_events(struct viewport *title)
             reset_runtime();
 
 /* USB-MMC bridge can report activity */
-#if (CONFIG_STORAGE & STORAGE_MMC) && !defined(SIMULATOR)
+#if CONFIG_STORAGE_HAS(MMC) && !defined(SIMULATOR)
         if(TIME_AFTER(current_tick,next_update))
         {
             if(usb_inserted()) {
@@ -116,7 +116,7 @@ static void handle_usb_events(struct viewport *title)
             }
             next_update=current_tick+HZ/2;
         }
-#endif /* STORAGE_MMC */
+#endif /* CONFIG_STORAGE_HAS(MMC) */
     }
 }
 

@@ -41,10 +41,10 @@
 #endif /* HAVE_MULTIDRIVE */
 
 /* Storage size */
-#if (CONFIG_STORAGE & STORAGE_ATA) && defined(HAVE_LBA48)
+#if CONFIG_STORAGE_HAS(ATA) && defined(HAVE_LBA48)
 typedef uint64_t sector_t;
 #define STORAGE_64BIT_SECTOR
-#elif (CONFIG_STORAGE & STORAGE_SD) && defined(HAVE_SDUC)
+#elif CONFIG_STORAGE_HAS(SD) && defined(HAVE_SDUC)
 typedef uint64_t sector_t;
 #define STORAGE_64BIT_SECTOR
 #else
@@ -68,25 +68,25 @@ typedef unsigned long sector_t;
  */
 #define DEFAULT_VOL_DEC "Volume"
 
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
 #define ATA_VOL_DEC     "HDD"
 #endif
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #define MMC_VOL_DEC     "MMC"
 #endif
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 #define SD_VOL_DEC      "microSD"
 #endif
-#if (CONFIG_STORAGE & STORAGE_NAND)
+#if CONFIG_STORAGE_HAS(NAND)
 #define NAND_VOL_DEC    "NAND"
 #endif
-#if (CONFIG_STORAGE & STORAGE_RAMDISK)
+#if CONFIG_STORAGE_HAS(RAMDISK)
 #define RAMDISK_VOL_DEC "RAMDisk"
 #endif
-#if (CONFIG_STORAGE & STORAGE_USB)
+#if CONFIG_STORAGE_HAS(USB)
 #define USB_VOL_DEC "USB"
 #endif
-#if (CONFIG_STORAGE & STORAGE_HOSTFS)
+#if CONFIG_STORAGE_HAS(HOSTFS)
 #ifndef HOSTFS_VOL_DEC /* overridable */
 #define HOSTFS_VOL_DEC  DEFAULT_VOL_DEC
 #endif

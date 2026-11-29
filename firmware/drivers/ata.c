@@ -1249,7 +1249,7 @@ int ata_event(long id, intptr_t data)
                 mutex_unlock(&ata_mutex);
             }
 #endif
-            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA);
+            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA_BIT);
         }
     }
     else if (id == Q_STORAGE_SLEEPNOW) {
@@ -1263,7 +1263,7 @@ int ata_event(long id, intptr_t data)
         logf("deq USB %ld", current_tick);
         if (ATA_ACTIVE_IN_USB) {
             /* There is no need to force ATA power on */
-            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA);
+            STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA_BIT);
         }
         else {
             mutex_lock(&ata_mutex);
@@ -1280,7 +1280,7 @@ int ata_event(long id, intptr_t data)
 #endif /* ndef USB_NONE */
     else {
         rc = storage_event_default_handler(id, data, last_disk_activity,
-                                           STORAGE_ATA);
+                                           STORAGE_ATA_BIT);
     }
 
     return rc;

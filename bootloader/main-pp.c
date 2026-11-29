@@ -100,7 +100,7 @@ void lcd_reset(void);
 unsigned char *loadbuffer = (unsigned char *)DRAM_START;
 
 /* Locations and sizes in hidden partition on Sansa */
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 #define PPMI_SECTOR_OFFSET  1024
 #define PPMI_SECTORS        1
 #define MI4_HEADER_SECTORS  1
@@ -120,7 +120,7 @@ struct ppmi_header_t {
     uint32_t pad[126];
 };
 
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
 /* Load mi4 firmware from a hidden disk partition */
 int load_mi4_part(unsigned char* buf, struct partinfo* pinfo,
                   unsigned int buffer_size, bool disable_rebuild)
@@ -192,7 +192,7 @@ int load_mi4_part(unsigned char* buf, struct partinfo* pinfo,
 
     return mi4header.mi4size-MI4_HEADER_SIZE;
 }
-#endif /* (CONFIG_STORAGE & STORAGE_SD) */
+#endif /* CONFIG_STORAGE_HAS(SD) */
 
 #ifdef HAVE_BOOTLOADER_USB_MODE
 /* Return USB_HANDLED if session took place else return USB_EXTRACTED */
@@ -302,7 +302,7 @@ void* main(void)
     int rc;
     int num_partitions;
     struct partinfo pinfo;
-#if !(CONFIG_STORAGE & STORAGE_SD)
+#if !CONFIG_STORAGE_HAS(SD)
     char buf[256];
     unsigned short* identify_info;
 #endif
@@ -366,7 +366,7 @@ void* main(void)
     printf(MODEL_NAME);
 
     i=storage_init();
-#if !(CONFIG_STORAGE & STORAGE_SD)
+#if !CONFIG_STORAGE_HAS(SD)
     if (i==0) {
         identify_info=ata_get_identify();
         /* Show model */
@@ -439,7 +439,7 @@ void* main(void)
         */
         printf("Loading original firmware...");
 
-#if (CONFIG_STORAGE & STORAGE_SD)
+#if CONFIG_STORAGE_HAS(SD)
         /* First try a (hidden) firmware partition */
         printf("Trying firmware partition");
         disk_partinfo(1, &pinfo);

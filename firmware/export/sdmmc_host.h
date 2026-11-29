@@ -198,7 +198,7 @@ struct sdmmc_controller_ops
 
 struct sdmmc_host_config
 {
-    /* Storage type: either STORAGE_SD or STORAGE_MMC */
+    /* Storage type: either STORAGE_SD_BIT or STORAGE_MMC_BIT */
     int type;
 
     /* Supported voltages, bus widths, and clock speeds */

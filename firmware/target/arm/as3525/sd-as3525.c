@@ -998,7 +998,7 @@ int sd_event(long id, intptr_t data)
         next_yield = current_tick;
     default:
         rc = storage_event_default_handler(id, data, last_disk_activity,
-                                           STORAGE_SD);
+                                           STORAGE_SD_BIT);
         break;
     }
 

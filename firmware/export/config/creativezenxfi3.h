@@ -144,7 +144,7 @@
 #define HAVE_FLASH_STORAGE
 
 /* define this if the flash memory uses the SecureDigital Memory Card protocol */
-#define CONFIG_STORAGE STORAGE_SD
+#define CONFIG_STORAGE STORAGE(0, SD)
 #define NUM_DRIVES 2
 #define HAVE_MULTIDRIVE
 #define HAVE_HOTSWAP

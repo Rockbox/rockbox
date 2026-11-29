@@ -56,7 +56,7 @@ static const struct sdmmc_controller_ops sdmmc_ops = {
 };
 
 static const struct sdmmc_host_config sdmmc_config INITDATA_ATTR = {
-    .type = STORAGE_SD,
+    .type = STORAGE_SD_BIT,
     .bus_voltages = SDMMC_BUS_VOLTAGE_3V2_3V3 |
                     SDMMC_BUS_VOLTAGE_3V3_3V4,
     .bus_widths = SDMMC_BUS_WIDTH_1BIT |

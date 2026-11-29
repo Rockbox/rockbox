@@ -21,7 +21,7 @@
  * dircache run on the whole card, msstor0:, which user mode can open, read
  * and write.
  *
- * Exposed as the STORAGE_MS storage type: a single drive with plain
+ * Exposed as the STORAGE_MS_BIT storage type: a single drive with plain
  * sector reads and writes and none of the SD/MMC specifics.
  *
  * Sony's driver (fatms) caches the same filesystem through ms0:, so it must
@@ -160,7 +160,7 @@ long ms_last_disk_activity(void) { return last_activity; }
 int ms_event(long id, intptr_t data)
 {
     return storage_event_default_handler(id, data, last_activity,
-                                         STORAGE_MS);
+                                         STORAGE_MS_BIT);
 }
 
 #ifdef HAVE_HOTSWAP

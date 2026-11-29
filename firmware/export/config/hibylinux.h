@@ -94,7 +94,7 @@
 #define HAVE_SW_POWEROFF
 
 /* Supports attaching to external USB drive */
-#define CONFIG_STORAGE (STORAGE_HOSTFS|STORAGE_USB)
+#define CONFIG_STORAGE (STORAGE(0, HOSTFS) | STORAGE(1, USB))
 #define HOSTFS_VOL_DEC "microSD"
 #define HAVE_STORAGE_FLUSH
 #define HAVE_MULTIDRIVE  /* But _not_ CONFIG_STORAGE_MULTI */

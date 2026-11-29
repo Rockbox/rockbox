@@ -74,7 +74,7 @@
 #include "ocotp-imx233.h"
 #elif defined(SANSA_CONNECT)
 #include "cryptomem-sansaconnect.h"
-#elif (CONFIG_STORAGE & STORAGE_ATA)
+#elif CONFIG_STORAGE_HAS(ATA)
 #include "ata.h"
 #endif
 
@@ -376,7 +376,7 @@ static void set_serial_descriptor(void)
         device_descriptor.iSerialNumber = 0;
     }
 }
-#elif (CONFIG_STORAGE & STORAGE_ATA)
+#elif CONFIG_STORAGE_HAS(ATA)
 /* If we don't know the device serial number, use the one
  * from the disk */
 static void set_serial_descriptor(void)
@@ -422,7 +422,7 @@ static void set_serial_descriptor(void)
         usb_string_iSerial.bLength = 2 + 2 * (1 + length * 2);
     }
 }
-#elif (CONFIG_STORAGE & STORAGE_RAMDISK)
+#elif CONFIG_STORAGE_HAS(RAMDISK)
 /* This "serial number" isn't unique, but it should never actually
    appear in non-testing use */
 static void set_serial_descriptor(void)

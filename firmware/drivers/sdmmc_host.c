@@ -37,13 +37,13 @@
 # define DECLARE_FIRST_DRIVE(decl) static const decl = 0
 #endif
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 static struct sdmmc_host *sdmmc_sd_hosts[SDMMC_HOST_NUM_SD_CONTROLLERS];
 DECLARE_FIRST_DRIVE(int sdmmc_sd_first_drive);
 static volatile long sdmmc_sd_last_activity;
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 static struct sdmmc_host *sdmmc_mmc_hosts[SDMMC_HOST_NUM_MMC_CONTROLLERS];
 DECLARE_FIRST_DRIVE(int sdmmc_mmc_first_drive);
 static volatile long sdmmc_mmc_last_activity;
@@ -51,13 +51,13 @@ static volatile long sdmmc_mmc_last_activity;
 
 static bool sdmmc_host_any_active(void)
 {
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
     for (size_t i = 0; i < ARRAYLEN(sdmmc_sd_hosts); ++i)
         if (sdmmc_sd_hosts[i]->led_active)
             return true;
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
     for (size_t i = 0; i < ARRAYLEN(sdmmc_mmc_hosts); ++i)
         if (sdmmc_mmc_hosts[i]->led_active)
             return true;
@@ -76,13 +76,13 @@ static int sdmmc_host_get_logical_drive(struct sdmmc_host *host)
 {
     switch (host->config.type)
     {
-#if CONFIG_STORAGE & STORAGE_SD
-    case STORAGE_SD:
+#if CONFIG_STORAGE_HAS(SD)
+    case STORAGE_SD_BIT:
         return sdmmc_sd_first_drive + host->drive;
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
-    case STORAGE_MMC:
+#if CONFIG_STORAGE_HAS(MMC)
+    case STORAGE_MMC_BIT:
         return sdmmc_mmc_first_drive + host->drive;
 #endif
 
@@ -101,15 +101,15 @@ void sdmmc_host_init(struct sdmmc_host *host,
 
     switch (config->type)
     {
-#if CONFIG_STORAGE & STORAGE_SD
-    case STORAGE_SD:
+#if CONFIG_STORAGE_HAS(SD)
+    case STORAGE_SD_BIT:
         array = sdmmc_sd_hosts;
         array_size = ARRAYLEN(sdmmc_sd_hosts);
         break;
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
-    case STORAGE_MMC:
+#if CONFIG_STORAGE_HAS(MMC)
+    case STORAGE_MMC_BIT:
         array = sdmmc_mmc_hosts;
         array_size = ARRAYLEN(sdmmc_mmc_hosts);
         break;
@@ -680,7 +680,7 @@ static void sdmmc_host_set_controller_bus_clock(struct sdmmc_host *host, uint32_
 static int sdmmc_host_device_init(struct sdmmc_host *host)
 {
     /* TODO: MMC initialization */
-    if (host->config.type != STORAGE_SD)
+    if (host->config.type != STORAGE_SD_BIT)
         panicf("%s: TODO mmc init", __func__);
 
     /* Initialize bus */
@@ -973,7 +973,7 @@ out:
  * SD storage API
  */
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 int sd_init(void)
 {
     return 0;
@@ -1022,7 +1022,7 @@ int sd_event(long id, intptr_t data)
 #endif
 
     return storage_event_default_handler(id, data,
-                                         sdmmc_sd_last_activity, STORAGE_SD);
+                                         sdmmc_sd_last_activity, STORAGE_SD_BIT);
 }
 
 int sd_read_sectors(IF_MD(int drive,) sector_t start, int count, void* buf)
@@ -1058,7 +1058,7 @@ bool sd_present(IF_MD_NONVOID(int drive))
     return sdmmc_host_medium_present(host);
 }
 #endif /* HAVE_HOTSWAP */
-#endif /* CONFIG_STORAGE & STORAGE_SD */
+#endif /* CONFIG_STORAGE_HAS(SD) */
 
 /*
  * TODO: add MMC storage API; right now nothing needs it

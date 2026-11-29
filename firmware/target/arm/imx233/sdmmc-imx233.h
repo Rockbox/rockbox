@@ -34,12 +34,12 @@ struct sdmmc_info_t
     bool has_sbc; /* device support SET_BLOCK_COUNT */
 };
 
-#if CONFIG_STORAGE & STORAGE_SD
+#if CONFIG_STORAGE_HAS(SD)
 /* return information about a particular sd device (index=0..n-1) */
 struct sdmmc_info_t imx233_sd_get_info(int card_no);
 #endif
 
-#if CONFIG_STORAGE & STORAGE_MMC
+#if CONFIG_STORAGE_HAS(MMC)
 /* return information about a particular mmc device (index=0..n-1) */
 struct sdmmc_info_t imx233_mmc_get_info(int card_no);
 #endif

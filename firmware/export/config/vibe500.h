@@ -7,7 +7,7 @@
 
 #define MODEL_NAME   "Packard Bell Vibe 500"
 
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 /*define this if the ATA controller and method of USB access support LBA48 */
 #define HAVE_LBA48

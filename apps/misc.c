@@ -77,7 +77,7 @@
 #include "iap.h"
 #endif
 
-#if (CONFIG_STORAGE & STORAGE_MMC)
+#if CONFIG_STORAGE_HAS(MMC)
 #include "ata_mmc.h"
 #endif
 #include "tree.h"

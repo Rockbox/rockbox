@@ -10,7 +10,7 @@
 #define MODEL_NAME   "Apple iPod Classic/6G"
 
 /* define this if you use an ATA controller */
-#define CONFIG_STORAGE STORAGE_ATA
+#define CONFIG_STORAGE STORAGE(0, ATA)
 
 #define STORAGE_NEEDS_BOUNCE_BUFFER
 

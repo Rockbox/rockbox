@@ -750,7 +750,7 @@ int sd_event(long id, intptr_t data)
         break;
 #endif /* HAVE_HOTSWAP */
     default:
-        rc = storage_event_default_handler(id, data, last_disk_activity, STORAGE_SD);
+        rc = storage_event_default_handler(id, data, last_disk_activity, STORAGE_SD_BIT);
         break;
     }
 

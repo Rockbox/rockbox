@@ -164,7 +164,7 @@
 /* This folder resides in the ReadOnly CRAMFS. It is binded to /mnt/media0/.rockbox */
 
 /* External SD card can be mounted */
-#define CONFIG_STORAGE (STORAGE_HOSTFS|STORAGE_SD)
+#define CONFIG_STORAGE (STORAGE(0, HOSTFS) | STORAGE(1, SD))
 #define HAVE_MULTIDRIVE  /* But _not_ CONFIG_STORAGE_MULTI */
 #define NUM_DRIVES 2
 #define HAVE_HOTSWAP

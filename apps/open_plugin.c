@@ -82,7 +82,7 @@ static int op_find_entry(int fd, struct open_plugin_entry_t *entry,
             if (entry->lang_id == lang_id || entry->hash == hash ||
                (lang_id == OPEN_PLUGIN_LANG_IGNOREALL))/* return first entry found */
             {
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
                 /* may have invalid entries but we append the file so continue looking*/
                 if (op_entry_checksum(entry) <= 0)
                 {
@@ -107,7 +107,7 @@ static int op_find_entry(int fd, struct open_plugin_entry_t *entry,
     }
 
     /* sanity check */
-#if (CONFIG_STORAGE & STORAGE_ATA)
+#if CONFIG_STORAGE_HAS(ATA)
     if (ret == OPEN_PLUGIN_INVALID_ENTRY ||
 #else
     if(
@@ -143,7 +143,7 @@ static int op_update_dat(struct open_plugin_entry_t *entry, bool clear)
     logf("OP update name: %s clear: %d", entry->name, (int) clear);
     logf("OP update %s %s %s", entry->name, entry->path, entry->param);
 
-#if (CONFIG_STORAGE & STORAGE_ATA) /* Harddrive -- update existing */
+#if CONFIG_STORAGE_HAS(ATA) /* Harddrive -- update existing */
     logf("OP update *Updating entries* %s", OPEN_PLUGIN_DAT);
     fd = open(OPEN_PLUGIN_DAT, O_RDWR | O_CREAT, 0666);
 
