@@ -44,7 +44,7 @@ typedef long skinoffset_t;
 #define SKINOFFSETTOPTR(base, offset) \
     ({ void *__p = ((offset) < 0 ? NULL : ((void*)&base[offset])); __p; })
 #define PTRTOSKINOFFSET(base, pointer) \
-    ((pointer) ? ((void*)pointer-(void*)base) : -1)
+    ((pointer) ? ((void*)pointer-(void*)base) : INVALID_OFFSET)
 /* Use this macro when declaring a variable to self-document the code.
  * type is the actual type being pointed to (i.e OFFSETTYPE(char*) foo )
  *

@@ -4461,7 +4461,7 @@ fi
       uname=`uname`
       simcc "checkwps"
       toolset='';
-      GCCOPTS='-Wall -Wundef -Og -g';  # no -Wextra yet
+      GCCOPTS='-Wall -Wextra -Wundef -Og -g';
       LDOPTS='';
       extradefines="$extradefines  -DDEBUG"
       appsdir='$(ROOTDIR)/tools/checkwps';
