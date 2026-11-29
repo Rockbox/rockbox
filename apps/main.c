@@ -348,43 +348,7 @@ static void init_tagcache(void)
     long talked_tick = 0;
 #endif
     tagcache_init();
-
-    while (!tagcache_is_usable())
-    {
-        int ret = tagcache_get_commit_step();
-
-        if (ret > 0)
-        {
-#if 0 /* FIXME: Audio isn't even initialized yet! */
-            /* hwcodec can't use voice here, as the database commit
-             * uses the audio buffer. */
-            if(global_settings.talk_menu
-               && (talked_tick == 0
-                   || TIME_AFTER(current_tick, talked_tick+7*HZ)))
-            {
-                talked_tick = current_tick;
-                talk_id(LANG_TAGCACHE_INIT, false);
-                talk_number(ret, true);
-                talk_id(VOICE_OF, true);
-                talk_number(tagcache_get_max_commit_step(), true);
-            }
-#endif
-            if (lang_is_rtl())
-            {
-                splash_progress(ret, tagcache_get_max_commit_step(),
-                               "[%d/%d] %s", ret, tagcache_get_max_commit_step(),
-                               str(LANG_TAGCACHE_INIT));
-            }
-            else
-            {
-                splash_progress(ret, tagcache_get_max_commit_step(),
-                                "%s [%d/%d]", str(LANG_TAGCACHE_INIT), ret,
-                                tagcache_get_max_commit_step());
-            }
-            clear = true;
-        }
-        sleep(HZ/4);
-    }
+    clear = tagcache_splash_build(true, false, false);
     tagtree_init();
 
     if (clear)

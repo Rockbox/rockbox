@@ -210,10 +210,12 @@ void tagcache_unload_ramcache(void);
 void tagcache_commit_finalize(void);
 void tagcache_init(void) INIT_ATTR;
 bool tagcache_is_usable(void);
+bool tagcache_is_modifying(void);
 void tagcache_start_scan(void);
 void tagcache_stop_scan(void);
 bool tagcache_update(void);
 bool tagcache_rebuild(void);
 int tagcache_get_max_commit_step(void);
+bool tagcache_splash_build(bool commit_only, bool run_once, bool voice);
 #endif
 #endif

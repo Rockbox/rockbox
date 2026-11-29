@@ -126,14 +126,22 @@ int mask = global_settings.bt_selective_softlock_actions_mask;
 
 static void tagcache_rebuild_with_splash(void)
 {
-    tagcache_rebuild();
-    splash(HZ*2, ID2P(LANG_TAGCACHE_FORCE_UPDATE_SPLASH));
+    static const char *lines[] = {ID2P(LANG_TAGCACHE_FORCE_UPDATE)};
+    static const struct text_message message = {lines, 1};
+    if (gui_syncyesno_run(&message, NULL, NULL) == YESNO_YES)
+    {
+        tagcache_rebuild();
+    }
 }
 
 static void tagcache_update_with_splash(void)
 {
-    tagcache_update();
-    splash(HZ*2, ID2P(LANG_TAGCACHE_FORCE_UPDATE_SPLASH));
+    static const char *lines[] = {ID2P(LANG_TAGCACHE_UPDATE)};
+    static const struct text_message message = {lines, 1};
+    if (gui_syncyesno_run(&message, NULL, NULL) == YESNO_YES)
+    {
+        tagcache_update();
+    }
 }
 
 static int dirs_to_scan(void)

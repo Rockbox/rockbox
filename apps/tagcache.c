@@ -91,6 +91,9 @@
 #include "debug.h"
 #include "dircache.h"
 #include "errno.h"
+#include "talk.h"
+#include "splash.h"
+#include "language.h"
 
 #ifndef __PCTOOL__
 #include "lang.h"
@@ -5495,13 +5498,19 @@ bool tagcache_update(void)
     if (tc_stat.ready_state < TC_READYSTATE_READY)
         return false;
 
+    /* Ensure splash waits for build to start */
+    tc_stat.ready_state = TC_READYSTATE_NOTSTARTED;
     queue_post(&tagcache_queue, Q_UPDATE, 0);
+    tagcache_splash_build(false, false, true);
     return false;
 }
 
 bool tagcache_rebuild(void)
 {
+    /* Ensure splash waits for build to start */
+    tc_stat.ready_state = TC_READYSTATE_NOTSTARTED;
     queue_post(&tagcache_queue, Q_REBUILD, 0);
+    tagcache_splash_build(false, false, true);
     return false;
 }
 
@@ -5555,6 +5564,11 @@ bool tagcache_is_usable(void)
 {
     return (tc_stat.ready_state == TC_READYSTATE_READY);
 }
+bool tagcache_is_modifying(void)
+{
+    return ((tc_stat.ready_state > TC_READYSTATE_NOTSTARTED) &&
+            (tc_stat.ready_state < TC_READYSTATE_READY));
+}
 #ifdef HAVE_TC_RAMCACHE
 bool tagcache_is_in_ram(void)
 {
@@ -5568,5 +5582,87 @@ int tagcache_get_commit_step(void)
 int tagcache_get_max_commit_step(void)
 {
     return (int)(SORTED_TAGS_COUNT)+1;
+}
+
+/* returns true if something has been splashed, false otherwise */
+bool tagcache_splash_build(bool commit_only, bool run_once, bool voice)
+{
+    struct tagcache_stat *stat;
+    static long talked_tick = 0;
+    bool retval;
+    if (!run_once)
+    {
+        /* NOTE: Wait for tagcache_ready to be anything other than NOTSTARTED.
+         * If this and a YESNO prompt are on separate threads,
+         * we could blow by this while waiting on user input.
+         * May also cause GUI weirdness if YESNO prompt and rest
+         * of GUI are trying to draw over one another.
+         * (Most relevant to startup of tagcache_thread()) */
+        do
+        {
+            sleep(HZ/4);
+        }
+        while(tc_stat.ready_state == TC_READYSTATE_NOTSTARTED);
+    }
+    logf("tc_stat.ready_state: %d", tc_stat.ready_state);
+    while (tagcache_is_modifying())
+    {
+        stat = tagcache_get_stat();
+        /* Display building progress */
+        if(voice && global_settings.talk_menu &&
+            (talked_tick == 0
+            || TIME_AFTER(current_tick, talked_tick+7*HZ)))
+        {
+            talked_tick = current_tick;
+            if (stat->commit_step > 0)
+            {
+                talk_id(LANG_TAGCACHE_INIT, false);
+                talk_number(stat->commit_step, true);
+                talk_id(VOICE_OF, true);
+                talk_number(tagcache_get_max_commit_step(), true);
+            } else if(stat->processed_entries)
+            {
+                talk_number(stat->processed_entries, false);
+                talk_id(LANG_BUILDING_DATABASE, true);
+            }
+        }
+        if (stat->commit_step > 0)
+        {
+            /* (prevent redundant voicing by splash_progress */
+            bool tmp = global_settings.talk_menu;
+            global_settings.talk_menu = false;
+
+            if (lang_is_rtl())
+            {
+                splash_progress(stat->commit_step,
+                                tagcache_get_max_commit_step(),
+                                "[%d/%d] %s", stat->commit_step,
+                                tagcache_get_max_commit_step(),
+                                str(LANG_TAGCACHE_INIT));
+                retval = true;
+            }
+            else
+            {
+                splash_progress(stat->commit_step,
+                                tagcache_get_max_commit_step(),
+                                "%s [%d/%d]", str(LANG_TAGCACHE_INIT),
+                                stat->commit_step,
+                                tagcache_get_max_commit_step());
+                retval = true;
+            }
+            global_settings.talk_menu = tmp;
+        }
+        else if (!commit_only)
+        {
+            splashf(0, str(LANG_BUILDING_DATABASE),
+                        stat->processed_entries); /* (voiced above) */
+            retval = true;
+        }
+        if (run_once)
+            return retval;
+        else
+            sleep(HZ/4);
+    }
+    return retval;
 }
 #endif /*!defined(PLUGIN)*/
