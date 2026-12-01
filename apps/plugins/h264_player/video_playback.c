@@ -1068,6 +1068,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     {
         rb->splashf(HZ * 3, ID2P(LANG_ERROR_FORMATSTR),
                     "Need H.264 Baseline <= L3.0\nMax 640x480");
+        result = 0;
         goto cleanup;
     }
 #endif
@@ -1078,12 +1079,14 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                     vcodec == VIDEO_H264 ?
                     "H.264 decoder init failed" :
                     "MPEG-4 Simple Profile only");
+        result = 0;
         goto cleanup;
     }
     if (!video_tables_sane(&demux))
     {
         rb->splashf(HZ * 3, ID2P(LANG_ERROR_FORMATSTR),
                     "Movie tables exceed safe limit");
+        result = 0;
         goto cleanup;
     }
 
@@ -1157,6 +1160,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                     vcodec == VIDEO_H264 ?
                     "H.264 decoder init failed" :
                     "MPEG-4 Simple Profile only");
+        result = 0;
         goto cleanup;
     }
     video_fd = rb->open(filepath, O_RDONLY);
@@ -1277,6 +1281,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                                 vcodec == VIDEO_H264 ?
                                 "H.264 decoder init failed" :
                                 "MPEG-4 Simple Profile only");
+                    result = 0;
                     goto cleanup;
                 }
                 if (have_audio)
