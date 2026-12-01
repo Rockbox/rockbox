@@ -33,21 +33,35 @@
  * LCD-IF is taken from the LCD driver, switched to the CLCD, the panel
  * window is set and the transfer is kicked. The LCD driver gets the
  * interface back once the transfer has ended, before its next user.
+ *
+ * As in Apple's firmware, two planes are composed: the video window,
+ * which scales the whole picture into the requested rectangle of the
+ * screen, and RGB window 0, a full-screen ARGB8888 surface above it. That
+ * surface is transparent over the picture, opaque black over the bars
+ * around it and carries the optional overlay strip.
+ *
+ * The video window shows pictures up to 1024x576 correctly; with larger
+ * ones it scans only part of the picture. Those are scaled and converted
+ * by the 2-D scaler into the picture rectangle of the RGB surface instead,
+ * which is then shown opaque with the video window off.
  */
 
 #include "config.h"
 #include "system.h"
 #include "kernel.h"
-#include "string.h"
 #include "s5l87xx.h"
 #include "clocking-s5l8702.h"
 #include "lcd-s5l8702.h"
 #include "hw_video_display.h"
+#include "hw_scaler2d.h"
 
 #define CLCD(off)           (*(volatile uint32_t *)(0x38900000u + (off)))
 #define LCDIF(off)          (*(volatile uint32_t *)(0x38300000u + (off)))
 #define PAD(n)              (*(volatile uint32_t *)(0x3d700080u + 4u * (n)))
 #define FRAME_TIMEOUT_US    250000u
+/* The largest picture the video window reads correctly */
+#define PLANE_MAX_W         1024
+#define PLANE_MAX_H         576
 
 /* The landscape screen */
 #define SCREEN_W            LCD_HEIGHT
@@ -63,21 +77,23 @@ struct clcd_transfer
     int overlay_y, overlay_h;
 };
 
-/* The stage size, the frame's position and size in it, and the strip */
-struct stage_layout
+/* The picture rectangle and the strip rows the RGB surface was drawn for */
+struct surface_layout
 {
-    int w, h, x, y, fw, fh;
-    bool osd;
+    int x, y, w, h, osd_y, osd_h;
+    bool scaled;
 };
 
 static bool physical_plane(const uint8_t *ptr, unsigned stride,
                            unsigned rows, unsigned width, uint32_t *physical)
 {
     uintptr_t p = (uintptr_t)ptr;
-    /* SDRAM through its cached or uncached alias only, 32-byte aligned */
+    /* SDRAM through its cached or uncached alias only. Apple's firmware
+     * hands the CLCD planes whose second-line addresses (plane + stride)
+     * are only 16-byte aligned, as for a 720-pixel picture. */
     if (p >= 0x48000000u && p < 0x4a000000u)
         p -= 0x40000000u;
-    if ((p & 31) || p < 0x08000000u || p >= 0x0a000000u)
+    if ((p & 15) || p < 0x08000000u || p >= 0x0a000000u)
         return false;
     uint32_t size = (rows - 1) * stride + width;
     if (size > 0x0a000000u - p)
@@ -203,88 +219,71 @@ static int clcd_finish(void)
     return clcd.result;
 }
 
-/* A source that is not 4:3, or one with the overlay strip, is copied into
- * a 4:3 stage with black bars, sized so that the plane scales to exactly
- * the screen and covers the whole panel; the strip is drawn into the same
- * stage. (The stage was added while every stream slipped one pixel every
- * two rows; that turned out to be the LCD-IF words set in clcd_enable(),
- * and smaller planes have not been retried since.) */
-#define STAGE_MAX_W 640
-#define STAGE_MAX_H 480
-static uint8_t clcd_stage[STAGE_MAX_W * STAGE_MAX_H * 3 / 2]
+/* RGB window 0: a full-screen landscape ARGB8888 surface (0xAARRGGBB words,
+ * per-pixel alpha) above the video window, as Apple's firmware keeps its UI
+ * window during movie playback. Alpha 0 shows the picture; the bars around
+ * the picture rectangle are opaque black, so no screen pixel depends on
+ * what the CLCD puts where no plane is opaque, and the macroblock padding
+ * the video window scans past the rectangle stays hidden. */
+#define ARGB_BLACK          0xff000000u
+static uint32_t clcd_surface[SCREEN_H * SCREEN_W]
     __attribute__((aligned(1024)));
-static struct stage_layout stage;
+static struct surface_layout surface;
 
-/* Stage size for a width x height source, or false when it does not fit.
- * Width a multiple of 64 makes the height (3/4) a multiple of 16. */
-static bool stage_size(int width, int height, int *sw, int *sh)
+/* Bars and the picture rectangle, redrawn only when they, the strip's
+ * rows or the path of the picture change; then, for every frame, the
+ * picture if it is scaled and the strip over it, converted from RGB565. */
+static int draw_surface(const struct hw_video_frame *f, bool scaled,
+                        int x, int y, int w, int h)
 {
-    if (width * 3 >= height * 4)
+    int osd_y = clcd.overlay ? clcd.overlay_y : 0;
+    int osd_h = clcd.overlay ? clcd.overlay_h : 0;
+    if (surface.x != x || surface.y != y || surface.w != w ||
+        surface.h != h || surface.osd_y != osd_y || surface.osd_h != osd_h ||
+        surface.scaled != scaled)
     {
-        *sw = (width + 63) & ~63;
-        *sh = *sw * 3 / 4;
-    }
-    else
-    {
-        *sh = (height + 47) / 48 * 48;
-        *sw = *sh * 4 / 3;
-    }
-    return *sw <= STAGE_MAX_W && *sh <= STAGE_MAX_H;
-}
-
-static void stage_frame(const struct hw_video_frame *f, int sw, int sh)
-{
-    int sx = ((sw - f->width) / 2) & ~1, sy = ((sh - f->height) / 2) & ~1;
-    uint8_t *y = clcd_stage, *c = clcd_stage + sw * sh;
-    if (stage.w != sw || stage.h != sh || stage.x != sx || stage.y != sy ||
-        stage.fw != f->width || stage.fh != f->height)
-    {
-        /* black bars, kept while the geometry stays */
-        memset(y, 16, sw * sh);
-        memset(c, 128, sw * sh / 2);
-        stage.w = sw, stage.h = sh, stage.x = sx, stage.y = sy;
-        stage.fw = f->width, stage.fh = f->height;
-    }
-    stage.osd = false;
-    for (int r = 0; r < f->height; r++)
-        memcpy(y + (sy + r) * sw + sx, f->plane[0] + r * f->stride[0],
-               f->width);
-    for (int r = 0; r < f->height / 2; r++)
-        memcpy(c + (sy / 2 + r) * sw + sx, f->plane[1] + r * f->stride[1],
-               f->width);
-}
-
-/* Draw the overlay strip into the stage at the scale the plane shows it
- * (sw / SCREEN_W stage pixels per screen pixel), converting RGB565 to
- * BT.601 limited range YCbCr. */
-static void stage_overlay(int sw, int sh)
-{
-    uint8_t *y = clcd_stage, *c = clcd_stage + sw * sh;
-    int r0 = clcd.overlay_y * sw / SCREEN_W;
-    int r1 = MIN((clcd.overlay_y + clcd.overlay_h) * sw / SCREEN_W, sh);
-    for (int r = r0 & ~1; r < r1; r++)
-    {
-        int oy = r * SCREEN_W / sw - clcd.overlay_y;
-        if (oy < 0 || oy >= clcd.overlay_h)
-            continue;
-        const uint16_t *line = clcd.overlay + oy * SCREEN_W;
-        for (int col = 0; col < sw; col++)
+        for (int r = 0; r < SCREEN_H; r++)
         {
-            unsigned p = line[col * SCREEN_W / sw];
+            uint32_t *line = clcd_surface + r * SCREEN_W;
+            bool bar = r < y || r >= y + h;
+            for (int col = 0; col < SCREEN_W; col++)
+                line[col] = bar || col < x || col >= x + w ? ARGB_BLACK : 0;
+        }
+        surface.x = x, surface.y = y, surface.w = w, surface.h = h;
+        surface.osd_y = osd_y, surface.osd_h = osd_h;
+        surface.scaled = scaled;
+    }
+    if (scaled)
+    {
+        /* The visible picture into the rectangle, BT.601 video range as
+         * the video window converts it, one 0x00RRGGBB word per pixel. */
+        struct scaler2d_surface src =
+        {
+            .addr = (void *)f->plane[0], .addr_c = (void *)f->plane[1],
+            .stride = f->stride[0], .stride_c = f->stride[1],
+            .format = SCALER2D_YUV420, .w = f->width, .h = f->height,
+        };
+        struct scaler2d_surface dst =
+        {
+            .addr = clcd_surface, .stride = SCREEN_W * 4,
+            .format = SCALER2D_RGB888, .x = x, .y = y, .w = w, .h = h,
+        };
+        if (scaler2d_scale(&src, &dst, SCALER2D_VIDEO_RANGE, NULL) < 0)
+            return HW_VIDEO_DISPLAY_TIMEOUT;
+    }
+    for (int r = 0; r < osd_h; r++)
+    {
+        const uint16_t *in = clcd.overlay + r * SCREEN_W;
+        uint32_t *out = clcd_surface + (osd_y + r) * SCREEN_W;
+        for (int col = 0; col < SCREEN_W; col++)
+        {
+            unsigned p = in[col];
             unsigned r5 = p >> 11, g6 = (p >> 5) & 63, b5 = p & 31;
-            int R = r5 << 3 | r5 >> 2, G = g6 << 2 | g6 >> 4;
-            int B = b5 << 3 | b5 >> 2;
-            y[r * sw + col] = (66 * R + 129 * G + 25 * B + 128 + 4096) >> 8;
-            if (!(r & 1) && !(col & 1))
-            {
-                c[(r / 2) * sw + col] =
-                    (-38 * R - 74 * G + 112 * B + 128 + 32768) >> 8;
-                c[(r / 2) * sw + col + 1] =
-                    (112 * R - 94 * G - 18 * B + 128 + 32768) >> 8;
-            }
+            out[col] = ARGB_BLACK | (r5 << 3 | r5 >> 2) << 16 |
+                       (g6 << 2 | g6 >> 4) << 8 | (b5 << 3 | b5 >> 2);
         }
     }
-    stage.osd = true;
+    return HW_VIDEO_DISPLAY_OK;
 }
 
 /* Start transfers at the panel's tearing-effect edge, as Apple's firmware
@@ -317,12 +316,7 @@ broken:
 static int clcd_present(const struct hw_video_frame *f,
                         int x, int y, int w, int h)
 {
-    uint32_t start = USEC_TIMER, addr_y, addr_c = 0, status;
-    /* Apple's decoders hand the CLCD whole macroblocks (the coded size,
-     * cropping ignored), and sources whose height is not a multiple of 16
-     * come out sheared. Scan the padding the decoder keeps after the crop. */
-    int src_w = f ? (f->width + 15) & ~15 : 0;
-    int src_h = f ? (f->height + 15) & ~15 : 0;
+    uint32_t start = USEC_TIMER, addr_y, addr_c = 0, addr_ui = 0, status;
     /* The previous frame owns the panel until busy clears; do not wait.
      * A stuck transfer falls through to the bounded completion below. */
     if (clcd.pending && (LCDIF(0x8c) & 3) &&
@@ -335,35 +329,42 @@ static int clcd_present(const struct hw_video_frame *f,
         x > SCREEN_W - w || y > SCREEN_H - h ||
         ((x | y | w | h | f->width | f->height) & 1) ||
         f->stride[0] < f->width || f->stride[0] > 8191 ||
-        (f->stride[0] & 31) || f->stride[1] != f->stride[0] ||
-        src_w > f->stride[0] || f->width > w * 8 || f->height > h * 8 ||
-        !physical_plane(f->plane[0], f->stride[0], src_h, src_w, &addr_y) ||
-        !physical_plane(f->plane[1], f->stride[1], src_h / 2, src_w,
-                        &addr_c))
+        (f->stride[0] & 15) || f->stride[1] != f->stride[0] ||
+        f->width > w * 8 || f->height > h * 8)
+    {
+        clcd_finish();
+        return HW_VIDEO_DISPLAY_UNSUPPORTED;
+    }
+    /* The scaler shrinks by 4 at most. */
+    bool scaled = f->width > PLANE_MAX_W || f->height > PLANE_MAX_H;
+    if (scaled && (f->width > w * 4 || f->height > h * 4))
     {
         clcd_finish();
         return HW_VIDEO_DISPLAY_UNSUPPORTED;
     }
 
-    /* Sources that are not 4:3 go through the stage (see above). */
-    int stride_y = f->stride[0], stride_c = f->stride[1];
-    if (src_w * 3 != src_h * 4 || clcd.overlay)
+    /* Apple's player mode: the whole picture, never cropped, scaled into
+     * the rectangle (the caller fits it to the screen with the display
+     * aspect, so both ratios are equal unless the pixels are not square)
+     * and surrounded by bars. Apple's decoders hand the CLCD whole
+     * macroblocks; the padding the decoder keeps after the visible picture
+     * is scanned too where it stays on the screen, under the opaque bars of
+     * the RGB surface, else only the visible picture. */
+    uint32_t ratio_w = ((uint32_t)f->width << 16) / w;
+    uint32_t ratio_h = ((uint32_t)f->height << 16) / h;
+    int src_w = (f->width + 15) & ~15, src_h = (f->height + 15) & ~15;
+    int out_w = (int)(((uint32_t)src_w << 16) / ratio_w);
+    int out_h = (int)(((uint32_t)src_h << 16) / ratio_h);
+    if (scaled || src_w > f->stride[0] || out_w > SCREEN_W - x)
+        src_w = f->width, out_w = w;
+    if (scaled || out_h > SCREEN_H - y)
+        src_h = f->height, out_h = h;
+    if (!physical_plane(f->plane[0], f->stride[0], src_h, src_w, &addr_y) ||
+        !physical_plane(f->plane[1], f->stride[1], src_h / 2, src_w,
+                        &addr_c))
     {
-        int sw, sh;
-        if (!stage_size(f->width, f->height, &sw, &sh))
-        {
-            clcd_finish();
-            return HW_VIDEO_DISPLAY_UNSUPPORTED;
-        }
-        /* OSD rows left in the bars are cleared by a full refill */
-        if (stage.osd && !clcd.overlay)
-            stage.w = 0;
-        stage_frame(f, sw, sh);
-        if (clcd.overlay)
-            stage_overlay(sw, sh);
-        physical_plane(clcd_stage, sw, sh, sw, &addr_y);
-        physical_plane(clcd_stage + sw * sh, sw, sh / 2, sw, &addr_c);
-        src_w = sw, src_h = sh, stride_y = stride_c = sw;
+        clcd_finish();
+        return HW_VIDEO_DISPLAY_UNSUPPORTED;
     }
 
     /* Begin completes and restores any earlier transfer first. */
@@ -405,6 +406,15 @@ static int clcd_present(const struct hw_video_frame *f,
 
     if (!clcd.enabled)
         clcd_enable();
+    result = draw_surface(f, scaled, x, y, w, h);
+    if (result < 0)
+    {
+        clcd_restore(false);
+        goto unlock;
+    }
+    result = HW_VIDEO_DISPLAY_BUSY;
+    physical_plane((const uint8_t *)clcd_surface, SCREEN_W * 4, SCREEN_H,
+                   SCREEN_W * 4, &addr_ui);
     /* Written on every commit by Apple's firmware, apparently the order of
      * the three planes (RGB windows 0/1 and video) */
     CLCD(0x10) = 0x231;
@@ -415,41 +425,53 @@ static int clcd_present(const struct hw_video_frame *f,
     CLCD(0x114) &= 0xf000f000u;
     /* Value 1, Apple's rotation 3 (by 90 degrees, no mirror), shows the
      * picture as lcd_blit_yuv() does; value 3, Apple's rotation 1 (by 90
-     * degrees and mirrored), on the other landscape side. The plane always
-     * covers the whole panel, so no position changes. */
+     * degrees and mirrored), on the other landscape side. */
     CLCD(0x118) = (CLCD(0x118) & ~3u) | (clcd.flip ? 3 : 1);
     CLCD(0x11c) = addr_y;
     CLCD(0x120) = addr_c;
-    CLCD(0x124) = addr_y + stride_y;
-    CLCD(0x128) = addr_c + stride_c;
-    /* Apple's player mode (full screen and fit): the whole macroblock-
-     * aligned source, never cropped, scaled with one ratio to fit the
-     * panel and centred, and the enhancer's video rectangle set to the
-     * same area. Cropping the source to fill the panel left the scanned
-     * area off the 16-pixel grid and came out sheared. */
-    uint32_t ratio = MAX(((uint32_t)src_w << 16) / SCREEN_W,
-                         ((uint32_t)src_h << 16) / SCREEN_H);
-    uint32_t out_w = ((uint32_t)src_w << 16) / ratio;
-    uint32_t out_h = ((uint32_t)src_h << 16) / ratio;
-    uint32_t pad_x = out_w < SCREEN_W ? (SCREEN_W - out_w) / 2 : 0;
-    uint32_t pad_y = out_h < SCREEN_H ? (SCREEN_H - out_h) / 2 : 0;
+    CLCD(0x124) = addr_y + f->stride[0];
+    CLCD(0x128) = addr_c + f->stride[1];
+    /* The source is given in its own coordinates; the destination offset
+     * and size, the ratios and the enhancer's video rectangle in those of
+     * the portrait panel (x across its 240 columns, high halfword), into
+     * which the rotation turns the landscape rectangle the way Apple's
+     * firmware places its windows. The picture's first row and column stay
+     * at (x, y) of the landscape screen; the scanned padding runs on to
+     * its right and bottom. */
+    int panel_x = clcd.flip ? y : SCREEN_H - out_h - y;
+    int panel_y = clcd.flip ? SCREEN_W - out_w - x : x;
     CLCD(0x130) = 0;
     CLCD(0x134) = src_w << 16 | src_h;
-    CLCD(0x138) = pad_y << 16 | pad_x;
+    CLCD(0x138) = panel_x << 16 | panel_y;
     CLCD(0x13c) = (out_h & 0xfff) << 16 | (out_w & 0xfff);
-    CLCD(0x2c0) = ratio & 0xfffff;
-    CLCD(0x2c4) = ratio & 0xfffff;
+    CLCD(0x2c0) = ratio_h & 0xfffff;
+    CLCD(0x2c4) = ratio_w & 0xfffff;
     CLCD(0x1b78) = 0;
     CLCD(0x1b7c) = 0x00ef013f;
-    CLCD(0x1b70) = pad_y << 16 | pad_x;
-    CLCD(0x1b74) = (pad_y + out_h - 1) << 16 | (pad_x + out_w - 1);
-    CLCD(0x2e0) = stride_y << 17 | (CLCD(0x2e0) & 0xc000ffffu);
-    CLCD(0x2e4) = stride_c << 17 | (CLCD(0x2e4) & 0xc000ffffu);
+    CLCD(0x1b70) = panel_x << 16 | panel_y;
+    CLCD(0x1b74) = (panel_x + out_h - 1) << 16 | (panel_y + out_w - 1);
+    CLCD(0x2e0) = f->stride[0] << 17 | (CLCD(0x2e0) & 0xc000ffffu);
+    CLCD(0x2e4) = f->stride[1] << 17 | (CLCD(0x2e4) & 0xc000ffffu);
     linear_filter(0x140, 8);
     linear_filter(0x1d0, 4);
     linear_filter(0x220, 4);
     linear_filter(0x270, 4);
-    CLCD(4) = (CLCD(4) & ~0x38u) | 1u << 3;
+    /* Window 0 as Apple's firmware sets its landscape UI window: ARGB8888
+     * (code 7) with per-pixel alpha (bit 16) and global alpha 255, the
+     * video's rotation (bit 22) and mirror (bit 23), stride in pixels,
+     * size in surface coordinates, position 0. The 32-bit scaler output
+     * carries no alpha, so with a scaled picture per-pixel alpha is off
+     * and the global alpha makes the whole surface opaque, as Apple's
+     * firmware shows its half-transparent window; the video window,
+     * programmed all the same, is then off. */
+    CLCD(0x20) = 0x00600000u | (scaled ? 0 : 1u << 16) |
+                 (clcd.flip ? 1u << 23 : 0) | 7u << 8 | 255;
+    CLCD(0x24) = addr_ui;
+    CLCD(0x28) = SCREEN_W;
+    CLCD(0x2c) = 0;
+    CLCD(0x30) = SCREEN_W << 16 | SCREEN_H;
+    CLCD(0x34) = 0;
+    CLCD(4) = (CLCD(4) & ~0x38u) | (scaled ? 0 : 1u << 3) | 1u << 4;
 
     commit_dcache();
     wait_te_edge();
@@ -490,12 +512,9 @@ unlock:
 
 static int clcd_set_overlay(const uint16_t *strip, int y, int h)
 {
-    uint32_t addr;
-    if (strip && (y < 0 || h < 2 || y > SCREEN_H - h || ((y | h) & 1) ||
-                  !physical_plane((const uint8_t *)strip, SCREEN_W * 2, h,
-                                  SCREEN_W * 2, &addr)))
+    if (strip && (y < 0 || h < 2 || y > SCREEN_H - h || ((y | h) & 1)))
         return HW_VIDEO_DISPLAY_UNSUPPORTED;
-    /* Drawn into the stage of the following frames. */
+    /* Copied into the RGB surface by each following present(). */
     clcd.overlay = strip;
     clcd.overlay_y = y;
     clcd.overlay_h = h;
