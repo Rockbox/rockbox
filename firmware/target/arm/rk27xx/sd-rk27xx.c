@@ -166,7 +166,8 @@ static bool send_cmd(const int cmd, const int arg, const int res,
 {
     SD_CMD = arg;
 
-    if (res > 0)
+    /* RES_R1 is 0: test for no response, not for a response type */
+    if (res != RES_NO)
        SD_CMDREST = CMD_XFER_START | RES_XFER_START | res | cmd;
     else
        SD_CMDREST = CMD_XFER_START | RES_XFER_END | RES_R1 | cmd;
