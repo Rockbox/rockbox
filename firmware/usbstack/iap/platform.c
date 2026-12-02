@@ -304,7 +304,9 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
     struct Platform* plt = iap_ctx->platform;
 
     struct playlist_track_info track;
-    struct mp3entry            id3;
+    /* A full mp3entry can exhaust the USB thread's stack. All metadata
+     * calls from libiap are serialized by the iAP context mutex. */
+    static struct mp3entry id3;
     check_act(playlist_get_track_info(NULL, index, &track) == 0, return iap_false);
     check_act(get_trackinfo(index, &id3), return iap_false);
 
@@ -328,16 +330,28 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
         info->release_date->seconds = 0;
     }
     if(info->artist != NULL) {
-        check_act(iap_span_append(info->artist, id3.artist, strlen(id3.artist) + 1), return iap_false);
+        const char* value = id3.artist ? id3.artist : "";
+        check_act(iap_span_append(info->artist, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->composer != NULL) {
-        check_act(iap_span_append(info->composer, id3.composer, strlen(id3.composer) + 1), return iap_false);
+        const char* value = id3.composer ? id3.composer : "";
+        check_act(iap_span_append(info->composer, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->album != NULL) {
-        check_act(iap_span_append(info->album, id3.album, strlen(id3.album) + 1), return iap_false);
+        const char* value = id3.album ? id3.album : "";
+        check_act(iap_span_append(info->album, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     if(info->title != NULL) {
-        check_act(iap_span_append(info->title, id3.title, strlen(id3.title) + 1), return iap_false);
+        const char* value = id3.title ? id3.title : "";
+        check_act(iap_span_append(info->title, value,
+                                  strlen(value) + 1),
+                  return iap_false);
     }
     return iap_true;
 }
@@ -352,6 +366,7 @@ IAPBool iap_platform_open_artwork(struct IAPContext* iap_ctx, uint32_t index, st
     struct Platform* plt = iap_ctx->platform;
     /* only aa for currently playing track is available */
     check_act((int)index == playlist_get_display_index() - 1, return iap_false);
+    check_act(plt->aa_slot >= 0, return iap_false);
     const int hid = playback_current_aa_hid(plt->aa_slot);
     check_act(hid >= 0, return iap_false, "%d %d", plt->aa_slot, hid);
     struct bitmap* bmp;
