@@ -225,6 +225,7 @@ bool iap_audio_init(void) {
     return true;
 
 error:
+    usb_drv_batch_deinit();
     for(size_t i = 0; i < ARRAYLEN(staging_buffers); i += 1) {
         if(staging_buffers[i].buf.ptr != NULL) {
             core_free(staging_buffers[i].buf.handle);
