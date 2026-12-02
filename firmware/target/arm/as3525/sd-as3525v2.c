@@ -19,22 +19,31 @@
  *
  ****************************************************************************/
 
-#include "config.h" /* for HAVE_MULTIVOLUME */
-#include "fs_defines.h"
-#include "gcc_extensions.h"
-#include "led.h"
-#include "sdmmc.h"
+/* The AS3525v2 SD controller (Synopsys DesignWare MSHC) as sdmmc_host
+ * controllers: the internal flash (drive 0) and, where there is one, the
+ * microSD slot (drive 1) share it, on card ports of their own or, on
+ * variant 1 of the Fuze v2, Clip+ and Clip Zip, on port 1 switched by
+ * GPIOB5. Each transfer chunk and card init claim the controller
+ * (SDMMC_HOST_SHARED_BUS), select the card's port and set its bus width
+ * and clock; the card is deselected between transfers, its command line
+ * being its own. Data by PL081 DMA from buffers aligned to a cache line:
+ * the FAT layer bounces the others (STORAGE_NEEDS_BOUNCE_BUFFER). The
+ * internal flash's first sectors hold the original firmware: the drive
+ * starts after them (SDMMC_HOST_WINDOW). */
+
+#include "config.h"
 #include "system.h"
 #include "kernel.h"
-#include "cpu.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "panic.h"
+#include "sd.h"
+#include "sdmmc_host.h"
+#include "sdmmc_poll.h"
 #include "as3525v2.h"
 #include "pl081.h"  /* DMA controller */
 #include "dma-target.h" /* DMA request lines */
 #include "clock-target.h"
-#include "storage.h"
+#include <stdbool.h>
+#include <string.h>
 
 #define     INTERNAL_AS3525  0   /* embedded SD card */
 #define     SD_SLOT_AS3525   1   /* SD slot if present */
@@ -307,32 +316,38 @@
 
 #define MCI_FIFO        ((unsigned long *) (SD_BASE+0x100))
 
-#define UNALIGNED_NUM_SECTORS 10
-static unsigned char aligned_buffer[UNALIGNED_NUM_SECTORS* SD_BLOCK_SIZE] __attribute__((aligned(32)));   /* align on cache line size */
-static unsigned char *uncached_buffer = AS3525_UNCACHED_ADDR(&aligned_buffer[0]);
 
-static tCardInfo card_info[NUM_DRIVES];
+struct v2_card
+{
+    int drive;
+    bool wide;
+    uint32_t freq;
+    struct sdmmc_host host;
+};
 
-#ifdef CONFIG_STORAGE_MULTI
-static int sd_first_drive = 0;
-#else
-#define    sd_first_drive 0
-#endif
+/* filled in by sdmmc_host_target_init(): in .bss, not in the image */
+static struct v2_card cards[NUM_DRIVES];
 
-/* for compatibility */
-static long last_disk_activity = -1;
-static struct mutex       sd_mtx SHAREDBSS_ATTR;
-
+static struct mutex controller_mtx SHAREDBSS_ATTR;
 static struct semaphore transfer_completion_signal;
 static struct semaphore command_completion_signal;
 static volatile bool retry;
 static volatile int cmd_error;
+static struct v2_card *claimed;
 
 #if defined(HAVE_MULTIDRIVE)
 #define EXT_SD_BITS (1<<2)
 #endif
 
-static inline void mci_delay(void) { udelay(1000); }
+#ifdef HAVE_HOTSWAP
+static struct sdmmc_poll slot_poll;
+#endif
+
+#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
+#define VARIANT_1 (amsv2_variant == 1)
+#else
+#define VARIANT_1 false
+#endif
 
 void INT_NAND(void)
 {
@@ -356,9 +371,9 @@ void INT_NAND(void)
     MCI_CTRL |= INT_ENABLE;
 }
 
-#ifndef BOOTLOADER
 static void enable_controller(bool on)
 {
+#ifndef BOOTLOADER
     if (on)
     {
         bitset32(&CGU_PERI, CGU_MCI_CLOCK_ENABLE);
@@ -369,12 +384,14 @@ static void enable_controller(bool on)
         CGU_SDSLOT &= ~(1<<7);              /* interface enable */
         bitclr32(&CGU_PERI, CGU_MCI_CLOCK_ENABLE);
     }
+#else
+    (void)on;
+#endif
 }
-#endif /* BOOTLOADER */
 
-static inline bool card_detect_target(void)
+#ifdef HAVE_MULTIDRIVE
+static bool card_detect_slot(void)
 {
-#if defined(HAVE_MULTIDRIVE)
 #if defined(SANSA_FUZEV2)
     return GPIOA_PIN(2);
 #elif defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
@@ -382,200 +399,213 @@ static inline bool card_detect_target(void)
 #else
 #error "microSD pin not defined for your target"
 #endif
-#else
-    return false;
+}
 #endif
+
+/* the card's port: variant 1 has both on port 1, behind GPIOB5 */
+static int card_port(struct v2_card *c)
+{
+    return VARIANT_1 ? 1 : c->drive;
 }
 
-static bool send_cmd(const int drive, const int cmd, const int arg, const int flags,
-        unsigned long *response)
+static void apply_card_settings(struct v2_card *c)
 {
-    int card_no;
+    int port = card_port(c);
 
-    if ((flags & MCI_ACMD) && /* send SD_APP_CMD first */
-        !send_cmd(drive, SD_APP_CMD, card_info[drive].rca, MCI_RESP, response))
-        return false;
-
-#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
-    if (amsv2_variant == 1)
-        GPIOB_PIN(5) = (drive == INTERNAL_AS3525) ? 1 << 5 : 0;
-#endif
-
-    MCI_ARGUMENT = arg;
-
-#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
-    if (amsv2_variant == 1)
-        card_no = 1 << 16;
+    if (c->wide)
+        MCI_CTYPE |= (1 << port);
     else
+        MCI_CTYPE &= ~(1 << port);
+
+    /* 24 MHz source: divider 0x3C (identification) or bypass */
+    if (c->freq < 1000000)
+        MCI_CLKDIV = (MCI_CLKDIV & ~(0xFF)) | 0x3C;
+    else
+        MCI_CLKDIV &= ~(0xFF);
+}
+
+static void v2_claim_bus(void *controller)
+{
+    struct v2_card *c = controller;
+
+    mutex_lock(&controller_mtx);
+    claimed = c;
+    enable_controller(true);
+
+#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
+    if (VARIANT_1)
+        GPIOB_PIN(5) = (c->drive == INTERNAL_AS3525) ? 1 << 5 : 0;
 #endif
-        card_no = CMD_CARD_NO(drive);
+
+    apply_card_settings(c);
+}
+
+static void v2_release_bus(void *controller)
+{
+    (void)controller;
+
+    enable_controller(false);
+    claimed = NULL;
+    mutex_unlock(&controller_mtx);
+}
+
+static int wait_not_busy(void)
+{
+    long end = current_tick + HZ;
+
+    while (MCI_STATUS & DATA_BUSY)
+    {
+        if (TIME_AFTER(current_tick, end))
+            return SDMMC_STATUS_TIMEOUT;
+        yield();
+    }
+
+    return SDMMC_STATUS_OK;
+}
+
+static int v2_submit_command(void *controller,
+                             const struct sdmmc_host_command *cmd,
+                             struct sdmmc_host_response *resp)
+{
+    struct v2_card *c = controller;
+    bool data = SDMMC_DATA_PRESENT(cmd->flags);
+    bool write = SDMMC_DATA_DIR(cmd->flags) == SDMMC_DATA_WRITE;
+    int rc = SDMMC_STATUS_OK;
+
+    if (resp)
+        memset(resp, 0, sizeof(*resp));
+
+    if (claimed != c)
+        panicf("%s: card %d not claimed", __func__, c->drive);
+
+#ifdef HAVE_MULTIDRIVE
+    /* without a card every command would wait for its timeout */
+    if (c->drive == SD_SLOT_AS3525 && !card_detect_slot())
+        return SDMMC_STATUS_TIMEOUT;
+#endif
+
+    /* whole sectors by DMA only: the SCR (8 bytes) is not read */
+    if (data && cmd->block_len != SD_BLOCK_SIZE)
+        return SDMMC_STATUS_ERROR;
+
+    /* drop completions a failed command may have left behind */
+    semaphore_wait(&command_completion_signal, 0);
+    semaphore_wait(&transfer_completion_signal, 0);
+
+    if (data)
+    {
+        unsigned int size = cmd->nr_blocks * SD_BLOCK_SIZE;
+        void *dma_buf = AS3525_PHYSICAL_ADDR(cmd->buffer);
+
+        if ((uintptr_t)cmd->buffer & (CACHEALIGN_SIZE - 1))
+            panicf("%s: unaligned buffer", __func__);
+
+        if (write)
+            commit_dcache_range(cmd->buffer, size);
+        else
+            discard_dcache_range(cmd->buffer, size);
+
+        dma_retain();
+
+        /* Interrupt handler might set this to true during transfer */
+        retry = false;
+
+        MCI_BLKSIZ = SD_BLOCK_SIZE;
+        MCI_BYTCNT = size;
+
+        if(write)
+            dma_enable_channel(1, dma_buf, MCI_FIFO, DMA_PERI_SD,
+                DMAC_FLOWCTRL_PERI_MEM_TO_PERI, true, false, 0, DMA_S8, NULL);
+        else
+            dma_enable_channel(1, MCI_FIFO, dma_buf, DMA_PERI_SD,
+                DMAC_FLOWCTRL_PERI_PERI_TO_MEM, false, true, 0, DMA_S8, NULL);
+    }
+
+    MCI_ARGUMENT = cmd->argument;
 
     /* Construct MCI_COMMAND  */
     MCI_COMMAND =
-      /*b5:0*/    cmd
-      /*b6  */  | ((flags & MCI_RESP)                ? CMD_RESP_EXP_BIT:      0)
-      /*b7  */  | ((flags & MCI_LONG_RESP)           ? CMD_RESP_LENGTH_BIT:   0)
-      /*b8      | CMD_CHECK_CRC_BIT       unused  */
-      /*b9  */  | (TRANSFER_CMD                      ? CMD_DATA_EXP_BIT:      0)
-      /*b10 */  | ((cmd == SD_WRITE_MULTIPLE_BLOCK)  ? CMD_RW_BIT:            0)
-      /*b11     | CMD_TRANSMODE_BIT       unused  */
-      /*b12     | CMD_SENT_AUTO_STOP_BIT  unused  */
-      /*b13 */  | ((cmd != SD_STOP_TRANSMISSION)     ? CMD_WAIT_PRV_DAT_BIT:  0)
-      /*b14     | CMD_ABRT_CMD_BIT        unused  */
-      /*b15 */  | ((cmd == SD_GO_IDLE_STATE)         ? CMD_SEND_INIT_BIT:     0)
-   /*b20:16 */  |                                      card_no
-      /*b21     | CMD_SEND_CLK_ONLY       unused  */
-      /*b22     | CMD_READ_CEATA          unused  */
-      /*b23     | CMD_CCS_EXPECTED        unused  */
-      /*b31 */  |                                      CMD_DONE_BIT;
+      /*b5:0*/    cmd->command
+      /*b6  */  | ((SDMMC_RESP_LENGTH(cmd->flags) != SDMMC_RESP_NONE) ?
+                                                       CMD_RESP_EXP_BIT:      0)
+      /*b7  */  | ((SDMMC_RESP_LENGTH(cmd->flags) == SDMMC_RESP_LONG) ?
+                                                       CMD_RESP_LENGTH_BIT:   0)
+      /*b9  */  | (data                              ? CMD_DATA_EXP_BIT:      0)
+      /*b10 */  | ((data && write)                   ? CMD_RW_BIT:            0)
+      /*b13 */  | ((cmd->command != SD_STOP_TRANSMISSION) ?
+                                                       CMD_WAIT_PRV_DAT_BIT:  0)
+      /*b15 */  | ((cmd->command == SD_GO_IDLE_STATE) ? CMD_SEND_INIT_BIT:   0)
+   /*b20:16 */  | CMD_CARD_NO(card_port(c))
+      /*b31 */  | CMD_DONE_BIT;
 
-    semaphore_wait(&command_completion_signal, TIMEOUT_BLOCK);
+    if (semaphore_wait(&command_completion_signal, HZ) == OBJ_WAIT_TIMEDOUT)
+    {
+        rc = SDMMC_STATUS_TIMEOUT;
+        goto out;
+    }
 
     /*  Handle command responses & errors */
-    if(flags & MCI_RESP)
+    if (SDMMC_RESP_LENGTH(cmd->flags) != SDMMC_RESP_NONE)
     {
-        if(cmd_error & (MCI_INT_RCRC | MCI_INT_RTO))
-            return false;
+        if (cmd_error & MCI_INT_RTO)
+            rc = SDMMC_STATUS_TIMEOUT;
+        else if (cmd_error & MCI_INT_RCRC)
+            rc = SDMMC_STATUS_INVALID_CRC;
+        if (rc)
+            goto out;
 
-        if(flags & MCI_LONG_RESP)
+        if (resp)
         {
-            response[0] = MCI_RESP3;
-            response[1] = MCI_RESP2;
-            response[2] = MCI_RESP1;
-            response[3] = MCI_RESP0;
+            if (SDMMC_RESP_LENGTH(cmd->flags) == SDMMC_RESP_LONG)
+            {
+                resp->data[0] = MCI_RESP3;
+                resp->data[1] = MCI_RESP2;
+                resp->data[2] = MCI_RESP1;
+                resp->data[3] = MCI_RESP0;
+            }
+            else
+                resp->data[0] = MCI_RESP0;
         }
-        else
-            response[0] = MCI_RESP0;
     }
-    return true;
-}
 
-static int sd_wait_for_tran_state(const int drive)
-{
-    unsigned long response;
-    unsigned int timeout = current_tick + 5*HZ;
-    int cmd_retry = 10;
-
-    while (1)
+    if (data)
     {
-        while (!send_cmd(drive, SD_SEND_STATUS, card_info[drive].rca, MCI_RESP,
-                         &response) && cmd_retry > 0)
-        {
-            cmd_retry--;
-        }
+        if (semaphore_wait(&transfer_completion_signal, 2*HZ) == OBJ_WAIT_TIMEDOUT)
+            rc = SDMMC_STATUS_TIMEOUT;
+        else if (retry)
+            rc = SDMMC_STATUS_ERROR;
 
-        if (cmd_retry <= 0)
-            return -1;
-
-        if (((response >> 9) & 0xf) == SD_TRAN)
-            return 0;
-
-        if(TIME_AFTER(current_tick, timeout))
-            return -10 * ((response >> 9) & 0xf);
-
-        last_disk_activity = current_tick;
+        /* wait for the card to exit programming state */
+        if (!rc && write)
+            rc = wait_not_busy();
     }
-}
+    else if (cmd->flags & SDMMC_RESP_BUSY)
+    {
+        rc = wait_not_busy();
+    }
 
+out:
+    if (data)
+    {
+        /* According to datasheet DMA channel should be automatically
+         * disabled when transfer completes. But it not true for
+         * DMA_PERI_SD. Disable DMA channel manually to prevent problems
+         * with DMA. */
+        dma_disable_channel(1);
+        dma_release();
 
-static int sd_init_card(const int drive)
-{
-    unsigned long response;
-    long init_timeout;
-    bool sd_v2 = false;
+        if (!write)
+            discard_dcache_range(cmd->buffer, cmd->nr_blocks * SD_BLOCK_SIZE);
 
-    card_info[drive].initialized = 0;
-    card_info[drive].rca = 0;
+        if (rc)
+        {
+            /* reset controller after an error */
+            MCI_CTRL |= (FIFO_RESET|DMA_RESET);
+            while (MCI_CTRL & (FIFO_RESET|DMA_RESET));
+        }
+    }
 
-    /*  assume 24 MHz clock / 60 = 400 kHz  */
-    MCI_CLKDIV = (MCI_CLKDIV & ~(0xFF)) | 0x3C;    /* CLK_DIV_0 : bits 7:0  */
-
-    /* 100 - 400kHz clock required for Identification Mode  */
-    /*  Start of Card Identification Mode ************************************/
-
-    /* CMD0 Go Idle  */
-    if(!send_cmd(drive, SD_GO_IDLE_STATE, 0, MCI_NO_RESP, NULL))
-        return -1;
-    mci_delay();
-
-    /* CMD8 Check for v2 sd card.  Must be sent before using ACMD41
-      Non v2 cards will not respond to this command*/
-    if(send_cmd(drive, SD_SEND_IF_COND, 0x1AA, MCI_RESP, &response))
-        if((response & 0xFFF) == 0x1AA)
-            sd_v2 = true;
-
-    /* timeout for initialization is 1sec, from SD Specification 2.00 */
-    init_timeout = current_tick + HZ;
-
-    do {
-        /* this timeout is the only valid error for this loop*/
-        if(TIME_AFTER(current_tick, init_timeout))
-            return -2;
-
-         /* ACMD41 For v2 cards set HCS bit[30] & send host voltage range to all */
-        if(!send_cmd(drive, SD_APP_OP_COND, (0x00FF8000 | (sd_v2 ? 1<<30 : 0)),
-                        MCI_ACMD|MCI_RESP, &card_info[drive].ocr))
-            return -3;
-    } while(!(card_info[drive].ocr & (1<<31)) );
-
-    /* CMD2 send CID */
-    if(!send_cmd(drive, SD_ALL_SEND_CID, 0, MCI_RESP|MCI_LONG_RESP, card_info[drive].cid))
-        return -4;
-
-    /* CMD3 send RCA */
-    if(!send_cmd(drive, SD_SEND_RELATIVE_ADDR, 0, MCI_RESP, &card_info[drive].rca))
-        return -5;
-
-#ifdef HAVE_MULTIDRIVE
-    /* Make sure we have 2 unique rca numbers */
-    if(card_info[INTERNAL_AS3525].rca == card_info[SD_SLOT_AS3525].rca)
-        if(!send_cmd(drive, SD_SEND_RELATIVE_ADDR, 0, MCI_RESP, &card_info[drive].rca))
-            return -6;
-#endif
-    /*  End of Card Identification Mode   ************************************/
-
-    /*  Card back to full speed  */
-    MCI_CLKDIV &= ~(0xFF);    /* CLK_DIV_0 : bits 7:0 = 0x00 */
-
-    /* CMD9 send CSD */
-    if(!send_cmd(drive, SD_SEND_CSD, card_info[drive].rca,
-                 MCI_RESP|MCI_LONG_RESP, card_info[drive].csd))
-        return -11;
-
-    sd_parse_csd(&card_info[drive]);
-
-    if(drive == INTERNAL_AS3525) /* The OF is stored in the first blocks */
-        card_info[INTERNAL_AS3525].numblocks -= AMS_OF_SIZE;
-
-#ifndef BOOTLOADER
-    /*  Switch to to 4 bit widebus mode  */
-
-    /*  CMD7 w/rca: Select card to put it in TRAN state */
-    if(!send_cmd(drive, SD_SELECT_CARD, card_info[drive].rca, MCI_RESP, &response))
-        return -12;
-    if(sd_wait_for_tran_state(drive) < 0)
-        return -13;
-
-    /* ACMD6: set bus width to 4-bit */
-    if(!send_cmd(drive, SD_SET_BUS_WIDTH, 2, MCI_ACMD|MCI_RESP, &response))
-        return -15;
-    /* ACMD42: disconnect the pull-up resistor on CD/DAT3 */
-    if(!send_cmd(drive, SD_SET_CLR_CARD_DETECT, 0, MCI_ACMD|MCI_RESP, &response))
-        return -17;
-
-    /* Now that card is widebus make controller aware */
-#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
-    if (amsv2_variant == 1)
-        MCI_CTYPE |= 1<<1;
-    else
-#endif
-        MCI_CTYPE |= (1<<drive);
-
-#endif /* ! BOOTLOADER */
-
-    card_info[drive].initialized = 1;
-
-    return 0;
+    return rc;
 }
 
 static void init_controller(void)
@@ -584,11 +614,9 @@ static void init_controller(void)
     int card_mask = (1 << hcon_numcards) - 1;
     int pwr_mask;
 
-#if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
-    if (amsv2_variant == 1)
+    if (VARIANT_1)
         pwr_mask = 1 << 1;
     else
-#endif
         pwr_mask = card_mask;
 
     MCI_PWREN &= ~pwr_mask;             /*  power off all cards  */
@@ -628,9 +656,90 @@ static void init_controller(void)
     MCI_BLKSIZ = SD_BLOCK_SIZE;
 }
 
-int sd_init(void)
+/* The cards stay powered from init; settings apply to the card claiming
+ * the controller, and are set again with each claim. */
+static void v2_set_power_enabled(void *controller, bool enable)
 {
-    int ret;
+    (void)controller;
+    (void)enable;
+}
+
+static void v2_set_bus_width(void *controller, uint32_t width)
+{
+    struct v2_card *c = controller;
+
+    c->wide = (width == SDMMC_BUS_WIDTH_4BIT);
+    if (claimed == c)
+        apply_card_settings(c);
+}
+
+static void v2_set_bus_clock(void *controller, uint32_t freq)
+{
+    struct v2_card *c = controller;
+
+    c->freq = freq;
+    if (claimed == c)
+        apply_card_settings(c);
+}
+
+static const struct sdmmc_controller_ops v2_ops =
+{
+    .set_power_enabled  = v2_set_power_enabled,
+    .set_bus_width      = v2_set_bus_width,
+    .set_bus_clock      = v2_set_bus_clock,
+    .submit_command     = v2_submit_command,
+    .claim_bus          = v2_claim_bus,
+    .release_bus        = v2_release_bus,
+};
+
+/* the bootloader keeps the cards 1-bit, as before */
+#ifdef BOOTLOADER
+#define V2_BUS_WIDTHS SDMMC_BUS_WIDTH_1BIT
+#else
+#define V2_BUS_WIDTHS (SDMMC_BUS_WIDTH_1BIT | SDMMC_BUS_WIDTH_4BIT)
+#endif
+
+#define V2_SD_CONFIG(removable)                                          \
+{                                                                        \
+    .type = STORAGE_SD_BIT,                                              \
+    /* 2.7-3.6V, as the cards were asked for before */                  \
+    .bus_voltages = SDMMC_BUS_VOLTAGE_2V7_2V8 | SDMMC_BUS_VOLTAGE_2V8_2V9 | \
+                    SDMMC_BUS_VOLTAGE_2V9_3V0 | SDMMC_BUS_VOLTAGE_3V0_3V1 | \
+                    SDMMC_BUS_VOLTAGE_3V1_3V2 | SDMMC_BUS_VOLTAGE_3V2_3V3 | \
+                    SDMMC_BUS_VOLTAGE_3V3_3V4 | SDMMC_BUS_VOLTAGE_3V4_3V5 | \
+                    SDMMC_BUS_VOLTAGE_3V5_3V6,                            \
+    .bus_widths = V2_BUS_WIDTHS,                                         \
+    /* the 24MHz SD slot clock, no high speed */                         \
+    .bus_clock_max = AS3525_SDSLOT_FREQ,                                 \
+    .bus_clock_hs = 0,                                                   \
+    .max_nr_blocks = 65535,                                              \
+    .is_removable = removable,                                           \
+    .deselect_idle = true,                                               \
+}
+
+static const struct sdmmc_host_config internal_config = V2_SD_CONFIG(false);
+#ifdef HAVE_MULTIDRIVE
+static const struct sdmmc_host_config slot_config = V2_SD_CONFIG(true);
+#endif
+
+#ifdef HAVE_HOTSWAP
+void sd_gpioa_isr(void)
+{
+    if (GPIOA_MIS & EXT_SD_BITS)
+    {
+        sdmmc_poll_event(&slot_poll);
+        GPIOA_IC = EXT_SD_BITS; /* acknowledge interrupt */
+    }
+}
+#endif
+
+void sdmmc_host_target_init(void)
+{
+    for (int i = 0; i < NUM_DRIVES; i++)
+    {
+        cards[i].drive = i;
+        cards[i].freq = SDMMC_BUS_CLOCK_IDENT;
+    }
 
     bitset32(&CGU_PERI, CGU_MCI_CLOCK_ENABLE);
 
@@ -638,12 +747,12 @@ int sd_init(void)
                | (AS3525_SDSLOT_DIV << 2)
                | 1;             /* clock source = PLLA */
 
-    mutex_init(&sd_mtx);
+    mutex_init(&controller_mtx);
     semaphore_init(&transfer_completion_signal, 1, 0);
     semaphore_init(&command_completion_signal, 1, 0);
 
 #if defined(SANSA_FUZEV2) || defined(SANSA_CLIPPLUS) || defined(SANSA_CLIPZIP)
-    if (amsv2_variant == 1)
+    if (VARIANT_1)
         GPIOB_DIR |= 1 << 5;
 #endif
 
@@ -654,8 +763,6 @@ int sd_init(void)
     GPIOA_IS &= ~EXT_SD_BITS;
     /* detect both raising and falling edges */
     GPIOA_IBE |= EXT_SD_BITS;
-    /* enable the card detect interrupt */
-    GPIOA_IE |= EXT_SD_BITS;
 #endif /* HAVE_MULTIDRIVE */
 
 #ifndef SANSA_CLIPV2
@@ -666,293 +773,22 @@ int sd_init(void)
     VIC_INT_ENABLE = INTERRUPT_NAND;
 
     init_controller();
-    ret = sd_init_card(INTERNAL_AS3525);
-    if(ret < 0)
-        return ret;
-
-#ifndef BOOTLOADER
     enable_controller(false);
+
+    sdmmc_host_init(&cards[INTERNAL_AS3525].host, &internal_config, &v2_ops,
+                    &cards[INTERNAL_AS3525]);
+    /* the original firmware is kept out of the drive */
+    sdmmc_host_set_window(&cards[INTERNAL_AS3525].host, AMS_OF_SIZE,
+                          SDMMC_HOST_WINDOW_END);
+#ifdef HAVE_MULTIDRIVE
+    sdmmc_host_init(&cards[SD_SLOT_AS3525].host, &slot_config, &v2_ops,
+                    &cards[SD_SLOT_AS3525]);
 #endif
-    return 0;
-}
-
-static int sd_transfer_sectors(IF_MD(int drive,) sector_t start,
-                                int count, void* buf, bool write)
-{
-    unsigned long response;
-    int ret = 0;
-#ifndef HAVE_MULTIDRIVE
-    const int drive = 0;
-#endif
-    bool aligned = !((uintptr_t)buf & (CACHEALIGN_SIZE - 1));
-    int retry_all = 2;
-    int const retry_data_max = 3;
-    int retry_data;
-    unsigned int real_numblocks;
-
-    mutex_lock(&sd_mtx);
-#ifndef BOOTLOADER
-    enable_controller(true);
-    led(true);
-#endif
-
-    if(count < 1) /* XXX: why is it signed ? */
-    {
-        panicf("SD count:%d write:%d drive:%d", count, write, drive);
-/*
-        ret = -18;
-        goto exit;
-*/
-    }
-
-    /* skip SanDisk OF */
-    if (drive == INTERNAL_AS3525)
-        start += AMS_OF_SIZE;
-
-    while (!card_info[drive].initialized)
-    {
-retry_with_reinit:
-        if (--retry_all < 0)
-            goto exit;
-        ret = sd_init_card(drive);
-    }
-
-    /* Check the real block size after the card has been initialized */
-    real_numblocks = card_info[drive].numblocks;
-    /* 'start' represents the real (physical) starting sector
-     *  so we must compare it to the real (physical) number of sectors */
-    if (drive == INTERNAL_AS3525)
-        real_numblocks += AMS_OF_SIZE;
-    if ((start+count) > real_numblocks)
-    {
-        ret = -19;
-        goto retry_with_reinit;
-    }
-
-    /*  CMD7 w/rca: Select card to put it in TRAN state */
-    if(!send_cmd(drive, SD_SELECT_CARD, card_info[drive].rca, MCI_NO_RESP, NULL))
-    {
-        ret = -20;
-        goto retry_with_reinit;
-    }
-
-    dma_retain();
-
-    if(aligned)
-    {   /* direct transfer, indirect is always uncached */
-        if(write)
-            commit_dcache_range(buf, count * SECTOR_SIZE);
-        else
-            discard_dcache_range(buf, count * SECTOR_SIZE);
-    }
-
-    const int cmd = write ? SD_WRITE_MULTIPLE_BLOCK : SD_READ_MULTIPLE_BLOCK;
-    retry_data = retry_data_max;
-
-    while (count > 0)
-    {
-        void *dma_buf;
-        unsigned int transfer = count;
-
-        last_disk_activity = current_tick;
-
-        if(aligned)
-        {
-            dma_buf = AS3525_PHYSICAL_ADDR(buf);
-        }
-        else
-        {
-            dma_buf = AS3525_PHYSICAL_ADDR(&aligned_buffer[0]);
-            if(transfer > UNALIGNED_NUM_SECTORS)
-                transfer = UNALIGNED_NUM_SECTORS;
-
-            if(write)
-                memcpy(uncached_buffer, buf, transfer * SD_BLOCK_SIZE);
-        }
-
-        /* Interrupt handler might set this to true during transfer */
-        retry = false;
-
-        MCI_BYTCNT = transfer * SD_BLOCK_SIZE;
-
-        sector_t arg = start;  // XXX 64-bit
-        if(!(card_info[drive].ocr & (1<<30))) /* not SDHC */
-            arg *= SD_BLOCK_SIZE;
-
-        if(write)
-            dma_enable_channel(1, dma_buf, MCI_FIFO, DMA_PERI_SD,
-                DMAC_FLOWCTRL_PERI_MEM_TO_PERI, true, false, 0, DMA_S8, NULL);
-        else
-            dma_enable_channel(1, MCI_FIFO, dma_buf, DMA_PERI_SD,
-                DMAC_FLOWCTRL_PERI_PERI_TO_MEM, false, true, 0, DMA_S8, NULL);
-
-        if(!send_cmd(drive, cmd, arg, MCI_RESP, &response))
-        {
-            ret = -21;
-            break;
-        }
-
-        semaphore_wait(&transfer_completion_signal, TIMEOUT_BLOCK);
-
-        last_disk_activity = current_tick;
-
-        if(write)
-        {
-            /* wait for the card to exit programming state */
-            while(MCI_STATUS & DATA_BUSY) ;
-        }
-
-        if(!send_cmd(drive, SD_STOP_TRANSMISSION, 0, MCI_RESP, &response))
-        {
-            ret = -22;
-            break;
-        }
-
-        ret = sd_wait_for_tran_state(drive);
-        if (ret < 0)
-        {
-            ret -= 25;
-            break;
-        }
-
-        /* According to datasheet DMA channel should be automatically disabled
-         * when transfer completes. But it not true for DMA_PERI_SD.
-         * Disable DMA channel manually to prevent problems with DMA. */
-        dma_disable_channel(1);
-
-        if (retry) /*  reset controller if we had an error  */
-        {
-            MCI_CTRL |= (FIFO_RESET|DMA_RESET);
-            while (MCI_CTRL & (FIFO_RESET|DMA_RESET));
-            if (--retry_data >= 0)
-                continue;
-
-            ret -= 24;
-            break;
-        }
-
-        if (!write && !aligned)
-            memcpy(buf, uncached_buffer, transfer * SD_BLOCK_SIZE);
-        buf += transfer * SD_BLOCK_SIZE;
-        start += transfer;
-        count -= transfer;
-    }
-
-    dma_release();
-
-    if (ret != 0) /* if we have error */
-            goto retry_with_reinit;
-
-    /* CMD lines are separate, not common, so we need to actively deselect */
-    /*  CMD7 w/rca =0 : deselects card & puts it in STBY state */
-    if(!send_cmd(drive, SD_DESELECT_CARD, 0, MCI_NO_RESP, NULL))
-        ret = -23;
-
-exit:
-#ifndef BOOTLOADER
-    enable_controller(false);
-    led(false);
-#endif
-    mutex_unlock(&sd_mtx);
-    return ret;
-}
-
-int sd_read_sectors(IF_MD(int drive,) sector_t start, int count,
-                    void* buf)
-{
-    return sd_transfer_sectors(IF_MD(drive,) start, count, buf, false);
-}
-
-int sd_write_sectors(IF_MD(int drive,) sector_t start, int count,
-                     const void* buf)
-{
-    return sd_transfer_sectors(IF_MD(drive,) start, count, (void*)buf, true);
-}
-
-#ifndef BOOTLOADER
-long sd_last_disk_activity(void)
-{
-    return last_disk_activity;
-}
-#endif /* BOOTLOADER */
-
-tCardInfo *card_get_info_target(int card_no)
-{
-    return &card_info[card_no];
-}
 
 #ifdef HAVE_HOTSWAP
-bool sd_removable(IF_MD_NONVOID(int drive))
-{
-    return (drive == SD_SLOT_AS3525);
-}
-
-bool sd_present(IF_MD_NONVOID(int drive))
-{
-    return (drive == INTERNAL_AS3525) ? true : card_detect_target();
-}
-
-static int sd1_oneshot_callback(struct timeout *tmo)
-{
-    /* This is called only if the state was stable for 300ms - check state
-     * and post appropriate event. */
-    queue_broadcast(card_detect_target() ? SYS_HOTSWAP_INSERTED :
-                                           SYS_HOTSWAP_EXTRACTED,
-                    sd_first_drive + SD_SLOT_AS3525);
-    return 0;
-    (void)tmo;
-}
-
-void sd_gpioa_isr(void)
-{
-    static struct timeout sd1_oneshot;
-
-    if (GPIOA_MIS & EXT_SD_BITS)
-    {
-        timeout_register(&sd1_oneshot, sd1_oneshot_callback, (3*HZ/10), 0);
-        GPIOA_IC = EXT_SD_BITS; /* acknowledge interrupt */
-    }
-}
-#endif /* HAVE_HOTSWAP */
-
-#ifdef CONFIG_STORAGE_MULTI
-int sd_num_drives(int first_drive)
-{
-    sd_first_drive = first_drive;
-    return NUM_DRIVES;
-}
-#endif /* CONFIG_STORAGE_MULTI */
-
-int sd_event(long id, intptr_t data)
-{
-    int rc = 0;
-
-    switch (id)
-    {
-#ifdef HAVE_HOTSWAP
-    case SYS_HOTSWAP_INSERTED:
-    case SYS_HOTSWAP_EXTRACTED:
-        mutex_lock(&sd_mtx); /* lock-out card activity */
-
-        /* Force card init for new card, re-init for re-inserted one or
-         * clear if the last attempt to init failed with an error. */
-        card_info[data].initialized = 0;
-
-        if (id == SYS_HOTSWAP_INSERTED)
-        {
-            enable_controller(true);
-            rc = sd_init_card(data);
-            enable_controller(false);
-        }
-
-        mutex_unlock(&sd_mtx);
-        break;
-#endif /* HAVE_HOTSWAP */
-    default:
-        rc = storage_event_default_handler(id, data, last_disk_activity,
-                                           STORAGE_SD_BIT);
-        break;
-    }
-
-    return rc;
+    sdmmc_host_init_medium_present(&cards[SD_SLOT_AS3525].host, card_detect_slot());
+    sdmmc_poll_init(&slot_poll, &cards[SD_SLOT_AS3525].host, card_detect_slot);
+    /* enable the card detect interrupt */
+    GPIOA_IE |= EXT_SD_BITS;
+#endif
 }

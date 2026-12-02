@@ -164,6 +164,20 @@
 
 /* define this if the flash memory uses the SecureDigital Memory Card protocol */
 #define CONFIG_STORAGE STORAGE(0, SD)
+/* sdmmc_host: the internal flash, the slot where there is one, on one
+ * controller; the original firmware in the first sectors */
+#define SDMMC_HOST_NUM_SD_CONTROLLERS NUM_DRIVES
+/* the bootloader keeps the cards 1-bit */
+#ifndef BOOTLOADER
+#define SDMMC_HOST_WIDE_BUS
+#endif
+#define SDMMC_HOST_SHARED_BUS
+#define STORAGE_NEEDS_BOUNCE_BUFFER
+#define SDMMC_HOST_WINDOW
+#ifdef BOOTLOADER
+/* the bootloader has to fit in the space the OF image frees */
+#define SDMMC_HOST_RETRIES 0
+#endif
 
 #define BATTERY_CAPACITY_DEFAULT 550    /* default battery capacity */
 #define BATTERY_CAPACITY_MIN 550        /* min. capacity selectable */
