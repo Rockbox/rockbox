@@ -54,6 +54,7 @@
  * report confirms the scheme, define CONFIG_RK27XX_FTL and add STORAGE(1, NAND),
  * as config/hifimanhm60x.h does. */
 #define CONFIG_STORAGE STORAGE(0, SD)
+#define SDMMC_HOST_NUM_SD_CONTROLLERS 1
 #define NUM_DRIVES 1
 
 #define CONFIG_NAND NAND_RK27XX
