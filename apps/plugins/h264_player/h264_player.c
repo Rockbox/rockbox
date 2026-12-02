@@ -30,14 +30,15 @@ enum plugin_status plugin_start(const void *parameter)
 
     if (path == NULL || path[0] == '\0')
     {
-        rb->splash(HZ * 2, "No video file");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "No video file");
         return PLUGIN_ERROR;
     }
 
     buffer = rb->plugin_get_audio_buffer(&buffer_size);
     if (buffer == NULL || buffer_size == 0)
     {
-        rb->splash(HZ * 2, "Not enough video memory");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "Not enough video memory");
         return PLUGIN_ERROR;
     }
 

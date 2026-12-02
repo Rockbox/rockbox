@@ -797,7 +797,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         probe_video_chunk, 1, NULL, 0,
                         probe_video_sync, 1) < 0)
     {
-        rb->splash(HZ * 2, "Invalid MP4/M4V file");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR), "Invalid MP4/M4V file");
         goto cleanup;
     }
     if (demux.format != MAKEFOURCC('a', 'v', 'c', '1') ||
@@ -806,18 +806,21 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         demux.width > VIDEO_MAX_WIDTH || demux.height > VIDEO_MAX_HEIGHT ||
         demux.nalu_len_size < 1 || demux.nalu_len_size > 4)
     {
-        rb->splash(HZ * 3, "Need H.264 Baseline <= L3.0\nMax 640x480");
+        rb->splashf(HZ * 3, ID2P(LANG_ERROR_FORMATSTR),
+                    "Need H.264 Baseline <= L3.0\nMax 640x480");
         goto cleanup;
     }
     vdec = rb->get_hw_decoder(VIDEO_H264);
     if (vdec == NULL)
     {
-        rb->splash(HZ * 2, "H.264 decoder init failed");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "H.264 decoder init failed");
         goto cleanup;
     }
     if (!video_tables_sane(&demux))
     {
-        rb->splash(HZ * 3, "Movie tables exceed safe limit");
+        rb->splashf(HZ * 3, ID2P(LANG_ERROR_FORMATSTR),
+                    "Movie tables exceed safe limit");
         goto cleanup;
     }
 
@@ -851,7 +854,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         (demux.audio_num_samples > 0 &&
          (audio_codec_workspace == NULL || pcm_buffer == NULL)))
     {
-        rb->splash(HZ * 2, "Not enough video memory");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "Not enough video memory");
         goto cleanup;
     }
     rb->splash(0, "Loading movie index...");
@@ -862,7 +866,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                         video_sync, demux.num_stss) < 0 ||
         !video_tables_sane(&demux) || !video_stsc_sane(&demux))
     {
-        rb->splash(HZ * 2, "MP4 table parse failed");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "MP4 table parse failed");
         goto cleanup;
     }
     duration_ms = video_duration_ms(&demux);
@@ -881,7 +886,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         vdec->configure(decoder, demux.codecdata,
                         demux.codecdata_len) < 0)
     {
-        rb->splash(HZ * 2, "H.264 decoder init failed");
+        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                    "H.264 decoder init failed");
         goto cleanup;
     }
     video_fd = rb->open(filepath, O_RDONLY);
@@ -984,7 +990,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                     vdec->configure(decoder, demux.codecdata,
                                     demux.codecdata_len) < 0)
                 {
-                    rb->splash(HZ * 2, "H.264 seek failed");
+                    rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                                "H.264 seek failed");
                     goto cleanup;
                 }
                 if (have_audio)
@@ -1035,14 +1042,16 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             rb->lseek(video_fd, offset, SEEK_SET) < 0 ||
             rb->read(video_fd, read_buffer, size) != (ssize_t)size)
         {
-            rb->splash(HZ * 2, "Video sample read failed");
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                        "Video sample read failed");
             goto cleanup;
         }
         decoded = vdec->decode_sample(
             decoder, read_buffer, size, demux.nalu_len_size);
         if (decoded < 0)
         {
-            rb->splash(HZ * 2, "VPU sample decode failed");
+            rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
+                        "VPU sample decode failed");
             goto cleanup;
         }
         if (decoded > 0)
