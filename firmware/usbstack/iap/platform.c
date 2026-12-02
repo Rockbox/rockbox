@@ -109,7 +109,8 @@ IAPBool iap_platform_get_play_status(struct IAPContext* iap_ctx, struct IAPPlatf
     status->track_pos_ms   = id3->elapsed;
     status->track_index    = playlist_get_display_index() - 1;
     status->track_count    = playlist_amount();
-    status->track_caps     = IAPIPodStateTrackCapBits_HasReleaseDate;
+    status->track_caps     = id3->year > 0 ?
+        IAPIPodStateTrackCapBits_HasReleaseDate : 0;
     if(plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
         status->track_caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
     }
@@ -305,7 +306,8 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
         *info->total_ms = id3.length;
     }
     if(info->caps != NULL) {
-        *info->caps = IAPIPodStateTrackCapBits_HasReleaseDate;
+        *info->caps = id3.year > 0 ?
+            IAPIPodStateTrackCapBits_HasReleaseDate : 0;
         /* FIXME: respect index */
         if(plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
             *info->caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
