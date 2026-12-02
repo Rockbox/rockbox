@@ -40,6 +40,7 @@ enum {
 
 /* the pins start in the LCD function, as the OF's WELCOME leaves them */
 void atj213x_gpio_mux_init(void);
+void atj213x_gpio_mux_apply(int module);
 void atj213x_gpio_muxsel(int module);
 void atj213x_gpio_mux_lock(int module);
 void atj213x_gpio_mux_unlock(int module);

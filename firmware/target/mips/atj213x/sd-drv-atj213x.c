@@ -20,9 +20,11 @@
 
 #include <string.h>
 #include "system.h"
-#include "semaphore.h"
+#include "kernel.h"
 #include "panic.h"
-#include "sdlib.h"
+#include "sd.h"
+#include "sdmmc_host.h"
+#include "sd-atj213x.h"
 #include "gpio-atj213x.h"
 #include "dma-atj213x.h"
 #include "cmu-atj213x.h"
@@ -41,7 +43,7 @@
 static volatile struct dma_hwinfo_t hwinfo;
 static volatile int xfer_size = 0;
 
-void sdc_init(void)
+static void sdc_init(void)
 {
     /* ungate SD and DMA blocks clock */
     atj213x_clk_enable(BP_CMU_DEVCLKEN_SD);
@@ -70,12 +72,9 @@ void sdc_init(void)
             BM_SD_RW_RCST; /* 0x340 */
 
     SD_CMDRSP = 1;
-
-    /* B22 sd detect active low */
-    atj213x_gpio_setup(GPIO_PORTB, 22, GPIO_IN);
 }
 
-void sdc_card_reset(void)
+static void sdc_card_reset(void)
 {
     for (int i=0; i<5; i++)
     {
@@ -84,7 +83,7 @@ void sdc_card_reset(void)
     }
 }
 
-void sdc_set_speed(unsigned sdfreq)
+static void sdc_set_speed(unsigned sdfreq)
 {
     if (sdfreq == 0)
     {
@@ -112,7 +111,7 @@ void sdc_set_speed(unsigned sdfreq)
     CMU_SDCLK = BM_CMU_SDCLK_CKEN | sddiv;
 }
 
-void sdc_set_bus_width(unsigned width)
+static void sdc_set_bus_width(unsigned width)
 {
     if (width == 1)
     {
@@ -126,10 +125,9 @@ void sdc_set_bus_width(unsigned width)
     }
 }
 
-/* one SD slot, drive 0 of the SD driver */
-bool sdc_card_present(IF_MD_NONVOID(int drive))
+/* the card detect switch, B22, active low */
+bool atj213x_sd_card_present(void)
 {
-    IF_MD((void)drive);
     return !atj213x_gpio_get(GPIO_PORTB, 22);
 }
 
@@ -358,47 +356,141 @@ static int sdc_write_blocks(void *buf, int size)
     return rc;
 }
 
-int sdc_send_cmd(IF_MD(int drive,) const uint32_t cmd, const uint32_t arg,
-                 struct sd_rspdat_t *rspdat, int datlen)
+/* stop a read whose command or data did not come */
+static void sdc_dma_rd_abort(void)
 {
-    IF_MD((void)drive);
+    int oldlevel = disable_irq_save();
+    dma_stop(DMA_CH_SD);
+    xfer_size = 0;
+    restore_irq(oldlevel);
+    SD_FIFOCTL |= BM_SD_FIFOCTL_RST;
+}
+
+/*
+ * The sdmmc_host controller.
+ *
+ * The SD pins are shared with the LCD and the NAND through the pin mux
+ * (gpio-atj213x.c). sdmmc_host claims the mux for each transfer chunk and
+ * for card init (claim_bus), and keeps the card deselected in between
+ * (deselect_idle): a selected card clocked by the LCD's signals got out
+ * of step with the transfer. Each command takes the mux as well, which
+ * nests in the claim.
+ */
+static struct
+{
+    bool powered;
+    unsigned width;             /* 1 or 4 */
+    uint32_t freq;              /* card clock asked for, Hz */
+} sdc;
+
+static void sdc_claim_bus(void *controller)
+{
+    (void)controller;
+    atj213x_gpio_muxsel(GPIO_MUXSEL_SD);
+}
+
+static void sdc_release_bus(void *controller)
+{
+    (void)controller;
+    atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
+}
+
+/* There is no switch for the card's supply: powering on starts the
+ * controller over and gives the card its initial clocks. Called with the
+ * bus claimed, from card init. */
+static void sdc_set_power_enabled(void *controller, bool enable)
+{
+    (void)controller;
+
+    sdc.powered = enable;
+    if (!enable)
+        return;
+
+    /* sdc_init() leaves the controller in 4-bit mode, and so it stays up
+     * to the first data command: a card fresh from power up (inserted)
+     * did not answer anything after its CMD0 with the controller in
+     * 1-bit mode, as if DAT3 (its SPI chip select) was low then. sdlib
+     * did the identification in 4-bit mode too. */
+    sdc_init();
+    sdc_set_speed(sdc.freq);
+
+    /* An uninitialised card did not answer CMD0/CMD8 with the pins taken
+     * straight from the NAND controller's setting (E150, after BREC and in
+     * Rockbox), although MFCTL0/1 read back the same; through the LCD's
+     * setting it did. The next command puts them back to SD. */
+    atj213x_gpio_mux_apply(GPIO_MUXSEL_LCM);
+    sdc_card_reset();
+}
+
+static void sdc_host_set_bus_width(void *controller, uint32_t width)
+{
+    (void)controller;
+
+    sdc.width = (width == SDMMC_BUS_WIDTH_4BIT) ? 4 : 1;
+    if (sdc.powered)
+        sdc_set_bus_width(sdc.width);
+}
+
+static void sdc_host_set_bus_clock(void *controller, uint32_t freq)
+{
+    (void)controller;
+
+    sdc.freq = freq;
+    if (sdc.powered)
+        sdc_set_speed(freq);
+}
+
+static int sdc_submit_command(void *controller,
+                              const struct sdmmc_host_command *cmd,
+                              struct sdmmc_host_response *resp)
+{
+    (void)controller;
     /* a response comes within 64 clocks; a dead card must not hold the
      * pin mux (and the LCD) for long */
     unsigned long tmo = current_tick + HZ/10 + 1;
-    unsigned int cmdrsp, crc7, rescrc;
-    unsigned rsp = SDLIB_RSP(cmd);
+    unsigned int cmdrsp;
+    void *data = cmd->buffer;
+    int datlen = 0;
+    bool rd = SDMMC_DATA_DIR(cmd->flags) == SDMMC_DATA_READ;
+    int rc = SDMMC_STATUS_OK;
 
-    memset(rspdat->response, 0, 4*sizeof(uint32_t));
-
-    atj213x_gpio_muxsel(GPIO_MUXSEL_SD);
-
-    SD_ARG = arg;
-    SD_CMD = SDLIB_CMD(cmd);
-
-    /* this sets bit0 to clear STAT and mark response type */
-    switch (rsp)
+    if (SDMMC_DATA_PRESENT(cmd->flags))
     {
-        case SDLIB_RSP_NRSP:
+        datlen = cmd->nr_blocks * cmd->block_len;
+        /* the width sdmmc_host asked for, see sdc_set_power_enabled() */
+        sdc_set_bus_width(sdc.width);
+    }
+
+    if (resp)
+        memset(resp, 0, sizeof(*resp));
+
+    /* without a card every command would wait for its timeout */
+    if (!atj213x_sd_card_present())
+        return SDMMC_STATUS_TIMEOUT;
+
+    /* this sets bit0 to clear STAT and marks the response type. A busy
+     * response (R1b) is taken as R1: the card's busy is waited for by
+     * the write path (sdc_write_blocks) and by sdmmc_host's wait for the
+     * transfer state after a select */
+    switch (SDMMC_RESP_LENGTH(cmd->flags))
+    {
+        case SDMMC_RESP_NONE:
             cmdrsp = 0x05;
             break;
 
-        case SDLIB_RSP_R1:
-        case SDLIB_RSP_R6:
-            cmdrsp = 0x03;
-            break;
-
-        case SDLIB_RSP_R2:
+        case SDMMC_RESP_LONG:
             cmdrsp = 0x11;
             break;
 
-        case SDLIB_RSP_R3:
-            cmdrsp = 0x09;
-            break;
-
         default:
-            atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
-            panicf("Invalid SD response requested: 0x%0x", rsp);
+            cmdrsp = (cmd->flags & SDMMC_RESP_NOCRC) ? 0x09 : 0x03;
+            break;
     }
+
+    atj213x_gpio_muxsel(GPIO_MUXSEL_SD);
+
+    SD_ARG = cmd->argument;
+    SD_CMD = cmd->command;
 
     /* Kick SD transaction in */
     SD_CMDRSP = cmdrsp;
@@ -406,72 +498,64 @@ int sdc_send_cmd(IF_MD(int drive,) const uint32_t cmd, const uint32_t arg,
 
     /* prepare DMA transfer: reads are armed now, writes go block by block
      * after the response (sdc_write_blocks) */
-    if (rspdat->data && datlen > 0 && rspdat->rd)
-    {
-        sdc_dma_rd(rspdat->data, datlen);
-    }
+    if (datlen > 0 && rd)
+        sdc_dma_rd(data, datlen);
 
     /* command finish wait; a slow card must not keep other threads off the
      * CPU */
     int spin = 0;
-    do
+    while (SD_CMDRSP & cmdrsp)
     {
         if (++spin > 200)
-        {
             yield();
-        }
         if (TIME_AFTER(current_tick, tmo))
         {
-            atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
-            return -1;
+            rc = SDMMC_STATUS_TIMEOUT;
+            goto stop;
         }
-    } while (SD_CMDRSP & cmdrsp);
+    }
 
-
-    if (rsp != SDLIB_RSP_NRSP)
+    if (SDMMC_RESP_LENGTH(cmd->flags) == SDMMC_RESP_LONG)
     {
-        /* check CRC */
-        if (rsp == SDLIB_RSP_R1)
+        if (resp)
         {
-            crc7 = SD_CRC7;
-            rescrc = SD_RSPBUF(0) & 0xff;
-
-            if (crc7 ^ rescrc)
-            {
-                atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
-                panicf("Invalid SD CRC: 0x%02x != 0x%02x", rescrc, crc7);
-            }
+            resp->data[0] = SD_RSPBUF(3);
+            resp->data[1] = SD_RSPBUF(2);
+            resp->data[2] = SD_RSPBUF(1);
+            resp->data[3] = SD_RSPBUF(0);
+        }
+    }
+    else if (SDMMC_RESP_LENGTH(cmd->flags) == SDMMC_RESP_SHORT)
+    {
+        /* the CRC of R1 responses; R3 has none, and R6 (CMD3) and R7
+         * (CMD8) were never checked here */
+        if (!(cmd->flags & SDMMC_RESP_NOCRC) &&
+            cmd->command != SD_SEND_RELATIVE_ADDR &&
+            cmd->command != SD_SEND_IF_COND &&
+            (SD_CRC7 ^ (SD_RSPBUF(0) & 0xff)))
+        {
+            rc = SDMMC_STATUS_INVALID_CRC;
+            goto stop;
         }
 
-        if (rsp == SDLIB_RSP_R2)
-        {
-            rspdat->response[0] = SD_RSPBUF(3);
-            rspdat->response[1] = SD_RSPBUF(2);
-            rspdat->response[2] = SD_RSPBUF(1);
-            rspdat->response[3] = SD_RSPBUF(0);
-        }
-        else
-        {
-            rspdat->response[0] = (SD_RSPBUF(1)<<24) | (SD_RSPBUF(0)>>8);
-        }
+        if (resp)
+            resp->data[0] = (SD_RSPBUF(1)<<24) | (SD_RSPBUF(0)>>8);
     }
 
     /* data stage: never wait forever, a stalled transfer would hold the
      * pin mux and with it the LCD. 500ms covers the longest write busy
      * the SD spec allows (SDXC); 64kB take about 6ms on the bus. The pin
      * mux lock timeout must stay above this. */
-    if (rspdat->data && datlen > 0 && !rspdat->rd)
+    if (datlen > 0 && !rd)
     {
-        int rc = sdc_write_blocks(rspdat->data, datlen);
-        if (rc)
+        int wrc = sdc_write_blocks(data, datlen);
+        if (wrc)
         {
             SD_FIFOCTL |= BM_SD_FIFOCTL_RST;
+            rc = (wrc == -3) ? SDMMC_STATUS_INVALID_CRC : SDMMC_STATUS_TIMEOUT;
         }
-        atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
-        return rc;
     }
-
-    if (rspdat->data && datlen > 0)
+    else if (datlen > 0)
     {
         unsigned long dtmo = current_tick + HZ/2 + datlen / (64*1024) * HZ/10;
         while (xfer_size > 0 && !TIME_AFTER(current_tick, dtmo))
@@ -481,24 +565,62 @@ int sdc_send_cmd(IF_MD(int drive,) const uint32_t cmd, const uint32_t arg,
 
         if (xfer_size > 0)
         {
-            int oldlevel = disable_irq_save();
-            dma_stop(DMA_CH_SD);
-            xfer_size = 0;
-            restore_irq(oldlevel);
-            SD_FIFOCTL |= BM_SD_FIFOCTL_RST;
-
-            atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
-            return -2;
+            rc = SDMMC_STATUS_TIMEOUT;
+            goto stop;
         }
 
         /* drop lines the CPU may have pulled in meanwhile */
-        if (rspdat->rd)
-        {
-            commit_discard_dcache_range(rspdat->data, datlen);
-        }
+        commit_discard_dcache_range(data, datlen);
     }
 
     atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
+    return rc;
 
-    return 0;
+stop:
+    if (datlen > 0 && rd)
+        sdc_dma_rd_abort();
+    atj213x_gpio_mux_unlock(GPIO_MUXSEL_SD);
+    return rc;
+}
+
+static const struct sdmmc_controller_ops sdc_ops =
+{
+    .set_power_enabled  = sdc_set_power_enabled,
+    .set_bus_width      = sdc_host_set_bus_width,
+    .set_bus_clock      = sdc_host_set_bus_clock,
+    .submit_command     = sdc_submit_command,
+    .claim_bus          = sdc_claim_bus,
+    .release_bus        = sdc_release_bus,
+};
+
+static const struct sdmmc_host_config sdc_config =
+{
+    .type = STORAGE_SD_BIT,
+    /* 2.7-3.6V, as the card was asked for before */
+    .bus_voltages = SDMMC_BUS_VOLTAGE_2V7_2V8 | SDMMC_BUS_VOLTAGE_2V8_2V9 |
+                    SDMMC_BUS_VOLTAGE_2V9_3V0 | SDMMC_BUS_VOLTAGE_3V0_3V1 |
+                    SDMMC_BUS_VOLTAGE_3V1_3V2 | SDMMC_BUS_VOLTAGE_3V2_3V3 |
+                    SDMMC_BUS_VOLTAGE_3V3_3V4 | SDMMC_BUS_VOLTAGE_3V4_3V5 |
+                    SDMMC_BUS_VOLTAGE_3V5_3V6,
+    .bus_widths = SDMMC_BUS_WIDTH_1BIT | SDMMC_BUS_WIDTH_4BIT,
+    /* the card clock comes from COREPLL 180MHz through a divider:
+     * 22.5MHz at default speed, 45MHz at high speed */
+    .bus_clock_max = SDMMC_BUS_CLOCK_DEFAULT,
+    .bus_clock_hs = SDMMC_BUS_CLOCK_HS,
+    /* 64kB: the LCD waits for the pins at most one chunk */
+    .max_nr_blocks = 128,
+    .is_removable = false,
+    .deselect_idle = true,
+};
+
+static struct sdmmc_host sdc_host;
+
+void sdmmc_host_target_init(void)
+{
+    /* the card detect switch */
+    atj213x_gpio_setup(GPIO_PORTB, 22, GPIO_IN);
+
+    sdc.width = 1;
+    sdc.freq = SDMMC_BUS_CLOCK_IDENT;
+    sdmmc_host_init(&sdc_host, &sdc_config, &sdc_ops, NULL);
 }

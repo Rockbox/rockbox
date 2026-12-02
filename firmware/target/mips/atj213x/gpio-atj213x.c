@@ -68,6 +68,15 @@ static uint32_t mux_value(int module, uint32_t mfctl0)
     return mfctl0;
 }
 
+/* Put the pins in a module's setting without taking the lock, for the
+ * owner of the lock: the next muxsel() of the owner sets them back */
+void atj213x_gpio_mux_apply(int module)
+{
+    GPIO_MFCTL1 = (1<<31);
+    GPIO_MFCTL0 = mux_value(module, GPIO_MFCTL0);
+    udelay(10);
+}
+
 void atj213x_gpio_mux_init(void)
 {
     GPIO_MFCTL1 = (1<<31);

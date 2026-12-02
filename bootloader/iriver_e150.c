@@ -61,6 +61,7 @@
 #include "rbpaths.h"
 #include "version.h"
 #include "pmu-atj213x.h"
+#include "sd-atj213x.h"
 
 /* the drives, in the CONFIG_STORAGE order of config/irivere150.h */
 #define DRIVE_NAND  0
@@ -71,8 +72,6 @@
 #define RB_LOAD_ADDR    ((unsigned char *)0xc0000000)
 #define RB_MAX_SIZE     ((MEMORYSIZE - 1) * 0x100000)
 
-/* sdlib.c: why the card did not initialise */
-extern int sd_init_rc;
 
 static void show_centered(int y, const char *msg)
 {
@@ -246,9 +245,9 @@ void main(void)
         verbose = true;
         printf("Storage init: %d", rc);
     }
-    if (sd_init_rc)
+    if (!atj213x_sd_card_present())
     {
-        printf("SD card: none (%d)", sd_init_rc);
+        printf("SD card: none");
     }
     filesystem_init();
     if (disk_mount_all() <= 0)

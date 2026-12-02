@@ -19,7 +19,12 @@
 #define HAVE_STORAGE_READONLY
 /* the FTL holds a part-written superpage and its tables in RAM */
 #define HAVE_STORAGE_FLUSH
-#define SDMMC_NUM_DRIVES 1
+/* microSD through sdmmc_host, on pins shared with the LCD and the NAND */
+#define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
+#define SDMMC_HOST_SHARED_BUS
 #define HAVE_FAT16SUPPORT
 
 /* define this if you have a bitmap LCD display */
