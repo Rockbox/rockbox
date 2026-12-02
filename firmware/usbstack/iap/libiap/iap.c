@@ -134,7 +134,7 @@ static IAPBool send_artwork_chunk_cb(struct IAPContext* ctx) {
 
         payload->index = swap_16(ctx->artwork_chunk_index);
     }
-    struct IAPSpan artwork;
+    struct IAPSpan artwork = {0};
     size_t         copy_size = 0;
     if(!ctx->opts.artwork_single_report || ctx->artwork_chunk_index != 0) {
         check_ret(iap_platform_get_artwork_ptr(ctx, &ctx->artwork, &artwork), iap_false);
