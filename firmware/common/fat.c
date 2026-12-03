@@ -289,12 +289,23 @@ static struct bpb
 #else
 #define BOUNCE_SECTOR_SIZE SECTOR_SIZE
 #endif
-#ifndef FAT_BOUNCE_SECTORS
-#define FAT_BOUNCE_SECTORS 10
+
+/* Default 4K bounce buffer for 512b sectors */
+#ifndef STORAGE_BOUNCE_SECTORS
+# define STORAGE_BOUNCE_SECTORS 8
 #endif
-static uint8_t fat_bounce_buffers[NUM_VOLUMES][BOUNCE_SECTOR_SIZE*FAT_BOUNCE_SECTORS] STORAGE_ALIGN_ATTR;
-#define FAT_BOUNCE_BUFFER(bpb) \
-    (fat_bounce_buffers[IF_MV_VOL((bpb)->volume)])
+
+#ifndef STORAGE_BOUNCE_READALIGN_SIZE
+# define STORAGE_BOUNCE_READALIGN_SIZE CACHEALIGN_SIZE
+#endif
+
+#ifndef STORAGE_BOUNCE_WRITEALIGN_SIZE
+# define STORAGE_BOUNCE_WRITEALIGN_SIZE CACHEALIGN_SIZE
+#endif
+
+/* Single buffer for all drives */
+static uint8_t fat_bounce_buffer[BOUNCE_SECTOR_SIZE*STORAGE_BOUNCE_SECTORS] STORAGE_ALIGN_ATTR;
+static struct mutex fat_bounce_mutex;
 #endif
 
 #define IS_FAT_SECTOR(bpb, sector) \
@@ -2513,40 +2524,56 @@ static long transfer(struct bpb *fat_bpb, sector_t start, long count,
     }
 
 #ifdef STORAGE_NEEDS_BOUNCE_BUFFER
-    if(UNLIKELY(STORAGE_OVERLAP((uintptr_t)buf))) {
-        void* xfer_buf = FAT_BOUNCE_BUFFER(fat_bpb);
-        while(count > 0) {
-            int xfer_count = MIN(count*LOG_SECTOR_SIZE(fat_bpb), (FAT_BOUNCE_SECTORS * BOUNCE_SECTOR_SIZE)) / LOG_SECTOR_SIZE(fat_bpb);
+    if ((write && ((uintptr_t)buf & (STORAGE_BOUNCE_WRITEALIGN_SIZE - 1))) ||
+        (!write && ((uintptr_t)buf & (STORAGE_BOUNCE_READALIGN_SIZE - 1))))
+    {
+        long max_xfer_count = sizeof(fat_bounce_buffer) / LOG_SECTOR_SIZE(fat_bpb);
+        void *xfer_buf = fat_bounce_buffer;
 
-            if(write) {
-                memcpy(xfer_buf, buf, xfer_count * LOG_SECTOR_SIZE(fat_bpb));
+        while (count > 0)
+        {
+            long xfer_count = MIN(count, max_xfer_count);
+            size_t xfer_numbytes = xfer_count * LOG_SECTOR_SIZE(fat_bpb);
+
+            mutex_lock(&fat_bounce_mutex);
+
+            if (write)
+            {
+                memcpy(xfer_buf, buf, xfer_numbytes);
                 rc = storage_write_sectors(IF_MD(fat_bpb->drive,)
                                            start + fat_bpb->startsector, xfer_count, xfer_buf);
-            } else {
+            }
+            else
+            {
                 rc = storage_read_sectors(IF_MD(fat_bpb->drive,)
                                           start + fat_bpb->startsector, xfer_count, xfer_buf);
-                memcpy(buf, xfer_buf, xfer_count * LOG_SECTOR_SIZE(fat_bpb));
+                memcpy(buf, xfer_buf, xfer_numbytes);
             }
 
-            if(rc < 0)
+            mutex_unlock(&fat_bounce_mutex);
+
+            if (rc < 0)
                 break;
 
-            buf += xfer_count * LOG_SECTOR_SIZE(fat_bpb);
+            buf += xfer_numbytes;
             start += xfer_count;
             count -= xfer_count;
         }
-    } else {
+    }
+    else
 #endif
-        if(write) {
+    {
+        if (write)
+        {
             rc = storage_write_sectors(IF_MD(fat_bpb->drive,)
                                        start + fat_bpb->startsector, count, buf);
-        } else {
+        }
+        else
+        {
             rc = storage_read_sectors(IF_MD(fat_bpb->drive,)
                                       start + fat_bpb->startsector, count, buf);
         }
-#ifdef STORAGE_NEEDS_BOUNCE_BUFFER
     }
-#endif
 
     if (rc < 0)
     {
@@ -3091,6 +3118,10 @@ void fat_empty_fat_direntry(struct fat_direntry *entry)
 
 void fat_init(void)
 {
+#ifdef STORAGE_NEEDS_BOUNCE_BUFFER
+    mutex_init(&fat_bounce_mutex);
+#endif
+
     dc_lock_cache();
 
     /* mark the possible volumes as not mounted */
