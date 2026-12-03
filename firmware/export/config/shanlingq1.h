@@ -68,6 +68,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* RTC settings */
 #define CONFIG_RTC      RTC_X1000

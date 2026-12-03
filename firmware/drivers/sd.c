@@ -31,7 +31,8 @@ void sd_spindown(int seconds)
     (void)seconds;
 }
 
-#ifdef STORAGE_GET_INFO
+/* sdmmc_host has its own, which knows the window of the card */
+#if defined(STORAGE_GET_INFO) && !defined(HAVE_SDMMC_HOST)
 void sd_get_info(IF_MD(int drive,) struct storage_info *info)
 {
 #ifndef HAVE_MULTIDRIVE

@@ -73,6 +73,9 @@
 
 /* One SD card slot */
 #define SDMMC_HOST_NUM_SD_CONTROLLERS 1
+#define SDMMC_HOST_HIGH_SPEED
+#define SDMMC_HOST_CMD23
+#define SDMMC_HOST_WIDE_BUS
 
 /* Power management */
 #define CONFIG_BATTERY_MEASURE (VOLTAGE_MEASURE | CURRENT_MEASURE)

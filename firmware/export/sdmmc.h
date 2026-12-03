@@ -57,7 +57,6 @@ typedef struct
 #include "sd.h"
 #define card_get_info          card_get_info_target
 tCardInfo *card_get_info_target(int card_no);
-void sd_parse_csd(tCardInfo *card);
 
 #else /* CONFIG_STORAGE_HAS(MMC) */
 
@@ -67,6 +66,9 @@ tCardInfo *mmc_card_info(int card_no);
 #define card_touched           mmc_touched
 
 #endif
+
+/* the CSD of SD cards; also used for MMC devices */
+void sd_parse_csd(tCardInfo *card);
 
 /* helper function to extract n (<=32) bits from an arbitrary position.
    counting from MSB to LSB */

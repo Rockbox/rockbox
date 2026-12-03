@@ -132,7 +132,7 @@ void stm32h7_sdmmc_set_power_enabled(void *controller, bool enabled)
 
         /* Configure bus parameters */
         stm32h7_sdmmc_set_bus_width(ctl, SDMMC_BUS_WIDTH_1BIT);
-        stm32h7_sdmmc_set_bus_clock(ctl, SDMMC_BUS_CLOCK_400KHZ);
+        stm32h7_sdmmc_set_bus_clock(ctl, SDMMC_BUS_CLOCK_IDENT);
         reg_writelf(ctl->regs, SDMMC_CLKCR, PWRSAV(0));
 
         /* Power on and wait for >= 74 SDMMC clock cycles (= 185us) */
@@ -188,7 +188,7 @@ void stm32h7_sdmmc_set_bus_width(void *controller, uint32_t width)
     stm32h7_sdmmc_regwrite_delay(ctl);
 }
 
-void stm32h7_sdmmc_set_bus_clock(void *controller, uint32_t clock)
+void stm32h7_sdmmc_set_bus_clock(void *controller, uint32_t hz)
 {
     struct stm32h7_sdmmc_controller *ctl = controller;
 
@@ -197,7 +197,7 @@ void stm32h7_sdmmc_set_bus_clock(void *controller, uint32_t clock)
         return;
 
     size_t ker_freq = stm32_clock_get_frequency(ctl->clock);
-    size_t bus_freq = sdmmc_host_get_bus_freq(clock);
+    size_t bus_freq = hz;
     if (!bus_freq)
         panicf("%s", __func__);
 

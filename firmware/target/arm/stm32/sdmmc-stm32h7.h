@@ -64,7 +64,7 @@ void stm32h7_sdmmc_init(struct stm32h7_sdmmc_controller *controller,
 
 void stm32h7_sdmmc_set_power_enabled(void *controller, bool enabled);
 void stm32h7_sdmmc_set_bus_width(void *controller, uint32_t width);
-void stm32h7_sdmmc_set_bus_clock(void *controller, uint32_t clock);
+void stm32h7_sdmmc_set_bus_clock(void *controller, uint32_t freq);
 int stm32h7_sdmmc_submit_command(void *controller,
                                  const struct sdmmc_host_command *cmd,
                                  struct sdmmc_host_response *resp);

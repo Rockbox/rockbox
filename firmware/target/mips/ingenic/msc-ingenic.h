@@ -38,7 +38,7 @@ struct ingenic_msc_controller
     uint32_t src_clk_freq;
     struct ingenic_msc_dma_desc *dma_desc;
 
-    uint32_t bus_clock;
+    uint32_t bus_freq;
     uint32_t cmdat_def;
     uint32_t iflag_done;
     int resp_len;
@@ -54,7 +54,7 @@ void ingenic_msc_init(struct ingenic_msc_controller *ctl,
 
 void ingenic_msc_set_power_enabled(void *controller, bool enabled);
 void ingenic_msc_set_bus_width(void *controller, uint32_t width);
-void ingenic_msc_set_bus_clock(void *controller, uint32_t clock);
+void ingenic_msc_set_bus_clock(void *controller, uint32_t freq);
 int ingenic_msc_submit_command(void *controller,
                               const struct sdmmc_host_command *cmd,
                               struct sdmmc_host_response *resp);

@@ -50,6 +50,35 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/*
+ * How many times a failed transfer is tried again, each time after
+ * starting the card over. When they are used up, or with 0, the transfer
+ * fails and the card is started over on the next access. A target config
+ * may set it.
+ */
+#ifndef SDMMC_HOST_RETRIES
+#define SDMMC_HOST_RETRIES 1
+#endif
+
+/*
+ * Features a host uses are built when its target config asks for them,
+ * so that hosts which can not use them, and bootloaders short of space,
+ * do not pay for them:
+ * - SDMMC_HOST_HIGH_SPEED: SD high speed (the CMD6 switch), with
+ *   bus_clock_hs; eMMC high speed is part of the eMMC init;
+ * - SDMMC_HOST_CMD23: the SCR read and CMD23 transfers; without it
+ *   transfers end with CMD12;
+ * - SDMMC_HOST_WIDE_BUS: the 4-bit SD bus and the eMMC bus width switch,
+ *   with bus_widths; without it the bus stays 1-bit.
+ */
+
+/*
+ * A host which can not see the card's busy signal (after R1b responses
+ * and writes) defines SDMMC_HOST_POLL_BUSY in its target config:
+ * sdmmc_host then waits for the card with CMD13 after selecting it and
+ * after each write.
+ */
+
 /* Response length flags */
 #define SDMMC_RESP_NONE             0x00
 #define SDMMC_RESP_SHORT            0x01
@@ -105,10 +134,12 @@ struct sdmmc_host_response
 #define SDMMC_BUS_WIDTH_4BIT        (1 << 1)
 #define SDMMC_BUS_WIDTH_8BIT        (1 << 2)
 
-/* Possible bus clock speeds */
-#define SDMMC_BUS_CLOCK_400KHZ      (1 << 0)
-#define SDMMC_BUS_CLOCK_25MHZ       (1 << 1)
-#define SDMMC_BUS_CLOCK_50MHZ       (1 << 2)
+/* Bus clock limits of the SD specification, in Hz */
+#define SDMMC_BUS_CLOCK_IDENT       400000      /* card identification */
+#define SDMMC_BUS_CLOCK_DEFAULT     25000000    /* default speed */
+#define SDMMC_BUS_CLOCK_HS          50000000    /* high speed */
+
+struct sdmmc_host;
 
 /**
  * Callbacks for implementing an SD/MMC host controller.
@@ -153,12 +184,14 @@ struct sdmmc_controller_ops
     /**
      * \brief Set the frequency of the clock provided to the SD/MMC device
      * \param controller    Controller pointer
-     * \param clock         One of the SDMMC_BUS_CLOCK constants
+     * \param freq          Bus clock in Hz
      *
-     * All controllers must implement this funtion and support
-     * at least 400 KHz and 25 MHz rates.
+     * All controllers must implement this function. The controller
+     * sets the rate it can make that is closest to `freq`. sdmmc_host
+     * asks for SDMMC_BUS_CLOCK_IDENT during card identification, then
+     * for the config's bus_clock_max or bus_clock_hs.
      */
-    void (*set_bus_clock) (void *controller, uint32_t clock);
+    void (*set_bus_clock) (void *controller, uint32_t freq);
 
     /**
      * \brief Submit a command to the controller and wait for the response
@@ -173,6 +206,10 @@ struct sdmmc_controller_ops
      * Note that if `resp` is NULL, the controller must still use
      * the response format specified in `cmd->flags`; the response
      * data, if any, should be discarded.
+     *
+     * A controller which can not transfer a data block of
+     * `cmd->block_len` returns SDMMC_STATUS_ERROR without sending the
+     * command. Card init reads 8 bytes (SCR) and goes on without them.
      */
     int (*submit_command) (void *controller,
                            const struct sdmmc_host_command *cmd,
@@ -194,6 +231,24 @@ struct sdmmc_controller_ops
      * May be called without the sdmmc_host lock held.
      */
     void (*abort_command) (void *controller);
+
+#ifdef SDMMC_HOST_SHARED_BUS
+    /**
+     * \brief Take and give back the bus for a run of commands
+     *
+     * For hosts whose bus lines, or whose controller, are shared with
+     * other devices or cards: sdmmc_host claims the bus before the
+     * commands of a transfer chunk (at most max_nr_blocks blocks) and
+     * of card initialisation, and releases it after them. Between the
+     * two nothing else may drive the lines. A controller serving
+     * several cards selects this host's card here and keeps the others
+     * out, with a lock of its own.
+     *
+     * Called with the sdmmc_host lock held. Optional.
+     */
+    void (*claim_bus) (void *controller);
+    void (*release_bus) (void *controller);
+#endif
 };
 
 struct sdmmc_host_config
@@ -201,13 +256,39 @@ struct sdmmc_host_config
     /* Storage type: either STORAGE_SD_BIT or STORAGE_MMC_BIT */
     int type;
 
-    /* Supported voltages, bus widths, and clock speeds */
+    /* Supported voltages and bus widths */
     uint32_t bus_voltages;
     uint32_t bus_widths;
-    uint32_t bus_clocks;
+
+    /*
+     * Bus clock in Hz after identification: at default speed (at most
+     * SDMMC_BUS_CLOCK_DEFAULT), and at high speed (at most
+     * SDMMC_BUS_CLOCK_HS), or 0 if the host has no high speed.
+     */
+    uint32_t bus_clock_max;
+    uint32_t bus_clock_hs;
 
     /* Max number of blocks in a multiblock transfer */
     int max_nr_blocks;
+
+    /*
+     * Card quirks of the host or the board. All of them are off, or the
+     * SD specification's value, when left at 0.
+     *
+     * acmd41_timeout:  ticks the card may take to power up (default HZ)
+     * cmd0_delay:      ticks to wait after the reset (CMD0)
+     * deselect_idle:   keep the card deselected (CMD7) between transfers,
+     *                  for hosts sharing the bus lines with other devices
+     *                  (needs SDMMC_HOST_SHARED_BUS in the target config)
+     *
+     * A host without a 4-bit bus leaves SDMMC_BUS_WIDTH_4BIT out of
+     * bus_widths, and one without high speed sets bus_clock_hs to 0.
+     */
+    int acmd41_timeout;
+    int cmd0_delay;
+#ifdef SDMMC_HOST_SHARED_BUS
+    bool deselect_idle;
+#endif
 
     /* Set to true if the device is removable at runtime */
     bool is_removable;
@@ -261,6 +342,14 @@ struct sdmmc_host
 
     /* Card info probed from card */
     tCardInfo cardinfo;
+
+#ifdef SDMMC_HOST_WINDOW
+    /* The drive: window_count sectors of the card from window_start,
+     * clamped to the card once it is initialised. The whole card unless
+     * sdmmc_host_set_window() says otherwise. */
+    sector_t window_start;
+    sector_t window_count;
+#endif
 };
 
 /**
@@ -307,10 +396,29 @@ void sdmmc_host_init_medium_present(struct sdmmc_host *host, bool present) INIT_
  */
 void sdmmc_host_set_medium_present(struct sdmmc_host *host, bool present);
 
+#ifdef SDMMC_HOST_WINDOW
+/* A window to the end of the card */
+#define SDMMC_HOST_WINDOW_END   ((sector_t)-1)
+
 /**
- * Returns clock frequency in Hz for an `SDMMC_BUS_CLOCK_*` constant.
- * Returns zero if fed an invalid constant.
+ * \brief Make the drive `count` sectors of the card from `start`
+ * \param host              Host controller
+ * \param start             First sector of the card in the drive
+ * \param count             Sectors in the drive, SDMMC_HOST_WINDOW_END for
+ *                          the rest of the card, 0 for none
+ *
+ * For internal storage holding the original firmware (built with
+ * SDMMC_HOST_WINDOW in the target config): the drive is only the part of
+ * the card Rockbox may use, and only that part is seen over USB. The
+ * window is clamped to the card and kept when the card is initialised
+ * again. Call it from `sdmmc_host_target_init()`, after reading the card
+ * with the storage API if the window is found from what the card holds.
+ *
+ * \note Panics for a removable drive: the window is never worked out
+ *       again for another card.
  */
-size_t sdmmc_host_get_bus_freq(uint32_t clock);
+void sdmmc_host_set_window(struct sdmmc_host *host, sector_t start,
+                           sector_t count) INIT_ATTR;
+#endif
 
 #endif /* __SDMMC_HOST_H__ */

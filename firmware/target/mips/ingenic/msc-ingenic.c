@@ -132,8 +132,7 @@ void ingenic_msc_set_power_enabled(void *controller, bool enabled)
         REG_MSC_IFLAG(ctl->msc_nr) = 0xFFFFFFFFu;
 
         /* Set requested bus clock frequency */
-        msc_set_clock(ctl->msc_nr, ctl->src_clk_freq,
-                      sdmmc_host_get_bus_freq(ctl->bus_clock));
+        msc_set_clock(ctl->msc_nr, ctl->src_clk_freq, ctl->bus_freq);
 
         /* Set INIT bit and enable auto clock management */
         ctl->cmdat_def |= BM_MSC_CMDAT_INIT;
@@ -172,15 +171,14 @@ void ingenic_msc_set_bus_width(void *controller, uint32_t width)
     }
 }
 
-void ingenic_msc_set_bus_clock(void *controller, uint32_t clock)
+void ingenic_msc_set_bus_clock(void *controller, uint32_t freq)
 {
     struct ingenic_msc_controller *ctl = controller;
-    uint32_t bus_freq = sdmmc_host_get_bus_freq(clock);
 
-    ctl->bus_clock = clock;
+    ctl->bus_freq = freq;
 
     if (!msc_is_gated(ctl->msc_nr))
-        msc_set_clock(ctl->msc_nr, ctl->src_clk_freq, bus_freq);
+        msc_set_clock(ctl->msc_nr, ctl->src_clk_freq, freq);
 }
 
 int ingenic_msc_submit_command(void *controller,
