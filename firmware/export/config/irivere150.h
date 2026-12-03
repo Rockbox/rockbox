@@ -21,7 +21,6 @@
 #define HAVE_STORAGE_FLUSH
 #define SDMMC_NUM_DRIVES 1
 #define HAVE_FAT16SUPPORT
-#define STORAGE_NEEDS_ALIGN
 
 /* define this if you have a bitmap LCD display */
 #define HAVE_LCD_BITMAP
