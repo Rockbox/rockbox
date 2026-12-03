@@ -20,8 +20,6 @@
 #ifndef __ELF_H__
 #define __ELF_H__
 
-#include <stdint.h>
-
 /* Field offsets in the e_ident array */
 #define EI_MAG0         0
 #define EI_MAG1         1
@@ -78,6 +76,23 @@
  */
 #define PN_XNUM         0xFFFFu
 
+/* Values for p_type */
+#define PT_NULL         0
+#define PT_LOAD         1
+#define PT_DYNAMIC      2
+#define PT_INTERP       3
+#define PT_NOTE         4
+#define PT_SHLIB        5
+#define PT_PHDR         6
+
+/* Values for p_flags */
+#define PF_X            (1 << 0)  /* Segment is executable */
+#define PF_W            (1 << 1)  /* Segment is writable */
+#define PF_R            (1 << 2)  /* Segment is readable */
+
+#ifndef __ASSEMBLER__
+#include <stdint.h>
+
 /* ELF basic types */
 typedef uint32_t elf_addr_t;
 typedef uint32_t elf_off_t;
@@ -112,20 +127,6 @@ struct elf_header
     uint16_t    e_shstrndx;
 };
 
-/* Values for p_type */
-#define PT_NULL         0
-#define PT_LOAD         1
-#define PT_DYNAMIC      2
-#define PT_INTERP       3
-#define PT_NOTE         4
-#define PT_SHLIB        5
-#define PT_PHDR         6
-
-/* Values for p_flags */
-#define PF_X            (1 << 0)  /* Segment is executable */
-#define PF_W            (1 << 1)  /* Segment is writable */
-#define PF_R            (1 << 2)  /* Segment is readable */
-
 /* ELF 32-bit program header */
 struct elf32_phdr
 {
@@ -139,4 +140,5 @@ struct elf32_phdr
     uint32_t    p_align;
 };
 
+#endif /* !__ASSEMBLER__ */
 #endif /* __ELF_H__ */
