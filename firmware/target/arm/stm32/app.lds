@@ -1,4 +1,6 @@
+#define __ASSEMBLER__
 #include "cpu.h"
+#include "elf.h"
 
 ENTRY(crt0_start)
 OUTPUT_FORMAT(elf32-littlearm)
@@ -17,6 +19,8 @@ PHDRS
 {
     itcm PT_LOAD;
     sdram PT_LOAD;
+    dtcm_noinit PT_LOAD FLAGS(PF_R | PF_W | PF_NOINIT);
+    sram_axi_noinit PT_LOAD FLAGS(PF_R | PF_W | PF_NOINIT);
 }
 
 SECTIONS
@@ -37,12 +41,12 @@ SECTIONS
         stackbegin = .;
         . += 0x2000;
         stackend = .;
-    } > DTCM :NONE
+    } > DTCM :dtcm_noinit
 
     .framebuffer (NOLOAD) :
     {
         *(.framebuffer);
-    } > SRAM_AXI :NONE
+    } > SRAM_AXI :sram_axi_noinit
 
     .text :
     {
