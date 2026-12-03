@@ -24,6 +24,9 @@
 #include "panic.h"
 #include "sd.h"
 #include "sdmmc_host.h"
+#ifdef HAVE_HOTSWAP
+#include "sdmmc_poll.h"
+#endif
 #include "sd-atj213x.h"
 #include "gpio-atj213x.h"
 #include "dma-atj213x.h"
@@ -609,11 +612,19 @@ static const struct sdmmc_host_config sdc_config =
     .bus_clock_hs = SDMMC_BUS_CLOCK_HS,
     /* 64kB: the LCD waits for the pins at most one chunk */
     .max_nr_blocks = 128,
+#ifdef HAVE_HOTSWAP
+    .is_removable = true,
+#else
     .is_removable = false,
+#endif
     .deselect_idle = true,
 };
 
 static struct sdmmc_host sdc_host;
+#ifdef HAVE_HOTSWAP
+/* B22 raises no interrupt: polled every 300ms */
+static struct sdmmc_poll sdc_poll;
+#endif
 
 void sdmmc_host_target_init(void)
 {
@@ -623,4 +634,9 @@ void sdmmc_host_target_init(void)
     sdc.width = 1;
     sdc.freq = SDMMC_BUS_CLOCK_IDENT;
     sdmmc_host_init(&sdc_host, &sdc_config, &sdc_ops, NULL);
+#ifdef HAVE_HOTSWAP
+    sdmmc_host_init_medium_present(&sdc_host, atj213x_sd_card_present());
+    sdmmc_poll_init(&sdc_poll, &sdc_host, atj213x_sd_card_present);
+    sdmmc_poll_start(&sdc_poll);
+#endif
 }

@@ -25,6 +25,10 @@
 #define SDMMC_HOST_CMD23
 #define SDMMC_HOST_WIDE_BUS
 #define SDMMC_HOST_SHARED_BUS
+#ifndef BOOTLOADER
+/* the microSD card can be changed while running */
+#define HAVE_HOTSWAP
+#endif
 #define HAVE_FAT16SUPPORT
 
 /* define this if you have a bitmap LCD display */
