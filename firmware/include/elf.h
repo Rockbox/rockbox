@@ -89,6 +89,11 @@
 #define PF_X            (1 << 0)  /* Segment is executable */
 #define PF_W            (1 << 1)  /* Segment is writable */
 #define PF_R            (1 << 2)  /* Segment is readable */
+#define PF_MASKRWX      (PF_X | PF_W | PF_R)
+
+/* Rockbox-specific flags */
+#define PF_MASKOS       0x0FF00000
+#define PF_NOINIT       (1 << 20) /* Segment not initialized at load time */
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>

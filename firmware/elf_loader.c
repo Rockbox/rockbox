@@ -79,6 +79,10 @@ static int elf_validate_phdr(const struct elf_phdr *phdr,
     if (phdr->p_filesz > phdr->p_memsz)
         return ELF_ERR_INVALID_PHDR;
 
+    /* NOINIT segment cannot contain any initialized data */
+    if ((phdr->p_flags & PF_NOINIT) && phdr->p_filesz > 0)
+        return ELF_ERR_INVALID_PHDR;
+
     /* Ignore headers which occupy zero memory */
     if (phdr->p_memsz == 0)
         return 0;
@@ -90,7 +94,12 @@ static int elf_validate_phdr(const struct elf_phdr *phdr,
             phdr->p_vaddr  < entry->addr + entry->size &&
             phdr->p_memsz <= entry->size)
         {
-            if ((phdr->p_flags & entry->flags) != phdr->p_flags)
+            /* Check permission flags */
+            if ((phdr->p_flags & entry->flags & PF_MASKRWX) != (phdr->p_flags & PF_MASKRWX))
+                return ELF_ERR_MEM_INCOMPAT_FLAGS;
+
+            /* NOINIT memory can only hold NOINIT segments */
+            if ((entry->flags & PF_NOINIT) && !(phdr->p_flags & PF_NOINIT))
                 return ELF_ERR_MEM_INCOMPAT_FLAGS;
 
             return ELF_OK;
@@ -137,7 +146,7 @@ int elf_load(elf_read_callback_t read_cb,
         }
 
         /* Zero out any memory not backed by file data */
-        if (phdr.p_memsz > phdr.p_filesz)
+        if (phdr.p_memsz > phdr.p_filesz && !(phdr.p_flags & PF_NOINIT))
         {
             void *addr = (void *)phdr.p_vaddr + phdr.p_filesz;
             size_t size = phdr.p_memsz - phdr.p_filesz;
