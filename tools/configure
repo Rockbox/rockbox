@@ -2773,7 +2773,7 @@ fi
     plugins="yes"
     toolset=$ipodbitmaptools
     boottool="$rootdir/tools/scramble -creative=zvm -no-ciff"
-    bootoutput="rockbox.zvmboot"
+    bootoutput="bootloader.zenvisionm"
     # architecture, manufacturer and model for the target-tree build
     t_cpu="arm"
     t_manufacturer="tms320dm320"
@@ -2795,7 +2795,7 @@ fi
     plugins="yes"
     toolset=$ipodbitmaptools
     boottool="$rootdir/tools/scramble -creative=zvm60"
-    bootoutput="rockbox.zvm60boot"
+    bootoutput="bootloader.zenvisionm60"
     # architecture, manufacturer and model for the target-tree build
     t_cpu="arm"
     t_manufacturer="tms320dm320"
@@ -2817,7 +2817,7 @@ fi
     plugins=""
     toolset=$ipodbitmaptools
     boottool="$rootdir/tools/scramble -creative=zenvision"
-    bootoutput="rockbox.zvboot"
+    bootoutput="bootloader.zenvision"
     # architecture, manufacturer and model for the target-tree build
     t_cpu="arm"
     t_manufacturer="tms320dm320"
