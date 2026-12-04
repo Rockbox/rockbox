@@ -14450,7 +14450,7 @@
   <dest>
     *: "Druk op LINKS om te annuleren."
     android: "Druk op RECHTS om te annuleren."
-    hifietma*: "Druk op BACK om te annuleren."
+    hifietma*,zenvision: "Druk op BACK om te annuleren."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Druk op POWER om te annuleren."
     ihifi760,ihifi960: "Dubbeltik op RETURN om te annuleren."
     ihifi770,ihifi770c,ihifi800: "Druk op HOME om te annuleren."
