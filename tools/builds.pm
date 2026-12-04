@@ -330,7 +330,7 @@ $releasenotes="/wiki/ReleaseNotes400";
     },
     'zenvisionm30gb' => {
         name => 'Creative Zen Vision:M 30GB',
-        status => 1,
+        status => 2,
 	sim => 1,
     },
     'zenvisionm60gb' => {
