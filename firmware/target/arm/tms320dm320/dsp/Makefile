@@ -20,7 +20,7 @@ OBJS = arm.obj main.obj vectors.obj dma.obj
 ifeq ($(findstring -DCREATIVE_ZV,$(TARGET)), -DCREATIVE_ZV)
 OBJS += aic23.obj
 IMAGE = dsp-image-creativezvm.h
-# ZVM: let the sources see the target (arm.h defaults ZVM_ARM_PUSH on it).
+# ZVM: let the sources see the target (arm.h defaults ZVM_SDRAM_ENGINE on it).
 # Separate from CFLAGS so a command-line CFLAGS cannot drop it.
 ZVFLAGS = -dCREATIVE_ZVM
 else

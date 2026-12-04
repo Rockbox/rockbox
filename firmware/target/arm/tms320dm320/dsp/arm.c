@@ -49,8 +49,15 @@ interrupt void handle_int0(void) {
 
     waiting = 0;
 
-#ifdef ZVM_ARM_PUSH
-    /* ARM pre-filled data[]; INT0 only starts or stops the serial DMA. */
+#ifdef ZVM_SDRAM_ENGINE
+    /* INT0 pulls a half-buffer the ARM has filled, then starts or stops the
+     * serial DMA. A refill and a start or stop can arrive as one INT0, so
+     * both are always checked. */
+    if (eng_req)
+    {
+        eng_req = 0;
+        engine_pull();
+    }
     if (dma0_stopped == 0)
     {
         if (!(DMPREC & 0x01))

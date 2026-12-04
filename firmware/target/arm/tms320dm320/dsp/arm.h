@@ -22,11 +22,10 @@
 #ifndef ARM_H
 #define ARM_H
 
-/* The ARM writes PCM into data[]; the DSP's own SDRAM copy never completes on
- * this player. -dZVM_NO_ARM_PUSH restores the original DEMAC path. */
-#if defined(CREATIVE_ZVM) && !defined(ZVM_NO_ARM_PUSH) \
-    && !defined(ZVM_ARM_PUSH)
-#define ZVM_ARM_PUSH
+/* The Zen Vision:M reads samples from SDRAM with the transfer engine the
+ * original firmware uses instead of the DEMAC (see dma.c). */
+#ifdef CREATIVE_ZVM
+#define ZVM_SDRAM_ENGINE
 #endif
 #include "registers.h"
 

@@ -28,4 +28,9 @@ extern int waiting;
 
 extern volatile unsigned short dma0_stopped;
 
+#ifdef ZVM_SDRAM_ENGINE
+extern volatile unsigned short eng_req;
+void engine_pull(void);
+#endif
+
 #endif

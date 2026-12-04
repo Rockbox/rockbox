@@ -19,28 +19,10 @@
  ****************************************************************************/
 
 /*
- * Audio output path on the Zen Vision:M
- * -------------------------------------
- * Codec control is ARM-side: firmware/drivers/audio/tlv320.c talks to the
- * TLV320AIC23B over I2C (address 0x1A, see the CREATIVE_ZVx branch there) and
- * puts it in 32-bit DSP format rather than 16-bit I2S.
- *
- * Sample delivery is DSP-side: the C5409 pulls PCM out of SDRAM over its own
- * DMA and clocks it to the codec through the McBSP configured by
- * target/arm/tms320dm320/dsp/aic23.c -- whose 32-bit word length matches the
- * DAIF_IWL_32 | DAIF_FOR_DSP the ARM programs. The two halves were clearly
- * written against each other; they were simply never connected.
- *
- * This file is the missing connection. It was previously a set of empty stubs
- * with "// dsp_init();" left as a note. Note that dsp_init() does not exist
- * and never did -- the real bring-up sequence is dsp_reset() / dsp_load() /
- * dsp_wake(), so uncommenting that line would not even have compiled.
- *
- * Modelled on mrobe-500 rather than sansa-connect: sansa-connect additionally
- * calls dma_request_channel(), which lives in dma-dm320.c, and that file is
- * inside #ifdef SANSA_CONNECT in firmware/SOURCES -- it is not built here.
- *
- * NOT YET VERIFIED ON HARDWARE. See the note about dsp-image.h at the bottom.
+ * Audio output on the Zen Vision:M. The ARM sets up the TLV320AIC23B codec
+ * over I2C (drivers/audio/tlv320.c) and the DSP (C5409) clocks the samples
+ * to it through its McBSP (dsp/aic23.c), in 32-bit DSP format. This file
+ * starts the DSP and feeds it the samples: see the comment above eng_fill().
  */
 
 #include "system.h"
@@ -55,24 +37,17 @@
 #include "dsp/ipc.h"
 #include "pcm-internal.h"
 #include "pcm_sink.h"
-
-/* Held globally so the DSPHINT handler can hand the current buffer straight
- * back to the PCM layer. */
-static const void *start;
+#include <string.h>
 
 static void sink_dma_init(void)
 {
     /* ZVM-specific clocking: the codec master clock leaves the DM320 on
      * CLKOUT1A / GIO25, not CLKOUT0 / GIO16 as on the other DM320 targets.
      * This part was already correct and is kept as-is. */
-#ifndef BOOTLOADER
     /* As in the original firmware: O1DIV = 1 for 32/44.1/48/96 kHz and 3
      * only for the quarter rates (8-12 kHz), with codec SRC = 0x22
      * (SR 1000, BOSR 1 = 384 fs) for 44.1 kHz. */
     IO_CLK_O1DIV = 1;
-#else
-    IO_CLK_O1DIV = 3;
-#endif
     /* Set GIO25 to CLKOUT1A */
     IO_GIO_FSEL2 |= 3;
     sleep(5);
@@ -100,17 +75,11 @@ static void sink_dma_init(void)
      * IMGBUF in its LCD code. Turn it on for good. */
     bitset16(&IO_CLK_MOD1, CLK_MOD1_IMGBUF);
 
-    /* Main firmware: leave the SDRAM DMA selector as Creative's firmware left
-     * it (0x0414 = channel 1 DSP with 8-burst, channel 3 SIF). The settings
-     * the other DM320 targets use leave the DSP's first SDRAM copy stalled
-     * here. The disk driver (dma-creativezvm.c) must therefore only touch
-     * channels 1 and 3: it used to rewrite the whole register on every sector
-     * transfer, which took channel 1 and left the DSP with no channel at all.
-     * The bootloader keeps channel 2 for the DSP. */
-#ifdef BOOTLOADER
-    IO_SDRAM_SDDMASEL = (IO_SDRAM_SDDMASEL & 0xFC1F) | (4 << 5) | (0 << 8);
-#endif
-
+    /* Leave the SDRAM DMA selector as Creative's firmware left it (0x0414 =
+     * channel 1 DSP with 8-burst, channel 3 SIF). The settings the other
+     * DM320 targets use leave the DSP's first SDRAM copy stalled here. The
+     * disk driver (dma-creativezvm.c) must therefore only touch channels 1
+     * and 3. */
     IO_DSPC_HPIB_CONTROL = 1 << 10 | 1 << 9 | 1 << 8 | 1 << 7
                            | 1 << 3 | 1 << 0;
 
@@ -136,109 +105,93 @@ static void sink_set_freq(uint16_t freq)
     audiohw_set_frequency(freq);
 }
 
-/* Note that size is limited to the range of a short, because of how the DSP
- * side stores it. */
-#ifndef BOOTLOADER
-/* the DSP's own SDRAM copy (DEMAC) never completes on this
- * player, so the ARM writes samples straight into the DSP's
- * playback buffer (data[], 0x1000 words, two halves) over the HPIB. The DSP
- * asks for each half as its serial DMA frees it.
- * The copy runs inside the FIQ (about 2048 HPIB writes per 23 ms half). */
+/* The DSP's DEMAC never completes a copy on this player, so the DSP reads the
+ * samples with the original firmware's SDRAM transfer engine instead
+ * (dsp/dma.c, engine_pull()). Its playback buffer (data[], 0x1000 words) has
+ * two halves; as its serial DMA frees one, the DSP asks for it (MSG_REFILL),
+ * the FIQ copies the next samples into an SDRAM buffer of its own (the PCM
+ * chunks have any size and alignment) and the DSP pulls that buffer. */
 #define ZVM_DSP_BUF_WORDS 0x1000
-static const unsigned short *push_src;
-static size_t push_words;
-/* glitch counters for the debug page. same_half = the DSP asked for the
- * same half twice in a row (a half-buffer interrupt was missed -> a 23 ms
- * repeat); silence = the PCM layer had no data (underrun / end of stream). */
-static volatile bool push_playing;
+static const unsigned short *fill_src;
+static size_t fill_words;
+static volatile bool fill_playing;
 static int pcm_lock_n;   /* pcm_play_lock() nesting */
+static unsigned short eng_buf[2][ZVM_DSP_BUF_WORDS / 2]
+    __attribute__((aligned(32)));
 
-static void push_fill(unsigned short dsp_addr, unsigned int words)
+static void eng_fill(unsigned short *d, unsigned int words)
 {
-    volatile unsigned short *d = &DSP_(dsp_addr);
     while (words)
     {
         unsigned int n;
-        if (!push_words)
+        if (!fill_words)
         {
             const void *s;
             size_t sz;
             if (!pcm_play_dma_complete_callback(PCM_DMAST_OK, &s, &sz))
             {
-                while (words--) *d++ = 0;     /* stream ended: silence */
+                memset(d, 0, words * 2);     /* stream ended: silence */
                 return;
             }
-            push_src = s;
-            push_words = sz / 2;
+            fill_src = s;
+            fill_words = sz / 2;
             pcm_play_dma_status_callback(PCM_DMAST_STARTED);
         }
-        n = MIN(words, push_words);
+        n = MIN(words, fill_words);
+        memcpy(d, fill_src, n * 2);
+        d += n;
+        fill_src += n;
         words -= n;
-        push_words -= n;
-        while (n--) *d++ = *push_src++;
+        fill_words -= n;
     }
 }
-#endif
+
+static void eng_refill(unsigned short half)
+{
+    unsigned short *buf = eng_buf[half ? 1 : 0];
+    unsigned long off;
+
+    eng_fill(buf, ZVM_DSP_BUF_WORDS / 2);
+    commit_dcache_range(buf, sizeof(eng_buf[0]));
+    off = ((unsigned long)buf - CONFIG_SDRAM_START) >> 1;
+    DSP_(_eng_addrh) = off >> 16;
+    DSP_(_eng_addrl) = off & 0xffff;
+    DSP_(_eng_half) = half;
+    DSP_(_eng_req) = 1;
+    dsp_wake();
+}
 
 static void sink_dma_start(const void *addr, size_t size)
 {
-#ifndef BOOTLOADER
     unsigned int i;
-    start = addr;
-    push_src = addr;
-    push_words = size / 2;
+    fill_src = addr;
+    fill_words = size / 2;
     /* start on silence; the first half-buffer request brings real samples */
     for (i = 0; i < ZVM_DSP_BUF_WORDS; i++)
         DSP_(_data + i) = 0;
     DSP_(_dma0_stopped) = 0;
-    push_playing = true;
+    fill_playing = true;
     if (pcm_lock_n == 0)    /* else pcm_play_unlock() unmasks it */
         bitset16(&IO_INTC_EINT0, INTR_EINT0_IMGBUF);
-    dsp_wake();
-    return;
-#endif
-
-    unsigned long sdem_addr = (unsigned long)addr - CONFIG_SDRAM_START;
-
-    start = addr;
-
-    /* Make sure the samples are actually in SDRAM before the DSP's DMA goes
-     * looking for them. */
-    commit_dcache_range(addr, size);
-
-    DSP_(_sdem_addrl) = sdem_addr & 0xffff;
-    DSP_(_sdem_addrh) = sdem_addr >> 16;
-    DSP_(_sdem_dsp_size) = size;
-    DSP_(_dma0_stopped) = 0;
-
     dsp_wake();
 }
 
 static void sink_dma_stop(void)
 {
-#ifndef BOOTLOADER
     /* no more refills once stopped (shutdown during playback panicked:
      * the FIQ kept feeding a PCM layer that was going away) */
-    push_playing = false;
+    fill_playing = false;
     {
         int old = disable_interrupt_save(IRQ_FIQ_STATUS);
         bitclr16(&IO_INTC_EINT0, INTR_EINT0_IMGBUF);
         restore_interrupt(old);
     }
-#endif
     DSP_(_dma0_stopped) = 1;
     dsp_wake();
 }
 
-/* Left empty deliberately, matching mrobe-500 and sansa-connect. Both ship
- * empty locks and both play audio, so this is the known-acceptable behaviour
- * on this platform rather than an oversight. It is still theoretically racy
- * against the DSPHINT FIQ; if buffer-swap glitches show up under load, masking
- * INTR_EINT0_IMGBUF here (with a nesting count) is the fix. */
-#ifndef BOOTLOADER
 /* The DSPHINT FIQ hands out a new buffer every ~23 ms, so mask it while the
  * PCM core swaps buffers (otherwise a track skip can panic). */
-
 static void sink_lock(void)
 {
     if (pcm_lock_n++ == 0)
@@ -251,26 +204,13 @@ static void sink_lock(void)
 
 static void sink_unlock(void)
 {
-    if (--pcm_lock_n == 0
-#ifndef BOOTLOADER
-        && push_playing
-#endif
-       )
+    if (--pcm_lock_n == 0 && fill_playing)
     {
         int old = disable_interrupt_save(IRQ_FIQ_STATUS);
         bitset16(&IO_INTC_EINT0, INTR_EINT0_IMGBUF);
         restore_interrupt(old);
     }
 }
-#else
-static void sink_lock(void)
-{
-}
-
-static void sink_unlock(void)
-{
-}
-#endif
 
 /* Only used when debugging */
 static char buffer[80];
@@ -279,7 +219,6 @@ void DSPHINT(void) __attribute__ ((section(".icode")));
 void DSPHINT(void)
 {
     unsigned int i;
-    size_t size;
 
     IO_INTC_FIQ0 = INTR_IRQ0_IMGBUF;
 
@@ -296,31 +235,9 @@ void DSPHINT(void)
         break;
 
     case MSG_REFILL:
-#ifndef BOOTLOADER
-        if (push_playing)
-        {
-            unsigned short half = dsp_message.payload.refill.topbottom;
-            push_fill(_data + half, ZVM_DSP_BUF_WORDS / 2);
-        }
+        if (fill_playing)
+            eng_refill(dsp_message.payload.refill.topbottom);
         return;   /* the DSP does not wait for a reply */
-#endif
-        /* Buffer empty. Try to get more. */
-        if (pcm_play_dma_complete_callback(PCM_DMAST_OK, &start, &size))
-        {
-            unsigned long sdem_addr =
-                (unsigned long)start - CONFIG_SDRAM_START;
-
-            /* Flush any pending cache writes */
-            commit_dcache_range(start, size);
-
-            DSP_(_sdem_addrl) = sdem_addr & 0xffff;
-            DSP_(_sdem_addrh) = sdem_addr >> 16;
-            DSP_(_sdem_dsp_size) = size;
-
-            pcm_play_dma_status_callback(PCM_DMAST_STARTED);
-        }
-
-        break;
 
     default:
         DEBUGF("DSP: unknown msg 0x%04x", dsp_message.msg);
@@ -330,29 +247,6 @@ void DSPHINT(void)
     /* Re-activate the channel */
     dsp_wake();
 }
-
-/*
- * REMAINING DEPENDENCY: dsp/dsp-image.h
- *
- * dsp_load() above loads a pre-built C5409 image that is checked into the tree
- * as a generated blob. Only one variant is checked in, and dsp/Makefile picks
- * the codec driver at build time:
- *
- *     ifeq ($(findstring -DCREATIVE_ZV,$(TARGET)), -DCREATIVE_ZV)
- *     OBJS += aic23.obj
- *     else
- *     OBJS += tsc2100.obj
- *     endif
- *
- * The in-tree image is used by mrobe-500 and sansa-connect, so it is almost
- * certainly the tsc2100 build -- i.e. it configures the DSP's McBSP for the
- * wrong codec. Expect silence or noise until dsp-image.h is regenerated with
- * aic23.obj, which needs TI's proprietary C5000 tools (cl500 / lnk500) as the
- * Makefile's CC/LD; GCC cannot target the C54x.
- *
- * So: this file is necessary but not sufficient. Wiring first, image second.
- */
-
 
 struct pcm_sink builtin_pcm_sink = {
     .caps = {

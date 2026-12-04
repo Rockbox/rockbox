@@ -1358,7 +1358,9 @@ target/arm/tms320dm320/creative-zvm/piezo-creativezvm.c
 #endif
 target/arm/tms320dm320/creative-zvm/dma-creativezvm.c
 target/arm/tms320dm320/creative-zvm/lcd-creativezvm.c
+#ifndef BOOTLOADER
 target/arm/tms320dm320/creative-zvm/pcm-creativezvm.c
+#endif
 target/arm/tms320dm320/creative-zvm/pic-creativezvm.c
 target/arm/tms320dm320/creative-zvm/power-creativezvm.c
 target/arm/tms320dm320/creative-zvm/powermgmt-creativezvm.c

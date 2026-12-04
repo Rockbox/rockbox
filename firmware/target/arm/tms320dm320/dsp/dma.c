@@ -32,7 +32,7 @@
 #pragma DATA_SECTION (data, ".dma")
 
 /* This is the "data" buffer on the DSP side used for SARAM to McBSP (IIS) */
-#ifdef ZVM_ARM_PUSH
+#ifdef ZVM_SDRAM_ENGINE
 /* global so the ARM gets its address (_data) in the image header */
 signed short            data[DSP_BUFFER_SIZE];
 #else
@@ -73,10 +73,13 @@ volatile short waiting;
  *  buffer sizes are needed the code on the ARM side needs to be changed to 
  *  update a full long.
  */
-#ifdef ZVM_ARM_PUSH
-/* the DEMAC (SDRAM->SARAM copy) never completes on this player
- *, so the ARM writes the samples into data[] itself over the HPIB.
- * Here we only ask it to fill the half-buffer the McBSP DMA just released. */
+#ifdef ZVM_SDRAM_ENGINE
+/* The DEMAC (I/O ports 0x8000-0x8007) never completes a copy on this player,
+ * and the original firmware's DSP code does not use it. Samples come from
+ * SDRAM through the transfer engine that code does use (I/O ports 0-A), into
+ * a window at data 0xC000, from where they are copied into data[].
+ * rebuffer() asks the ARM for the half-buffer the McBSP DMA just released; the
+ * ARM fills an SDRAM buffer, sets eng_* and raises INT0 (engine_pull()). */
 void rebuffer(void)
 {
     if (dma0_stopped)
@@ -89,6 +92,76 @@ void rebuffer(void)
     status.payload.refill.topbottom = dma0_unlocked;   /* word offset in
                                                         * data[] */
     int_arm();
+}
+
+ioport unsigned short port0;
+ioport unsigned short port1;
+ioport unsigned short port2;
+ioport unsigned short port3;
+ioport unsigned short port4;
+ioport unsigned short port5;
+ioport unsigned short port6;
+ioport unsigned short port7;
+ioport unsigned short port8;
+ioport unsigned short port9;
+ioport unsigned short portA;
+
+#define ENG_CHUNK 256                       /* words per engine transfer */
+
+volatile unsigned short eng_req;            /* set by the ARM: pull a half */
+volatile unsigned short eng_half;           /* word offset in data[] */
+volatile unsigned short eng_addrh;          /* source, in 16-bit words */
+volatile unsigned short eng_addrl;          /* from the start of SDRAM */
+
+/* the low 4 bits of ports 9:8 open (3) and close (0) the window */
+static void eng_window(unsigned short field)
+{
+    unsigned long v = ((unsigned long)port9 << 16) | port8;
+    v = (v & 0xFFFFFFF0UL) | field;
+    port8 = (unsigned short)v;
+    port9 = (unsigned short)(v >> 16);
+}
+
+/* Copy one half-buffer from SDRAM into data[], ENG_CHUNK words at a time:
+ * open the window, set source, length and count (ports 0-6), start
+ * (port 7 bits 0-1), wait for port 7 bit 1 to clear, close the window, copy
+ * the window out. The same order as the original firmware's DSP code. */
+void engine_pull(void)
+{
+    volatile unsigned short *win = (volatile unsigned short *)0xC000;
+    signed short *dst = data + eng_half;
+    unsigned long a = ((unsigned long)eng_addrh << 16) | eng_addrl;
+    unsigned short s8 = port8, s9 = port9, sa = portA;
+    unsigned short k, n;
+
+    port8 = 0x1000;
+    port9 = 0;
+    portA = 0;
+    for (k = 0; k < DSP_BUFFER_SIZE / 2; k += ENG_CHUNK, a += ENG_CHUNK)
+    {
+        eng_window(3);
+        port0 = (unsigned short)(a >> 16);
+        port1 = (unsigned short)a;
+        port2 = ENG_CHUNK;
+        port3 = 0;
+        port4 = ENG_CHUNK;
+        port5 = ENG_CHUNK;
+        port6 = 1;
+        port7 = port7 | 3;
+        asm("        NOP");
+        asm("        NOP");
+        asm("        NOP");
+        /* a chunk takes far less; the limit only keeps a stuck engine from
+         * stopping playback for good */
+        for (n = 0; n < 60000 && (port7 & 2); n++)
+            ;
+        eng_window(0);
+        for (n = 0; n < ENG_CHUNK; n++)
+            dst[k + n] = win[n];
+    }
+    port8 = s8;
+    port9 = s9;
+    portA = sa;
 }
 #else
 void rebuffer(void)
@@ -176,7 +249,7 @@ void rebuffer(void)
 #endif
     }
 }
-#endif /* ZVM_ARM_PUSH */
+#endif /* ZVM_SDRAM_ENGINE */
 
 /* This interupt handler is for the SARAM (on DSP) to McBSP IIS DMA transfer.
  * It interupts at 1/2 empty and empty so that we can start filling a new buffer
