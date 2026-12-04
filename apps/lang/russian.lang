@@ -14376,7 +14376,7 @@
   user: core
   <source>
     *: "Press LEFT to cancel."
-    android,hifietma*,zenvisionm*: "Press BACK to cancel."
+    android,hifietma*,zenvision: "Press BACK to cancel."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Press POWER to cancel."
     ihifi760,ihifi960: "Double tap RETURN to cancel."
     ihifi770,ihifi770c,ihifi800: "Press HOME to cancel."
@@ -14391,7 +14391,7 @@
   </source>
   <dest>
     *: "Нажмите ВЛЕВО для отмены."
-    android,hifietma*,zenvisionm*: "Нажмите НАЗАД для отмены."
+    android,hifietma*,zenvision: "Нажмите НАЗАД для отмены."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Нажмите ВКЛ. для отмены."
     ihifi760,ihifi960: "Дважды нажмите ВОЗВРАТ для отмены."
     ihifi770,ihifi770c,ihifi800: "Нажмите ДОМОЙ для отмены."
@@ -14406,7 +14406,7 @@
   </dest>
   <voice>
     *: "Нажмите кнопку Влево для отмены."
-    android,hifietma*,zenvisionm*: "Нажмите кнопку Назад для отмены."
+    android,hifietma*,zenvision: "Нажмите кнопку Назад для отмены."
     cowond2,creativezenxfi2,ibassodx50,ibassodx90,mrobe500,ondavx747: "Нажмите кнопку включения для отмены."
     ihifi760,ihifi960: "Дважды нажмите кнопку Назад для отмены."
     ihifi770,ihifi770c,ihifi800: "Нажмите кнопку Домой для отмены."
