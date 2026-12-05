@@ -28,7 +28,7 @@ preprocess = $(shell $(CC) $(PPCFLAGS) $(2) -E -P -x c -include config.h $(1) | 
 		grep -v "^$(_hash_)" | grep -v "^ *$$" | \
 		sed -e 's:^..*:$(dir $(1))&:')
 
-preprocess2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -E -P -x c -include config.h $(1) -o $(2)
+preprocess2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -E -P -x c -include config.h $(1) -o $(2) $(DEPFLAGS) -MT "$(2)"
 
 asmdefs2file = $(SILENT)$(CC) $(PPCFLAGS) $(3) -MMD -MP -MF $(2).d -MT $(2) -S -x c -o - -include config.h $(1) | \
 	perl -ne 'if(/^_?AD_(\w+):$$/){$$var=$$1}else{/^\W\.(?:word|long)\W(.*)$$/ && $$var && print "\#define $$var $$1\n";$$var=0}' > $(2)

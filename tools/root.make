@@ -241,9 +241,11 @@ endif
 ASMDEFS_HDR := $(call full_path_subst,$(ROOTDIR)/%.c,$(BUILDDIR)/%.h,$(ASMDEFS_SRC))
 GENERATED_HEADERS += $(ASMDEFS_HDR)
 
-DEP_OBJ := $(filter %.c %.S,$(SRC) $(OTHER_SRC))
+DEP_OBJ := $(filter %.c %.S %.lds,$(SRC) $(OTHER_SRC))
 DEP_OBJ := $(call full_path_subst,$(ROOTDIR)/%,$(BUILDDIR)/%,$(DEP_OBJ:.c=.o))
 DEP_OBJ := $(DEP_OBJ:.S=.o)
+DEP_OBJ := $(DEP_OBJ:.lds=.link)
+
 # config.o is a prerequisite of sysfont.h, so it can't also wait for it.
 DEP_OBJ := $(filter-out $(BUILDDIR)/firmware/common/config.o,$(DEP_OBJ))
 
