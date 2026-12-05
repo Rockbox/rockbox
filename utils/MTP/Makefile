@@ -13,5 +13,10 @@ $(OUTPUT): sendfirm.c
 $(OUTPUT).exe: sendfirm_win.c
 	i686-w64-mingw32-gcc $(CFLAGS) -o $(OUTPUT).exe sendfirm_win.c MTP_DLL.dll
 
+# Zen Vision:M flasher for Windows, through the system's own MTP driver
+zvmflash_win.exe: zvmflash_win.c
+	x86_64-w64-mingw32-gcc $(CFLAGS) -o zvmflash_win.exe zvmflash_win.c \
+		-lole32 -loleaut32 -luuid -lbcrypt
+
 clean:
-	rm -f $(OUTPUT) $(OUTPUT).exe
+	rm -f $(OUTPUT) $(OUTPUT).exe zvmflash_win.exe
