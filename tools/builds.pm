@@ -178,6 +178,10 @@ $releasenotes="/wiki/ReleaseNotes400";
         name => 'iPod 6th gen (Classic)',
         status => 3,
     },
+    'irivere150' => {
+        name => 'iriver E150',
+        status => 2,
+    },
     'iriverh10' => {
         name => 'iriver H10 20GB',
         status => 3,
