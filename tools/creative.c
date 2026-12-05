@@ -154,9 +154,10 @@ extern unsigned int le2int(unsigned char* buf);
 
 
 static int make_ciff_file(const unsigned char *inbuf, unsigned int length,
-                          unsigned char *outbuf, int device)
+                          unsigned char *outbuf, int device, const char *name)
 {
     unsigned char key[20];
+    unsigned int i;
     memcpy(outbuf, "FFIC", 4);
     /*
      * FFIC size field = offset of the trailing NULL block, minus 8.
@@ -180,9 +181,9 @@ static int make_ciff_file(const unsigned char *inbuf, unsigned int length,
            96 - devices[device].cinf_size);
     memcpy(&outbuf[0x70], "ATAD", 4);
     int2le(length+32, &outbuf[0x74]);
-    memcpy(&outbuf[0x78], "H\0j\0u\0k\0e\0b\0o\0x\0\x32\0.\0j\0r\0m",
-           25); /*Unicode encoded*/
-    memset(&outbuf[0x78+25], 0, 32);
+    memset(&outbuf[0x78], 0, 32);
+    for (i = 0; name[i] && i < 15; i++)     /* UTF-16LE, NUL-padded */
+        outbuf[0x78 + 2*i] = name[i];
     memcpy(&outbuf[0x98], inbuf, length);
     memcpy(&outbuf[0x98+length], "LLUN", 4);
     int2le(20, &outbuf[0x98+length+4]);
@@ -307,7 +308,8 @@ static int make_jrm_file(unsigned char *inbuf, unsigned char *outbuf,
     return 0xC+length;
 }
 
-int zvm_encode(const char *iname, const char *oname, int device, bool enable_ciff)
+int zvm_encode(const char *iname, const char *oname, int device,
+               const char *ciff_name)
 {
     size_t len;
     int length;
@@ -356,7 +358,7 @@ int zvm_encode(const char *iname, const char *oname, int device, bool enable_cif
         printf("Error in making JRM file!\n");
         return -1;
     }
-    if(enable_ciff)
+    if(ciff_name)
     {
         buf = (unsigned char*)malloc(length+0x200);
         if ( !buf )
@@ -366,7 +368,7 @@ int zvm_encode(const char *iname, const char *oname, int device, bool enable_cif
             return -1;
         }
         memset(buf, 0, length+0x200);
-        length = make_ciff_file(outbuf, length, buf, device);
+        length = make_ciff_file(outbuf, length, buf, device, ciff_name);
         free(outbuf);
     }
     else

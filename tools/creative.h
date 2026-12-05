@@ -39,6 +39,9 @@ struct device_info
     const char* null;
 };
 
-int zvm_encode(const char *iname, const char *oname, int device, bool enable_ciff);
+/* ciff_name: name of the CIFF data block (e.g. "Hjukebox2.jrm"), or NULL for
+ * a plain EDOC file without the CIFF wrapper. */
+int zvm_encode(const char *iname, const char *oname, int device,
+               const char *ciff_name);
 
 #endif /*CREATIVE_H_*/
