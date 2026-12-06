@@ -81,9 +81,35 @@ typedef uint8_t jpeg_pix_t;
    JPEG_DECODE_OVERHEAD is sized to hold it at 1/4. 1/2 takes 3 to 4 times
    the memory per pixel, but is only wanted for images about half as wide
    (where 1/4 would still be scaled up), so it shares that buffer, which
-   holds it up to about half this size. */
+   holds it up to about half this size.
+   The buffer is only needed while album art is decoded, but must be free
+   in the audio buffer then, and up to that much is left unfilled when
+   buffering stops, so it follows the RAM size: 1/4 and 1/2 are needed for
+   larger images with the larger album art of players with more RAM. 2 MB
+   players keep the 38 KB of before: 432 is the largest size whose
+   coefficients at 1/4 fit in it.
+
+     RAM        buffer   1/4 up to   1/2 up to
+     2 MB        38 KB      432         240
+     < 16 MB    190 KB     1000         560
+     < 32 MB    270 KB     1200         680
+     32 MB+     480 KB     1600         910
+     unknown     70 KB      600         340
+
+   1/2 is for square 4:2:0 images; 4:2:2 and 4:4:4 reach a little further.
+   RGB takes twice the memory of YCbCr, so it falls back sooner. */
 #ifndef JPEG_PROG_COEF_MAX
-#define JPEG_PROG_COEF_MAX 600 /* about 70 KB; 1/2 to about 340 */
+#if !defined(MEMORYSIZE)
+#define JPEG_PROG_COEF_MAX 600
+#elif MEMORYSIZE <= 2
+#define JPEG_PROG_COEF_MAX 432
+#elif MEMORYSIZE < 16
+#define JPEG_PROG_COEF_MAX 1000
+#elif MEMORYSIZE < 32
+#define JPEG_PROG_COEF_MAX 1200
+#else
+#define JPEG_PROG_COEF_MAX 1600
+#endif
 #endif
 #define PROG_COEFS_OK(p_jpeg) (JPEG_PROG_COEF_MAX \
     && (p_jpeg)->x_size <= JPEG_PROG_COEF_MAX \
