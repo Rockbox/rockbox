@@ -775,6 +775,8 @@ static void usb_dw_epstart(int epnum, enum usb_dw_epdir epdir,
 static int usb_dw_transfer(int epnum, enum usb_dw_epdir epdir,
                            void* buf, uint32_t size)
 {
+    if (epnum < 0 || epnum >= USB_NUM_ENDPOINTS || (size && !buf))
+        return -1;
     struct usb_dw_ep* dw_ep = usb_dw_get_ep(epnum, epdir);
 
     if (!dw_ep->active)
@@ -1510,6 +1512,8 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length)
 {
+    if (length < 0)
+        return -1;
     int rc;
 
     usb_dw_target_disable_irq();
@@ -1520,6 +1524,8 @@ int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length)
 
 int usb_drv_send_nonblocking(int endpoint, void *ptr, int length)
 {
+    if (length < 0)
+        return -1;
     int rc;
 
     usb_dw_target_disable_irq();
