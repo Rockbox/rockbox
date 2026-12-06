@@ -1492,9 +1492,8 @@ void usb_drv_ep_init(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 
     usb_dw_target_disable_irq();
     usb_dw_configure_ep(ctx, epnum, epdir, type, mps);
-    usb_dw_target_enable_irq();
-
     dw_ep->active = true;
+    usb_dw_target_enable_irq();
 }
 
 void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
@@ -1505,9 +1504,8 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep)
 
     usb_dw_target_disable_irq();
     usb_dw_unconfigure_ep(EP_NUM(ep), epdir);
-    usb_dw_target_enable_irq();
-
     dw_ep->active = false;
+    usb_dw_target_enable_irq();
 }
 
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length)
