@@ -40,7 +40,8 @@
 
 struct usb_class_driver_ep_allocation usb_iap_ep_allocs[2] = {
     /* uac input */
-    {.type = USB_ENDPOINT_XFER_ISOC, .dir = DIR_IN, .optional = false, .mps = 1024},
+    {.type = USB_ENDPOINT_XFER_ISOC, .dir = DIR_IN, .optional = false,
+     .mps = AS_PACKET_SIZE},
     /* hid input */
     {.type = USB_ENDPOINT_XFER_INT, .dir = DIR_IN, .optional = false, .mps = 64},
 };
