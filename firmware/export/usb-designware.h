@@ -35,61 +35,61 @@
 #define DWC_GOTGCTL         (*((REG32_PTR_T)(OTGBASE + 0x00)))
 #define DWC_GOTGINT         (*((REG32_PTR_T)(OTGBASE + 0x04)))
 #define DWC_GAHBCFG         (*((REG32_PTR_T)(OTGBASE + 0x08)))
-    #define PTXFELVL        (1<<8)
-    #define TXFELVL         (1<<7)
-    #define DMAEN           (1<<5)
+    #define PTXFELVL        (1u<<8)
+    #define TXFELVL         (1u<<7)
+    #define DMAEN           (1u<<5)
     #define HBSTLEN(x)      ((x)<<1)
         #define HBSTLEN_SINGLE    0
         #define HBSTLEN_INCR      1
         #define HBSTLEN_INCR4     3
         #define HBSTLEN_INCR8     5
         #define HBSTLEN_INCR16    7
-    #define GINT            (1<<0)
+    #define GINT            (1u<<0)
 
 #define DWC_GUSBCFG         (*((REG32_PTR_T)(OTGBASE + 0x0c)))
-    #define FDMOD           (1<<30)
+    #define FDMOD           (1u<<30)
     #define TRDT(x)         ((x)<<10)
-    #define DDRSEL          (1<<7)
-    #define PHSEL           (1<<6)
-    #define FSINTF          (1<<5)
-    #define ULPI_UTMI_SEL   (1<<4)
-    #define PHYIF16         (1<<3)
+    #define DDRSEL          (1u<<7)
+    #define PHSEL           (1u<<6)
+    #define FSINTF          (1u<<5)
+    #define ULPI_UTMI_SEL   (1u<<4)
+    #define PHYIF16         (1u<<3)
 
 #define DWC_GRSTCTL         (*((REG32_PTR_T)(OTGBASE + 0x10)))
-    #define AHBIDL          (1<<31)
+    #define AHBIDL          (1u<<31)
     #define TXFNUM(x)       ((x)<<6)
-    #define TXFFLSH         (1<<5)
-    #define RXFFLSH         (1<<4)
-    #define CSRST           (1<<0)
+    #define TXFFLSH         (1u<<5)
+    #define RXFFLSH         (1u<<4)
+    #define CSRST           (1u<<0)
 
 #define DWC_GINTSTS         (*((REG32_PTR_T)(OTGBASE + 0x14)))
-    #define WKUINT          (1<<31)
-    #define SRQINT          (1<<30)
-    #define DISCINT         (1<<29)
-    #define CIDSCHG         (1<<28)
-    #define PTXFE           (1<<26)
-    #define HCINT           (1<<25)
-    #define HPRTINT         (1<<24)
-    #define FETSUSP         (1<<22)
-    #define IPXFR           (1<<21)
-    #define IISOIXFR        (1<<20)
-    #define OEPINT          (1<<19)
-    #define IEPINT          (1<<18)
-    #define EPMIS           (1<<17)
-    #define EOPF            (1<<15)
-    #define ISOODPR         (1<<14)
-    #define ENUMDNE         (1<<13)
-    #define USBRST          (1<<12)
-    #define USBSUSP         (1<<11)
-    #define ESUSP           (1<<10)
-    #define GOUTNAKEFF      (1<<7)
-    #define GINAKEFF        (1<<6)
-    #define NPTXFE          (1<<5)
-    #define RXFLVL          (1<<4)
-    #define SOF             (1<<3)
-    #define OTGINT          (1<<2)
-    #define MMIS            (1<<1)
-    #define CMOD            (1<<0)
+    #define WKUINT          (1u<<31)
+    #define SRQINT          (1u<<30)
+    #define DISCINT         (1u<<29)
+    #define CIDSCHG         (1u<<28)
+    #define PTXFE           (1u<<26)
+    #define HCINT           (1u<<25)
+    #define HPRTINT         (1u<<24)
+    #define FETSUSP         (1u<<22)
+    #define IPXFR           (1u<<21)
+    #define IISOIXFR        (1u<<20)
+    #define OEPINT          (1u<<19)
+    #define IEPINT          (1u<<18)
+    #define EPMIS           (1u<<17)
+    #define EOPF            (1u<<15)
+    #define ISOODPR         (1u<<14)
+    #define ENUMDNE         (1u<<13)
+    #define USBRST          (1u<<12)
+    #define USBSUSP         (1u<<11)
+    #define ESUSP           (1u<<10)
+    #define GOUTNAKEFF      (1u<<7)
+    #define GINAKEFF        (1u<<6)
+    #define NPTXFE          (1u<<5)
+    #define RXFLVL          (1u<<4)
+    #define SOF             (1u<<3)
+    #define OTGINT          (1u<<2)
+    #define MMIS            (1u<<1)
+    #define CMOD            (1u<<0)
 
 #define DWC_GINTMSK         (*((REG32_PTR_T)(OTGBASE + 0x18)))
 #define DWC_GRXSTSR         (*((REG32_PTR_T)(OTGBASE + 0x1c)))
@@ -114,12 +114,12 @@
 #define DWC_GI2CCTL         (*((REG32_PTR_T)(OTGBASE + 0x30)))
 /* reserved */
 #define DWC_GCCFG           (*((REG32_PTR_T)(OTGBASE + 0x38)))
-    #define NOVBUSSENS      (1<<21)
-    #define SOFOUTEN        (1<<20)
-    #define VBUSBSEN        (1<<19)
-    #define VBUSASEN        (1<<18)
-    #define I2CPADEN        (1<<17)
-    #define PWRDWN          (1<<16)
+    #define NOVBUSSENS      (1u<<21)
+    #define SOFOUTEN        (1u<<20)
+    #define VBUSBSEN        (1u<<19)
+    #define VBUSASEN        (1u<<18)
+    #define I2CPADEN        (1u<<17)
+    #define PWRDWN          (1u<<16)
 
 #define DWC_CID             (*((REG32_PTR_T)(OTGBASE + 0x3c)))
 #define DWC_GSNPSID         (*((REG32_PTR_T)(OTGBASE + 0x40)))
@@ -151,19 +151,19 @@
 #define DWC_DCFG            (*((REG32_PTR_T)(OTGBASE + 0x800)))
     #define EPMISCNT(x)     ((x)<<18)
     #define DAD(x)          ((x)<<4)
-    #define NZLSOHSK        (1<<2)
+    #define NZLSOHSK        (1u<<2)
 
 #define DWC_DCTL            (*((REG32_PTR_T)(OTGBASE + 0x804)))
-    #define POPRGDNE        (1<<11)
-    #define CGONAK          (1<<10)
-    #define SGONAK          (1<<9)
-    #define CGINAK          (1<<8)
-    #define SGINAK          (1<<7)
+    #define POPRGDNE        (1u<<11)
+    #define CGONAK          (1u<<10)
+    #define SGONAK          (1u<<9)
+    #define CGINAK          (1u<<8)
+    #define SGINAK          (1u<<7)
     #define TCTL(x)         ((x)<<4)
-    #define GONSTS          (1<<3)
-    #define GINSTS          (1<<2)
-    #define SDIS            (1<<1)
-    #define RWUSIG          (1<<0)
+    #define GONSTS          (1u<<3)
+    #define GINSTS          (1u<<2)
+    #define SDIS            (1u<<1)
+    #define RWUSIG          (1u<<0)
 
 #define DWC_DSTS            (*((REG32_PTR_T)(OTGBASE + 0x808)))
 /* reserved */
@@ -183,12 +183,12 @@
 
 #else /* !USB_DW_SHARED_FIFO */
 #define DWC_DTHRCTL         (*((REG32_PTR_T)(OTGBASE + 0x830)))
-    #define ARPEN           (1<<27)
+    #define ARPEN           (1u<<27)
     #define RXTHRLEN(x)     ((x)<<17)
-    #define RXTHREN         (1<<16)
+    #define RXTHREN         (1u<<16)
     #define TXTHRLEN(x)     ((x)<<2)
-    #define ISOTHREN        (1<<1)
-    #define NONISOTHREN     (1<<0)
+    #define ISOTHREN        (1u<<1)
+    #define NONISOTHREN     (1u<<0)
 
 #define DWC_DIEPEMPMSK      (*((REG32_PTR_T)(OTGBASE + 0x834)))
 #define DWC_DEACHINT        (*((REG32_PTR_T)(OTGBASE + 0x838)))
@@ -199,38 +199,38 @@
 
 #define DWC_DIEPCTL(x)      (*((REG32_PTR_T)(OTGBASE + 0x900 + 0x20*(x))))
 #define DWC_DOEPCTL(x)      (*((REG32_PTR_T)(OTGBASE + 0xb00 + 0x20*(x))))
-    #define EPENA           (1<<31)
-    #define EPDIS           (1<<30)
-    #define SETD1PIDOF      (1<<29)
-    #define SETD0PIDEF      (1<<28)
-    #define SNAK            (1<<27)
-    #define CNAK            (1<<26)
+    #define EPENA           (1u<<31)
+    #define EPDIS           (1u<<30)
+    #define SETD1PIDOF      (1u<<29)
+    #define SETD0PIDEF      (1u<<28)
+    #define SNAK            (1u<<27)
+    #define CNAK            (1u<<26)
     #define DTXFNUM(x)      ((x)<<22)
-    #define STALL           (1<<21)
+    #define STALL           (1u<<21)
     #define EPTYP(x)        ((x)<<18)
         #define EPTYP_CONTROL       0
         #define EPTYP_ISOCHRONOUS   1
         #define EPTYP_BULK          2
         #define EPTYP_INTERRUPT     3
-    #define NAKSTS          (1<<17)
-    #define USBAEP          (1<<15)
+    #define NAKSTS          (1u<<17)
+    #define USBAEP          (1u<<15)
     #define NEXTEP(x)       ((x)<<11)
 
 #define DWC_DIEPINT(x)      (*((REG32_PTR_T)(OTGBASE + 0x908 + 0x20*(x))))
 #define DWC_DOEPINT(x)      (*((REG32_PTR_T)(OTGBASE + 0xb08 + 0x20*(x))))
-    #define SETUPRECVD      (1<<15) /* control OUT */
-    #define TXFE            (1<<7)  /* IN */
-    #define BACK2BACKSETUP  (1<<6)  /* control OUT */
-    #define INEPNE          (1<<6)  /* IN */
-    #define STATUSRECVD     (1<<5)  /* control OUT */
-    #define ITEPMIS         (1<<5)  /* IN */
-    #define ITTXFE          (1<<4)  /* IN */
-    #define OTEPDIS         (1<<4)  /* OUT */
-    #define TOC             (1<<3)  /* control IN */
-    #define STUP            (1<<3)  /* control OUT */
-    #define AHBERR          (1<<2)
-    #define EPDISD          (1<<1)
-    #define XFRC            (1<<0)
+    #define SETUPRECVD      (1u<<15) /* control OUT */
+    #define TXFE            (1u<<7)  /* IN */
+    #define BACK2BACKSETUP  (1u<<6)  /* control OUT */
+    #define INEPNE          (1u<<6)  /* IN */
+    #define STATUSRECVD     (1u<<5)  /* control OUT */
+    #define ITEPMIS         (1u<<5)  /* IN */
+    #define ITTXFE          (1u<<4)  /* IN */
+    #define OTEPDIS         (1u<<4)  /* OUT */
+    #define TOC             (1u<<3)  /* control IN */
+    #define STUP            (1u<<3)  /* control OUT */
+    #define AHBERR          (1u<<2)
+    #define EPDISD          (1u<<1)
+    #define XFRC            (1u<<0)
 
 #define DWC_DIEPTSIZ(x)     (*((REG32_PTR_T)(OTGBASE + 0x910 + 0x20*(x))))
 #define DWC_DOEPTSIZ(x)     (*((REG32_PTR_T)(OTGBASE + 0xb10 + 0x20*(x))))
