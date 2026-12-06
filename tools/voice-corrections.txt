@@ -141,4 +141,5 @@
 /.*/.*/.*/ID3/I D 3/g
 /.*/.*/.*/DAC/D A C/g
 /.*/.*/.*/ADC/A D C/g
+/.*/.*/.*/OST/O S T/g
 /.*/.*/.*/last\.fm/Last F M/ig

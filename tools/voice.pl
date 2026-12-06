@@ -230,7 +230,7 @@ sub init_tts {
 	}
 	$tts_engine_opts = " --data-dir $ENV{PIPER_MODEL_DIR} $tts_engine_opts";
 	my $cmd = "python3 -m piper.http_server --host 127.0.0.1 --port 40404 $tts_engine_opts";
-        print("> $cmd\n") if $verbose;
+        print(">> $cmd\n") if $verbose;
 
         my $pid = open3(*CMD_IN, *CMD_OUT, *CMD_ERR, $cmd);
         $SIG{INT} = sub { kill TERM => $pid; print("foo"); panic_cleanup(); };
