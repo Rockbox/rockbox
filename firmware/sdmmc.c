@@ -28,12 +28,13 @@ static const unsigned int sd_exponent[] = {  /* use varies, div10 */
 
 void sd_parse_csd(tCardInfo *card)
 {
-    unsigned int c_size, c_mult;
+    sector_t c_size;
+
     const int csd_version = card_extract_bits(card->csd, 127, 2);
     if(csd_version == 0)
     {
         /* CSD version 1.0 */
-        int max_read_bl_len;
+        uint16_t  max_read_bl_len, c_mult;
 
         c_size = card_extract_bits(card->csd, 73, 12) + 1;
         c_mult = 4 << card_extract_bits(card->csd, 49, 3);
@@ -52,7 +53,7 @@ void sd_parse_csd(tCardInfo *card)
         c_size = card_extract_bits(card->csd, 75, 28) + 1;
         card->numblocks = c_size << 10;
     }
-    card->sd2plus = csd_version >= 1;
+    card->sd2plus = (csd_version >= 1) ? csd_version : 0;
 
     card->blocksize = 512;  /* Always use 512 byte blocks */
 
@@ -73,13 +74,13 @@ void sd_parse_csd(tCardInfo *card)
 
 /* helper function to extract n (<=32) bits from an arbitrary position.
    counting from MSB to LSB */
-unsigned long card_extract_bits(
-    const unsigned long *p, /* the start of the bitfield array */
+uint32_t card_extract_bits(
+    const uint32_t *p, /* the start of the bitfield array */
     unsigned int start,     /* bit no. to start reading  */
     unsigned int size)      /* how many bits to read */
 {
     unsigned int long_index, bit_index;
-    unsigned long result;
+    uint32_t result;
 
     /* we assume words of CSD/CID are stored most significant word first */
     start = 127 - start;

@@ -28,30 +28,28 @@ typedef struct
 {
     int initialized; /* 0, 1, or negative for errors */
 
-    unsigned long read_timeout;     /* n * 8 clock cycles */
-    unsigned long write_timeout;    /* n * 8 clock cycles */
+    uint32_t ocr;              /* OCR register, 4 bytes */
+    uint32_t csd[4];           /* CSD register, 16 bytes */
+    uint32_t cid[4];           /* CID register, 16 bytes */
+    uint32_t scr[2];           /* SCR register, 8 bytes */
+    uint32_t rca;              /* RCA register, 4 bytes */
 
-    unsigned long ocr;              /* OCR register */
-    unsigned long csd[4];           /* CSD register, 16 bytes */
-    unsigned long cid[4];           /* CID register, 16 bytes */
-    unsigned long scr[2];           /* SCR register, 8 bytes */
-    unsigned long speed;            /* bit/s */
-    unsigned int nsac;              /* clock cycles */
-    unsigned long taac;             /* n * 0.1 ns */
-    unsigned int r2w_factor;
-    sector_t     numblocks;         /* size in flash blocks */
-    unsigned int blocksize;         /* block size in bytes */
-    unsigned long rca;              /* RCA register */
+    uint32_t speed;            /* bit/s */
+    sector_t numblocks;        /* size in flash blocks */
+    uint32_t taac;             /* in ns */
 
+    uint16_t nsac;             /* in (clock cycles * 100) */
+    uint16_t blocksize;        /* block size in bytes */
+
+    uint8_t  sd2plus;          /* SD 2.0 or better */
+    uint8_t  r2w_factor;       /* write speed as a fraction of read speed */
+
+#if CONFIG_STORAGE_HAS(SD) // AS3525 and PP50xx only
+    uint8_t  current_bank;
+#endif
 #if CONFIG_STORAGE_HAS(MMC)
-    unsigned char bitrate_register;
+    uint8_t  bitrate_register;
 #endif
-
-#if CONFIG_STORAGE_HAS(SD)
-    unsigned int current_bank;
-#endif
-
-    unsigned int sd2plus;  /* SD 2.0 or better */
 } tCardInfo;
 
 #if CONFIG_STORAGE_HAS(SD)
@@ -72,8 +70,8 @@ tCardInfo *mmc_card_info(int card_no);
 
 /* helper function to extract n (<=32) bits from an arbitrary position.
    counting from MSB to LSB */
-unsigned long card_extract_bits(
-        const unsigned long *p, /* the start of the bitfield array */
+uint32_t card_extract_bits(
+        const uint32_t *p, /* the start of the bitfield array */
         unsigned int start,     /* bit no. to start reading  */
         unsigned int size);     /* how many bits to read */
 #endif
