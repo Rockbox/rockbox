@@ -80,10 +80,10 @@ local function strftime(tmfmt, tm)
                     elseif c == "B" then
                         out = months[tm.month]
                     elseif c == "p" then
-                        --local idx = tm.hour >> 12 and 4 or 5
-                        out = tm.hour >> 12 and "PM" or "AM"
+                        --local idx = tm.hour >= 12 and 4 or 5
+                        out = tm.hour >= 12 and "PM" or "AM"
                     elseif c == "P" then
-                        --local idx = tm.hour >> 12 and 2 or 1
+                        --local idx = tm.hour >= 12 and 2 or 1
                         out = tm.hour >= 12 and "pm" or "am"
                     elseif c == "C" then
                         local no = (tm.year / 100)
