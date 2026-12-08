@@ -3010,6 +3010,17 @@ static bool dbg_nand_sys_usb(void)
 }
 #endif
 
+static bool dbg_shutdown(void)
+{
+    #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
+    if (charger_inserted())
+        charging_splash();
+    else
+    #endif
+        sys_poweroff();
+    return false;
+}
+
 /****** The menu *********/
 static const struct {
     unsigned char *desc; /* string or ID */
@@ -3143,6 +3154,7 @@ static const struct {
         {"View SysCfg", dbg_syscfg },
         {"Dump bootflash to file", dbg_bootflash_dump },
 #endif
+        {"Shutdown", dbg_shutdown },
 };
 
 static int menu_action_callback(int btn, struct gui_synclist *lists)
@@ -3162,6 +3174,7 @@ static int menu_action_callback(int btn, struct gui_synclist *lists)
         MENUITEM_STRINGLIST(menu_items, "Debug", NULL, ID2P(LANG_ADD_TO_FAVES));
         if (do_menu(&menu_items, NULL, NULL, false) == 0)
             shortcuts_add(SHORTCUT_DEBUGITEM, menuitems[selection].desc);
+
         return ACTION_STD_CANCEL;
     }
     return btn;
