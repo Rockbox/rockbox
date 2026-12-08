@@ -5529,7 +5529,7 @@ void tagcache_init(void)
 void tagcache_reverse_scan(void)
 {
     logf("Checking for deleted files");
-    check_deleted_file_refs(true);
+    check_deleted_file_refs();
 }
 #endif
 
