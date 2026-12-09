@@ -218,21 +218,27 @@ static int validate_font(int fd, const char *name)
     uint32_t version;
     uint16_t depth;
 
-    read(fd, &version, 4);
+    if (read(fd, &version, 4) != 4) {
+        printf("ERROR: Bad font '%s'\n", name);
+        return -21;
+    }
     version = letoh32(version);
     lseek(fd, 4+64+256+2+2+2, SEEK_SET);
-    read(fd, &depth, 2);
+    if (read(fd, &depth, 2) != 2) {
+        printf("ERROR: Bad font '%s'\n", name);
+        return -22;
+    }
     depth = letoh16(depth);
     close(fd);
 
     if (memcmp(&version, "RB12", 4) && memcmp(&version, "RB11", 4)) {
         printf("ERROR: Font '%s' bad version\n", name);
-        return -20;
+        return -23;
     }
 #if LCD_DEPTH < 16
     if (depth > 0) {
         printf("ERROR: Font '%s' requires 16bit display\n", name);
-        return -21;
+        return -24;
     }
 #endif
     close(fd);
