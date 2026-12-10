@@ -161,8 +161,6 @@ struct sound_settings_info
 
 #ifdef HAVE_UDA1380
 #include "uda1380.h"
-#elif defined(HAVE_UDA1341)
-#include "uda1341.h"
 #elif defined(HAVE_WM8740)
 #include "wm8740.h"
 #elif defined(HAVE_WM8750) || defined(HAVE_WM8751)
@@ -184,9 +182,6 @@ struct sound_settings_info
 #include "tlv320.h"
 #elif defined(HAVE_AS3514)
 #include "as3514.h"
-#if defined(HAVE_DAC3550A)
-#include "dac3550a.h"
-#endif /* HAVE_DAC3550A */
 #elif defined(HAVE_TSC2100)
 #include "tsc2100.h"
 #elif defined(HAVE_JZ4740_CODEC)

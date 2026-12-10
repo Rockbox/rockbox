@@ -418,9 +418,6 @@ drivers/led.c
 drivers/button.c
 drivers/button_queue.c
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-#ifdef HAVE_DAC3550A
-drivers/audio/dac3550a.c
-#endif
 #ifdef HAVE_SERIAL
 drivers/serial.c
 #endif
@@ -588,8 +585,6 @@ drivers/audio/tlv320.c
 drivers/audio/ak4537.c
 #elif defined(HAVE_AK4376)
 drivers/audio/ak4376.c
-#elif defined(HAVE_UDA1341)
-drivers/audio/uda1341.c
 #elif defined(HAVE_CS42L55)
 drivers/audio/cs42l55.c
 #elif defined(HAVE_CS42L58)
@@ -1069,11 +1064,7 @@ target/arm/ipod/adc-ipod-pcf.c
 target/arm/s3c2440/adc-s3c2440.c
 
 #elif CONFIG_I2C == I2C_S5L8700
-# ifdef IPOD_NANO2G
 target/arm/s5l8700/ipodnano2g/adc-nano2g.c
-# else
-target/arm/s5l8700/adc-s5l8700.c
-# endif
 
 #endif /* CONFIG_I2C */
 
