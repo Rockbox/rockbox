@@ -725,7 +725,14 @@ static const int wps_context_menu_default =
 #else
   | HK_CTX_SET(3, HOTKEY_DELETE)
 #endif
+#ifdef HAVE_ALBUMART
   | HK_CTX_SET(4, HOTKEY_ALBUMART);
+#elif defined(HAVE_PITCHCONTROL)
+  | HK_CTX_SET(4, HOTKEY_DELETE);
+#else
+  | HK_CTX_SET(4, HOTKEY_OFF);
+#endif
+
 
 static void eq_load_from_cfg(void *setting, char *value, bool new)
 {
