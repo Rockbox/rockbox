@@ -305,12 +305,12 @@ static char* ucs2letostring(unsigned char* s)
 }
 
 /* A usable chain pointer -- the same rule the entry loops below already apply
- * to every chain ENTRY (not 0, low word not 0xFFFF). The chain BLOCK pointers
+ * to every chain ENTRY (not 0, not 0xFFFFFFFF). The chain BLOCK pointers
  * were read unconditionally: an unused one (0 or 0xFFFFFFFF) sent the read to
  * an arbitrary place, and whatever came back was then treated as up to 8192
  * more cluster pointers, each read in turn -- a walk of hundreds of MB of
  * mostly failing reads, which looks exactly like a hang. */
-#define CFS_VALID(c)  ((c) != 0 && ((c) & 0xFFFF) != 0xFFFF)
+#define CFS_VALID(c)  ((c) != 0 && (c) != 0xFFFFFFFF)
 
 #ifndef BOOTLOADER
 unsigned int zvm_cfs_root;   /* inode of the CFS root directory */
@@ -526,7 +526,7 @@ static void cfs_init(void)
             smap = cfs_map();
             for(j=0; j<12; j++)
             {
-                if( (inode->first_class_chain[j] & 0xFFFF) != 0xFFFF &&
+                if( inode->first_class_chain[j] != 0xFFFFFFFF &&
                      inode->first_class_chain[j] != 0
                   )
                     MAP_ADD(inode->first_class_chain[j]);
@@ -536,7 +536,7 @@ static void cfs_init(void)
             smap = cfs_map();
             for(j=0; j<0x8000/4; j++)
             {
-                if( (vfat_data[0][j] & 0xFFFF) != 0xFFFF &&
+                if( vfat_data[0][j] != 0xFFFFFFFF &&
                     vfat_data[0][j] != 0
                   )
                     MAP_ADD(vfat_data[0][j]);
@@ -545,7 +545,7 @@ static void cfs_init(void)
             /* Third class chain */
             for(j=0; j<0x8000/4; j++)
             {
-                if( (vfat_data[1][j] & 0xFFFF) != 0xFFFF &&
+                if( vfat_data[1][j] != 0xFFFFFFFF &&
                     vfat_data[1][j] != 0
                   )
                 {
@@ -557,7 +557,7 @@ static void cfs_init(void)
                     smap = cfs_map();
                     for(k=0; k<0x8000/4; k++)
                     {
-                        if( (vfat_data[0][k] & 0xFFFF) != 0xFFFF &&
+                        if( vfat_data[0][k] != 0xFFFFFFFF &&
                             vfat_data[0][k] != 0
                           )
                             MAP_ADD(vfat_data[0][k]);
