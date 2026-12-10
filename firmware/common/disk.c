@@ -206,7 +206,7 @@ bool disk_init(IF_MD_NONVOID(int drive))
     disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
 #endif
 
-#if defined(IPOD_ARCH) && defined(CPU_PP) && defined(BOOTLOADER)
+#if defined(IPOD_ARCH) && defined(BOOTLOADER) && (defined(CPU_PP) || defined(IPOD_NANO2G))
     if (BYTES2INT16(sector, 0) == 0x5245) {
         /* Apple Device Descriptor Record, block 0 */
         part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE].type = PARTITION_TYPE_MACPOD;
@@ -403,9 +403,8 @@ reload:
         DEBUGF("Bad boot sector signature\n");
     }
 
-#if defined(IPOD_ARCH) && defined(BOOTLOADER)
-#if !defined(CPU_PP)
-#ifdef IPOD_NANO3G // Possibly ipod6g and nano2g too?
+#if defined(IPOD_ARCH) && defined(BOOTLOADER) && !(defined(CPU_PP) || defined(IPOD_NANO2G))
+#if defined(IPOD_NANO3G) || defined(IPOD_IPOD6G)
 #ifdef DEFAULT_VIRT_SECTOR_SIZE
 #define HFS_SECTOR_SIZE DEFAULT_VIRT_SECTOR_SIZE
 #else
@@ -421,8 +420,7 @@ reload:
         goto done;
     }
 #undef HFS_SECTOR_SIZE
-#endif /* IPOD_NANO3G */
-#ifdef IPOD_NANO4G // and later, maybe?
+#elif defined(IPOD_NANO4G) // and later, maybe?
     /* Read sector 0, look for Device Descriptor Record */
     if (storage_read_sectors(IF_MD(drive,) pinfo[0].start, 1, sector))
         goto done;
@@ -432,8 +430,7 @@ reload:
         goto done;
     }
 #endif /* IPOD_NANO4G */
-#endif /* !CPU_PP */
-#endif /* IPOD_ARCH */
+#endif /* IPOD_ARCH && BOOTLOADER */
 
 done:
     dc_release_buffer(sector);
