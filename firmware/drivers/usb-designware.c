@@ -374,6 +374,11 @@ static void usb_dw_flush_fifo(uint32_t fflsh, int fnum)
     udelay(1);  /* Wait 3 PHY cycles */
 }
 
+/* How long, in microseconds, to wait for the core to report that a NAK
+ * or endpoint disable has taken effect before giving up. Linux's dwc2
+ * driver allows 100 us for each of these waits. */
+#define USB_DW_NAK_TIMEOUT_US 100
+
 /* These are the conditions that must be met so that the application can
  * disable an endpoint avoiding race conditions:
  *
@@ -394,7 +399,7 @@ static void usb_dw_disable_ep(int epnum, enum usb_dw_epdir epdir)
 
     if (DWC_EPCTL(epnum, epdir) & EPENA)
     {
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         DWC_EPCTL(epnum, epdir) |= EPDIS;
         while (DWC_EPCTL(epnum, epdir) & EPDIS)
         {
@@ -413,7 +418,7 @@ static void usb_dw_gonak_effective(bool enable)
             DWC_DCTL |= SGONAK;
 
         /* Wait for global IN NAK effective */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         while (~DWC_GINTSTS & GOUTNAKEFF)
         {
             if (!tmo--) panicf("%s: failed!", __func__);
@@ -441,7 +446,7 @@ static void usb_dw_set_innak_effective(int epnum)
          * endpoint is disabled by the core (or it was already disabled)
          * then INEPNE is never raised.
          */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         DWC_DIEPCTL(epnum) |= SNAK;
         while ((DWC_DIEPCTL(epnum) & EPENA) && !(DWC_DIEPINT(epnum) & INEPNE))
         {
@@ -460,7 +465,7 @@ static void usb_dw_ginak_effective(bool enable)
             DWC_DCTL |= SGINAK;
 
         /* Wait for global IN NAK effective */
-        int tmo = 50;
+        int tmo = USB_DW_NAK_TIMEOUT_US;
         while (~DWC_GINTSTS & GINAKEFF)
         {
             if (!tmo--) panicf("%s: failed!", __func__);
