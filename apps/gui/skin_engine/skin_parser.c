@@ -1702,7 +1702,6 @@ static const struct touchaction touchactions[] = {
 static int touchregion_setup_setting(struct skin_element *element, int param_no,
                                      struct touchregion *region)
 {
-#ifndef __PCTOOL__
     int p = param_no;
     char *name = get_param_text(element, p++);
     const struct settings_list *setting = find_setting_by_cfgname(name);
@@ -1756,8 +1755,6 @@ static int touchregion_setup_setting(struct skin_element *element, int param_no,
         }
     }
     return p-param_no;
-#endif /* __PCTOOL__ */
-    return 0;
 }
 
 static int parse_touchregion(struct skin_element *element,
