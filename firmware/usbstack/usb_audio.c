@@ -1298,7 +1298,6 @@ static void usb_audio_transfer_complete(int ep, int dir, int status, int length)
  */
 static bool usb_audio_fast_transfer_complete(int ep, int dir, int status, int length)
 {
-    (void) dir;
     bool retval = false;
 
     if(ep == EP_ISO_OUT && usb_as_playback_intf_alt == 1)
@@ -1315,14 +1314,22 @@ static bool usb_audio_fast_transfer_complete(int ep, int dir, int status, int le
 
         // If audio and feedback EPs happen to have the same base number (with opposite directions, of course),
         // we will get replies to the feedback here, don't want that to be interpreted as data.
-        if (length <= 4)
+        if (dir == USB_DIR_IN)
         {
             return true;
         }
 
         logf("usbaudio: frame: %d bytes: %d", usb_drv_get_frame_number(), length);
-        if(status != 0)
-            return true; /* FIXME how to handle error here ? */
+        if (status != 0 || length == 0)
+        {
+            /* Nothing usable was received. Drop it, but keep receiving:
+             * returning without re-arming the endpoint stops reception
+             * until the stream is restarted. */
+            int oldlevel = disable_irq_save();
+            usb_drv_recv_nonblocking(EP_ISO_OUT, rx_buffer, BUFFER_SIZE);
+            restore_irq(oldlevel);
+            return true;
+        }
 
         /* store length, queue buffer */
         rx_buf_size[rx_usb_idx] = length;
