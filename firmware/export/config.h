@@ -1461,6 +1461,11 @@ Lyre prototype 1 */
 #define USB_HAS_BULK
 #endif /* CONFIG_USBOTG */
 
+/* The driver implements usb_drv_reset_endpoint() */
+#if (CONFIG_USBOTG == USBOTG_ARC) || (CONFIG_USBOTG == USBOTG_ISP1583)
+#define USB_HAS_RESET_ENDPOINT
+#endif
+
 #if CONFIG_USBOTG == USBOTG_ARC
 #define USB_BATCH_SLOTS 16
 #else

@@ -132,6 +132,7 @@
 
 #define UMS_STATUS_GOOD            0x00
 #define UMS_STATUS_FAIL            0x01
+#define UMS_STATUS_PHASE_ERROR     0x02
 
 #define SENSE_NOT_READY             0x02
 #define SENSE_MEDIUM_ERROR          0x03
@@ -317,6 +318,8 @@ static struct {
     unsigned char data_select;
     unsigned int last_result;
     unsigned int data_residue;
+    unsigned int data_length;       /* dCBWDataTransferLength */
+    bool data_in;                   /* the CBW's direction */
 } cur_cmd;
 
 static struct {
@@ -329,6 +332,8 @@ static struct {
 static void handle_scsi(struct command_block_wrapper* cbw);
 static void send_csw(int status);
 static void reject_command(const struct command_block_wrapper *cbw);
+static bool data_stage_fits(const struct command_block_wrapper *cbw,
+                            bool dir_in);
 static void account_data_transfer(int dir, int status, int length);
 static void send_command_result(void *data,int size);
 static void send_command_failed_result(void);
@@ -797,19 +802,30 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
 
         case USB_BULK_RESET_REQUEST:
             logf("ums: bulk reset");
+            /* BOT 3.1: the reset readies the device for the next CBW, and
+             * the device shall preserve its data toggle bits and STALL
+             * conditions; the host clears the halts next (BOT 5.3.4). */
+#ifdef USB_HAS_RESET_ENDPOINT
+            /* Drop whatever transfer the host abandoned: an armed IN would
+             * answer the next command with stale data, an armed OUT would
+             * take the next CBW as write data, and after an invalid CBW or
+             * a cancelled transfer nothing waits for a CBW at all. Then
+             * accept a new CBW, discarding any retained one: do not replay
+             * a cancelled command. */
+            usb_drv_reset_endpoint(EP_IN, true);
+            usb_drv_reset_endpoint(EP_OUT, false);
+            usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#else
+            /* Without a way to cancel one endpoint's transfer, a CBW receive
+             * can only be armed where none is pending. A driver should
+             * implement usb_drv_reset_endpoint() (see usb_drv.h). */
             if(state == WAITING_FOR_STORAGE) {
                 /* Discard the retained CBW on host reset and accept a new
                  * one; do not replay the cancelled command when ready. */
                 usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
             }
-            state = WAITING_FOR_COMMAND;
-            /* UMS BOT 3.1 says The device shall preserve the value of its bulk
-               data toggle bits and endpoint STALL conditions despite
-               the Bulk-Only Mass Storage Reset. */
-#if 0
-            usb_drv_reset_endpoint(EP_IN, false);
-            usb_drv_reset_endpoint(EP_OUT, true);
 #endif
+            state = WAITING_FOR_COMMAND;
             usb_core_control_response(USB_CONTROL_ACK, NULL, 0);
             handled = true;
             break;
@@ -900,6 +916,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
      * refuse one past the last drive before it is used anywhere. */
     if(lun >= storage_num_drives()) {
         cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+        cur_cmd.data_length = cur_cmd.data_residue;
+        cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
         cur_cmd.tag = cbw->tag;
         reject_command(cbw);
         cur_sense_data.asc = ASC_LOGICAL_UNIT_NOT_SUPPORTED;
@@ -930,6 +948,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     sector_t bcount = hw_sector_count/block_size_mult;
 
     cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+    cur_cmd.data_length = cur_cmd.data_residue;
+    cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
     cur_cmd.tag = cbw->tag;
     cur_cmd.lun = lun;
     cur_cmd.cur_cmd = cbw->command_block[0];
@@ -1314,6 +1334,13 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
                 cur_sense_data.ascq=0;
             }
+            else if(!data_stage_fits(cbw, true)) {
+                send_csw(UMS_STATUS_PHASE_ERROR);
+            }
+            else if(cur_cmd.count == 0) {
+                /* a transfer length of 0 moves no data (SBC) */
+                send_csw(UMS_STATUS_GOOD);
+            }
             else {
                 logf("scsi read %llu %d", cur_cmd.sector, cur_cmd.count);
 #ifdef USB_USE_RAMDISK
@@ -1351,6 +1378,13 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
                 cur_sense_data.ascq=0;
+            }
+            else if(!data_stage_fits(cbw, true)) {
+                send_csw(UMS_STATUS_PHASE_ERROR);
+            }
+            else if(cur_cmd.count == 0) {
+                /* a transfer length of 0 moves no data (SBC) */
+                send_csw(UMS_STATUS_GOOD);
             }
             else {
                 logf("scsi read %llu %d", cur_cmd.sector, cur_cmd.count);
@@ -1397,6 +1431,13 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 reject_command(cbw);
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
             }
+            else if(!data_stage_fits(cbw, false)) {
+                send_csw(UMS_STATUS_PHASE_ERROR);
+            }
+            else if(cur_cmd.count == 0) {
+                /* a transfer length of 0 moves no data (SBC) */
+                send_csw(UMS_STATUS_GOOD);
+            }
             else {
                 receive_block_data(cur_cmd.data[0],
                         MIN(WRITE_BUFFER_SIZE, cur_cmd.count*cur_cmd.block_size));
@@ -1431,6 +1472,13 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 /* the host is about to send the data: stall it */
                 reject_command(cbw);
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
+            }
+            else if(!data_stage_fits(cbw, false)) {
+                send_csw(UMS_STATUS_PHASE_ERROR);
+            }
+            else if(cur_cmd.count == 0) {
+                /* a transfer length of 0 moves no data (SBC) */
+                send_csw(UMS_STATUS_GOOD);
             }
             else {
                 receive_block_data(cur_cmd.data[0],
@@ -1551,6 +1599,21 @@ static void account_data_transfer(int dir, int status, int length)
         cur_cmd.data_residue -= MIN(cur_cmd.data_residue, (unsigned int)length);
 }
 
+/* A READ or WRITE moves count blocks in one direction. When the CBW asks
+ * for less, or for the other direction (BOT 6.7 cases 2, 3, 7, 8, 10, 13),
+ * the device must not move the data: it answers with a phase error, and
+ * send_csw() halts the data pipe the host is using. */
+static bool data_stage_fits(const struct command_block_wrapper *cbw,
+                            bool dir_in)
+{
+    uint64_t bytes = (uint64_t)cur_cmd.count * cur_cmd.block_size;
+    uint32_t length = letoh32(cbw->data_transfer_length);
+
+    if(bytes == 0)
+        return true;
+    return length >= bytes && ((cbw->flags & USB_DIR_IN) != 0) == dir_in;
+}
+
 /* BOT cases Hi/Dn and Ho/Dn still have a data phase. Sending the CSW as
  * IN data makes the host wait for a second status that will never arrive. */
 static void reject_command(const struct command_block_wrapper *cbw)
@@ -1601,6 +1664,21 @@ static void receive_block_data(void *data,int size)
 
 static void send_csw(int status)
 {
+    /* The host expected more data than was moved (BOT 6.7.2 cases 4 and 5,
+     * 6.7.3 cases 9 and 11). Unless a short packet already ended the data
+     * stage, the host is still reading or writing data: halt that pipe, or
+     * it takes this CSW for data, or keeps sending, and waits for ever. The
+     * host clears the halt and then reads the CSW queued behind it. */
+    if(cur_cmd.data_residue) {
+        unsigned int moved = cur_cmd.data_length - cur_cmd.data_residue;
+        unsigned int mps = usb_drv_port_speed() ? 512 : 64;
+
+        if(!cur_cmd.data_in)
+            usb_drv_stall(EP_OUT, true, false);
+        else if(moved % mps == 0)
+            usb_drv_stall(EP_IN, true, true);
+    }
+
     tb.csw->signature = htole32(CSW_SIGNATURE);
     tb.csw->tag = cur_cmd.tag;
     tb.csw->data_residue = htole32(cur_cmd.data_residue);

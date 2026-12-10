@@ -111,6 +111,10 @@ static inline bool usb_drv_is_set_address(const struct usb_ctrlrequest *req)
     return req->bRequestType == (USB_TYPE_STANDARD | USB_RECIP_DEVICE) &&
            req->bRequest == USB_REQ_SET_ADDRESS;
 }
+/* Drivers that define USB_HAS_RESET_ENDPOINT (config.h): abort the transfer
+ * pending on one direction of one endpoint and flush its FIFO, without
+ * reporting a completion. A host's STALL and the data toggle are kept (the
+ * mass storage reset relies on that, BOT 3.1). send is true for IN. */
 void usb_drv_reset_endpoint(int endpoint, bool send);
 bool usb_drv_powered(void);
 int usb_drv_port_speed(void);

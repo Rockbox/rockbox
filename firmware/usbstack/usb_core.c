@@ -736,13 +736,18 @@ static void control_request_handler_drivers(struct usb_ctrlrequest* req, uint8_t
                 (req->bRequestType & USB_TYPE_MASK) == USB_TYPE_STANDARD) {
             if(req->bRequest == USB_REQ_SET_INTERFACE) {
                 logf("usb_core: SET INTERFACE 0x%x 0x%x", req->wValue, req->wIndex);
-                if(driver->set_interface && driver->set_interface(req->wIndex, req->wValue) >= 0) {
+                /* A driver without set_interface has only alternate
+                 * setting 0, which a host may still select (Windows does
+                 * through SELECT_INTERFACE). */
+                if(driver->set_interface ?
+                   driver->set_interface(req->wIndex, req->wValue) >= 0 :
+                   req->wValue == 0) {
                     usb_core_control_response(USB_CONTROL_ACK, NULL, 0);
                     handled = true;
                 }
                 break;
             } else if(req->bRequest == USB_REQ_GET_INTERFACE) {
-                int alt = -1;
+                int alt = 0;    /* the only one, without get_interface */
                 logf("usb_core: GET INTERFACE 0x%x", req->wIndex);
 
                 if(driver->get_interface)
@@ -1207,7 +1212,11 @@ static void signal_xfer_complete(int ep, struct usb_ctrlrequest* req, int status
 
 static void process_setup_request(struct usb_ctrlrequest* req) {
     control_cancelled = false;
-    set_ep0_state(req->bRequestType & USB_DIR_IN ? EP0_HANDLING_TX_CONTROL : EP0_HANDLING_RX_CONTROL);
+    /* With no data stage the status stage is IN whatever the direction bit
+     * says (USB 2.0 8.5.3), so a zero-length IN request is handled as a
+     * no-data OUT one. */
+    set_ep0_state((req->bRequestType & USB_DIR_IN) && req->wLength ?
+                  EP0_HANDLING_TX_CONTROL : EP0_HANDLING_RX_CONTROL);
 
     if(ep0_state == EP0_HANDLING_TX_CONTROL || req->wLength == 0) {
         signal_xfer_complete(EP_CONTROL | USB_DIR_IN, req, 0, 0);
@@ -1394,24 +1403,25 @@ void usb_core_control_response(enum usb_control_response response, const void* d
 
     switch(ep0_state) {
     case EP0_HANDLING_TX_CONTROL:
-        if(size == 0) {
-            /* non-data control-in */
-            set_ep0_state(EP0_EXPECT_TX_STATUS_COMP);
-            usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
-        } else {
-            /* control-in data phase */
-            set_ep0_state(EP0_EXPECT_TX_DATA_STATUS_COMP);
-            /* prepare for a status packet before sending data.
-             * note that it is driver and host-dependent that which completion
-             * of the following two commands is notified first. */
-            usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
-            /* send data packets */
-            usb_drv_send_nonblocking(EP_CONTROL, (void*)data, size);
-        }
+        /* A device never sends more than the host asked for (USB 2.0 9.3.5);
+         * a class driver's descriptor may be longer. */
+        if(size > handling_request.wLength)
+            size = handling_request.wLength;
+        /* control-in data phase. wLength is not 0 here, so the host reads a
+         * data stage even when there is nothing to send: an empty reply is
+         * an empty packet. */
+        set_ep0_state(EP0_EXPECT_TX_DATA_STATUS_COMP);
+        /* prepare for a status packet before sending data.
+         * note that it is driver and host-dependent that which completion
+         * of the following two commands is notified first. */
+        usb_drv_recv_nonblocking(EP_CONTROL, NULL, 0);
+        /* send data packets */
+        usb_drv_send_nonblocking(EP_CONTROL, (void*)data, size);
         break;
     case EP0_HANDLING_RX_CONTROL:
-        if(size == 0) {
-            /* non-data control-out */
+        if(size == 0 || handling_request.wLength == 0) {
+            /* non-data control-out, or control-in with wLength 0, whose
+             * handler may still offer data: there is no data stage */
             set_ep0_state(EP0_EXPECT_RX_STATUS_COMP);
             /* send status packet*/
             usb_drv_send_nonblocking(EP_CONTROL, NULL, 0);
