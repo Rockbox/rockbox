@@ -428,7 +428,6 @@ Lyre prototype 1 */
 #define USBOTG_JZ4740   4740 /* Ingenic Jz4740/Jz4732 */
 #define USBOTG_JZ4760   4760 /* Ingenic Jz4760/Jz4760B */
 #define USBOTG_AS3525   3525 /* AMS AS3525 */
-#define USBOTG_S3C6400X 6400 /* Samsung S3C6400X, also used in the S5L8701/S5L8702/S5L8720 */
 #define USBOTG_DESIGNWARE 6401 /* Synopsys DesignWare OTG, used in S5L8701/S5L8702/S5L8720/AS3252v2 */
 #define USBOTG_RK27XX   2700 /* Rockchip rk27xx */
 #define USBOTG_TNETV105 105  /* TI TNETV105 */
@@ -1135,9 +1134,6 @@ Lyre prototype 1 */
 #elif CONFIG_USBOTG == USBOTG_AS3525
 #define USB_STATUS_BY_EVENT
 #define USB_DETECT_BY_REQUEST
-#elif CONFIG_USBOTG == USBOTG_S3C6400X /* FIXME */ && CONFIG_CPU != S5L8701
-#define USB_STATUS_BY_EVENT
-#define USB_DETECT_BY_REQUEST
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE /* FIXME */ && CONFIG_CPU != S5L8701
 #define USB_STATUS_BY_EVENT
 #define USB_DETECT_BY_REQUEST
@@ -1459,9 +1455,6 @@ Lyre prototype 1 */
 #endif
 #elif defined(CPU_TCC780X)
 #define USB_HAS_BULK
-#elif CONFIG_USBOTG == USBOTG_S3C6400X
-#define USB_HAS_BULK
-//#define USB_HAS_INTERRUPT -- seems to be broken
 #elif CONFIG_USBOTG == USBOTG_ATJ213X
 /* mass storage only: its endpoints take all 4KiB of the endpoint buffer
  * RAM (usb-drv-atj213x.c) */
