@@ -572,7 +572,6 @@ static int parse_listitemviewport(struct skin_element *element,
                                   struct wps_token *token,
                                   struct wps_data *wps_data)
 {
-#ifndef __PCTOOL__
     struct skin_tag_parameter *param;
     struct listitem_viewport_cfg *cfg = skin_buffer_alloc(sizeof(*cfg));
     if (!cfg)
@@ -595,10 +594,6 @@ static int parse_listitemviewport(struct skin_element *element,
         !strcmp(get_param_text(element, 3), "tile"))
         cfg->tile = true;
     token->value.data = PTRTOSKINOFFSET(skin_buffer, (void*)cfg);
-#endif
-    (void)element;
-    (void)token;
-    (void)wps_data;
     return 0;
 }
 
