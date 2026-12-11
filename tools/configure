@@ -1977,8 +1977,6 @@ fi
    plugins="yes"
    swcodec="yes"
    bootoutput="bootloader.e150"
-   # no utf8proc (tag normalization): its tables take about 350KiB of RAM
-   no_utf8proc=1
    # architecture, manufacturer and model for the target-tree build
    t_cpu="mips"
    t_manufacturer="atj213x"
@@ -4837,10 +4835,10 @@ if [ "$ARG_STACK_PROTECTOR" != "" ]; then
 fi
 
 # We generally want utf8proc.  Exceptions are:
-#   Bootloaders, checkwps, warble, <4MB RAM, targets that set
+#   Bootloaders, checkwps, warble, <=4MB RAM, targets that set
 #   no_utf8proc themselves
 #   and (temporarily) as3525 and the Sansa Fuze+
-if [ "$apps" = "bootloader" -o "$app_type" = "checkwps" -o "$app_type" = "warble" -o "$memory" -lt "4" ]; then
+if [ "$apps" = "bootloader" -o "$app_type" = "checkwps" -o "$app_type" = "warble" -o "$memory" -le "4" ]; then
     no_utf8proc=1
 fi
 
