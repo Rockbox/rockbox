@@ -42,7 +42,7 @@ CFLAGS += -D_PSP_FW_VERSION=$(PSP_FW_VERSION)
 LDFLAGS  += -specs=$(PSPSDK)/lib/prxspecs -Wl,-q,-T$(PSPSDK)/lib/linkfile.prx
 
 # do not forget to clean these
-CLEANOBJS += $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+CLEANOBJS += $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 
 ifeq ($(NO_FIXUP_IMPORTS), 1)
 $(BINARY).elf: $(OBJS) $(EXPORT_OBJ)
@@ -85,7 +85,7 @@ $(BUILDDIR)/$(BINARY): $$(OBJ) $(FIRMLIB) $(VOICESPEEXLIB) $(CORE_LIBS)
 # psp custom rules to build plugins as prx modules
 
 # codecs
-$(CODECS) : $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+$(CODECS) : $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 $(CODECDIR)/%.codec: $(CODECDIR)/%.o
 	$(call PRINTS,LD $(@F))$(CC) $(CODECFLAGS) -o $(CODECDIR)/$*.elf \
 		$(filter %.o, $^) \
@@ -95,7 +95,7 @@ $(CODECDIR)/%.codec: $(CODECDIR)/%.o
 	$(call objcopy,$(CODECDIR)/$*.prx,$@)
 
 # plugins
-$(ROCKS) : $(FIRMDIR)/target/hosted/game_console/psp/module/plugin_exports.o
+$(ROCKS) : $(BUILDDIR)/firmware/target/hosted/game_console/psp/module/plugin_exports.o
 $(BUILDDIR)/%.rock:
 	$(call PRINTS,LD $(@F))$(CC) $(PLUGINFLAGS) -o $(BUILDDIR)/$*.elf \
 		$(filter %.o, $^) \
