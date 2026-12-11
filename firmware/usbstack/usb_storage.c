@@ -332,11 +332,9 @@ static struct {
 static void handle_scsi(struct command_block_wrapper* cbw);
 static void send_csw(int status);
 static void reject_command(const struct command_block_wrapper *cbw);
-static bool data_stage_fits(const struct command_block_wrapper *cbw,
-                            bool dir_in);
+static bool data_stage_ok(bool dev_in, uint64_t dev_len);
 static void account_data_transfer(int dir, int status, int length);
 static void send_command_result(void *data,int size);
-static void send_command_failed_result(void);
 static void send_block_data(void *data,int size);
 static void receive_block_data(void *data,int size);
 #if CONFIG_RTC
@@ -387,7 +385,6 @@ static enum {
     WAITING_FOR_STORAGE,
     SENDING_BLOCKS,
     SENDING_RESULT,
-    SENDING_FAILED_RESULT,
     RECEIVING_BLOCKS,
 #if CONFIG_RTC
     RECEIVING_TIME,
@@ -395,6 +392,11 @@ static enum {
     WAITING_FOR_CSW_COMPLETION_OR_COMMAND,
     WAITING_FOR_CSW_COMPLETION
 } state = WAITING_FOR_COMMAND;
+
+/* EP_OUT is armed for the data of a WRITE (or the clock). A command that
+ * fails part way leaves it armed, and the CBW receive that follows the CSW
+ * must not be set up on top of it. */
+static bool out_data = false;
 
 #if CONFIG_RTC
 static void yearday_to_daymonth(int yd, int y, int *d, int *m)
@@ -560,6 +562,7 @@ static int usb_storage_init_connection(void)
 
 void usb_storage_disconnect(void)
 {
+    out_data = false;
 #ifndef USB_STATIC_ALLOC
     usb_handle = core_free(usb_handle);
 #endif
@@ -578,6 +581,8 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
     logf("transfer result for ep %d/%d %X %d", ep,dir,status, length);
 
     account_data_transfer(dir, status, length);
+    if(dir == USB_DIR_OUT)
+        out_data = false;
 
     switch(state) {
         case WAITING_FOR_STORAGE:
@@ -670,7 +675,11 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             break;
         case WAITING_FOR_COMMAND:
             if(dir==USB_DIR_IN) {
+                /* A CSW or data transfer that a bulk reset abandoned. The
+                 * buffer holds no new command: running it would fail the
+                 * signature check and stall both pipes again. */
                 logf("IN received in WAITING_FOR_COMMAND");
+                break;
             }
             handle_scsi(cbw);
             break;
@@ -697,12 +706,6 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 cur_sense_data.asc=0;
                 cur_sense_data.ascq=0;
             }
-            break;
-        case SENDING_FAILED_RESULT:
-            if(dir==USB_DIR_OUT) {
-                logf("OUT received in SENDING");
-            }
-            send_csw(UMS_STATUS_FAIL);
             break;
         case SENDING_BLOCKS:
             if(dir==USB_DIR_OUT) {
@@ -766,7 +769,8 @@ static void usb_storage_send_ata_identify(void)
     /* IDENTIFY can be the first data command after SET_CONFIGURATION.
      * cur_cmd.data[] belongs to previous READ/WRITE commands and may be
      * unset, or refer to a buffer freed by a USB reset. */
-    send_block_data(tb.transfer_buffer, ATA_IDENTIFY_WORDS * 2);
+    if(data_stage_ok(true, ATA_IDENTIFY_WORDS * 2))
+        send_block_data(tb.transfer_buffer, ATA_IDENTIFY_WORDS * 2);
 }
 #ifdef HAVE_ATA_SMART
 static void usb_storage_send_smart(uint8_t cmd)
@@ -775,7 +779,8 @@ static void usb_storage_send_smart(uint8_t cmd)
     cur_cmd.count = 0;
     cur_cmd.last_result = 0;
     cur_cmd.data[0] = tb.transfer_buffer;
-    send_block_data(cur_cmd.data[0], 512);
+    if(data_stage_ok(true, 512))
+        send_block_data(cur_cmd.data[0], 512);
 }
 #endif /* HAVE_ATA_SMART */
 #endif /* CONFIG_STORAGE_HAS(ATA) */
@@ -814,6 +819,7 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
              * a cancelled command. */
             usb_drv_reset_endpoint(EP_IN, true);
             usb_drv_reset_endpoint(EP_OUT, false);
+            out_data = false;
             usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
 #else
             /* Without a way to cancel one endpoint's transfer, a CBW receive
@@ -891,7 +897,9 @@ static unsigned int put_caching_page(unsigned char *p, unsigned int lun)
 static void handle_scsi_ready(struct command_block_wrapper* cbw)
 {
     struct storage_info info;
-    unsigned int length = cbw->data_transfer_length;
+    /* What the device means to send. The host's dCBWDataTransferLength is
+     * checked against it when the data stage starts (data_stage_ok()). */
+    unsigned int length = ~0u;
     sector_t hw_sector_count;
     unsigned int hw_sector_size;
     unsigned short lun = cbw->lun;
@@ -1013,6 +1021,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             tb.sense_data->SKSV=0;
             tb.sense_data->SenseKeySpecific=0;
             logf("scsi request_sense %d",lun);
+            length = MIN(length, cbw->command_block[4]);
             send_command_result(tb.sense_data,
                                 MIN(sizeof(struct sense_data), length));
             break;
@@ -1020,7 +1029,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
         case SCSI_MODE_SENSE_10: {
             if(!lun_present) {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1072,11 +1081,12 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                         (bsize & 0x0000ff00)>>8;
                     tb.ms_data_10->block_descriptor.block_size[3] =
                         (bsize & 0x000000ff);
+                    length = MIN(length, load_be16(&cbw->command_block[7]));
                     send_command_result(tb.ms_data_10, MIN(total, length));
                     break;
                 }
                 default:
-                    send_command_failed_result();
+                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
                     cur_sense_data.asc=ASC_INVALID_FIELD_IN_CBD;
                     cur_sense_data.ascq=0;
@@ -1087,7 +1097,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
         case SCSI_MODE_SENSE_6: {
             if(!lun_present) {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1129,11 +1139,12 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                         (bsize & 0x00ff00)>>8;
                     tb.ms_data_6->block_descriptor.block_size[2] =
                         (bsize & 0x0000ff);
+                    length = MIN(length, cbw->command_block[4]);
                     send_command_result(tb.ms_data_6, MIN(total, length));
                     break;
                 }
                 default:
-                    send_command_failed_result();
+                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
                     cur_sense_data.asc=ASC_INVALID_FIELD_IN_CBD;
                     cur_sense_data.ascq=0;
@@ -1216,11 +1227,12 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 tb.format_capacity_data->block_size |=
                     htobe32(SCSI_FORMAT_CAPACITY_FORMATTED_MEDIA);
 
+                length = MIN(length, load_be16(&cbw->command_block[7]));
                 send_command_result(tb.format_capacity_data,
                     MIN(sizeof(struct format_capacity), length));
            }
            else {
-               send_command_failed_result();
+               send_csw(UMS_STATUS_FAIL);
                cur_sense_data.sense_key=SENSE_NOT_READY;
                cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                cur_sense_data.ascq=0;
@@ -1252,7 +1264,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 send_command_result(tb.capacity_data_10,
                     MIN(sizeof(struct capacity_10), length));
             } else {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1303,9 +1315,10 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 tb.capacity_data_16->lowest_aligned_lba[1] = 1;
 
                 send_command_result(tb.capacity_data_16,
-                    MIN(sizeof(struct capacity_16), length));
+                    MIN(sizeof(struct capacity_16),
+                        MIN(length, load_be32(&cbw->command_block[10]))));
             } else {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1315,7 +1328,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_READ_10:
             logf("scsi read10 %d",lun);
             if(!lun_present) {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1334,8 +1347,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
                 cur_sense_data.ascq=0;
             }
-            else if(!data_stage_fits(cbw, true)) {
-                send_csw(UMS_STATUS_PHASE_ERROR);
+            else if(!data_stage_ok(true,
+                        (uint64_t)cur_cmd.count * cur_cmd.block_size)) {
+                /* phase error sent */
             }
             else if(cur_cmd.count == 0) {
                 /* a transfer length of 0 moves no data (SBC) */
@@ -1360,7 +1374,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_READ_16:
             logf("scsi read16 %d",lun);
             if(!lun_present) {
-                send_command_failed_result();
+                send_csw(UMS_STATUS_FAIL);
                 cur_sense_data.sense_key=SENSE_NOT_READY;
                 cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
                 cur_sense_data.ascq=0;
@@ -1379,8 +1393,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
                 cur_sense_data.ascq=0;
             }
-            else if(!data_stage_fits(cbw, true)) {
-                send_csw(UMS_STATUS_PHASE_ERROR);
+            else if(!data_stage_ok(true,
+                        (uint64_t)cur_cmd.count * cur_cmd.block_size)) {
+                /* phase error sent */
             }
             else if(cur_cmd.count == 0) {
                 /* a transfer length of 0 moves no data (SBC) */
@@ -1431,8 +1446,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 reject_command(cbw);
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
             }
-            else if(!data_stage_fits(cbw, false)) {
-                send_csw(UMS_STATUS_PHASE_ERROR);
+            else if(!data_stage_ok(false,
+                        (uint64_t)cur_cmd.count * cur_cmd.block_size)) {
+                /* phase error sent */
             }
             else if(cur_cmd.count == 0) {
                 /* a transfer length of 0 moves no data (SBC) */
@@ -1473,8 +1489,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 reject_command(cbw);
                 cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
             }
-            else if(!data_stage_fits(cbw, false)) {
-                send_csw(UMS_STATUS_PHASE_ERROR);
+            else if(!data_stage_ok(false,
+                        (uint64_t)cur_cmd.count * cur_cmd.block_size)) {
+                /* phase error sent */
             }
             else if(cur_cmd.count == 0) {
                 /* a transfer length of 0 moves no data (SBC) */
@@ -1502,8 +1519,10 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             && cbw->command_block[7]==0
             && (cbw->command_block[8]==0 || cbw->command_block[8]==0x0c)
 
-            && cbw->command_block[9]==0)
-                receive_time();
+            && cbw->command_block[9]==0) {
+                if(data_stage_ok(false, 12))
+                    receive_time();
+            }
             else
                 reject_command(cbw);
             break;
@@ -1588,8 +1607,7 @@ static void usb_storage_notify_event(intptr_t data)
  * untransferred bytes instead of claiming that the whole request succeeded. */
 static void account_data_transfer(int dir, int status, int length)
 {
-    bool data_in = state == SENDING_RESULT || state == SENDING_FAILED_RESULT ||
-                   state == SENDING_BLOCKS;
+    bool data_in = state == SENDING_RESULT || state == SENDING_BLOCKS;
     bool data_out = state == RECEIVING_BLOCKS;
 #if CONFIG_RTC
     data_out |= state == RECEIVING_TIME;
@@ -1599,34 +1617,33 @@ static void account_data_transfer(int dir, int status, int length)
         cur_cmd.data_residue -= MIN(cur_cmd.data_residue, (unsigned int)length);
 }
 
-/* A READ or WRITE moves count blocks in one direction. When the CBW asks
- * for less, or for the other direction (BOT 6.7 cases 2, 3, 7, 8, 10, 13),
- * the device must not move the data: it answers with a phase error, and
- * send_csw() halts the data pipe the host is using. */
-static bool data_stage_fits(const struct command_block_wrapper *cbw,
-                            bool dir_in)
+/* Check the data stage the device means to have, dev_len bytes in direction
+ * dev_in, against the host's (BOT 6.7, the thirteen cases). The host gave
+ * no room for the data, expects the other direction, or less of it (cases
+ * 2, 3, 7, 8, 10, 13): answer with a phase error and no data, and return
+ * false. A host that expects more (cases 5, 6, 11) gets the data, then
+ * send_csw() ends the stage. dev_len 0 (cases 1, 4, 9) is always fine. */
+static bool data_stage_ok(bool dev_in, uint64_t dev_len)
 {
-    uint64_t bytes = (uint64_t)cur_cmd.count * cur_cmd.block_size;
-    uint32_t length = letoh32(cbw->data_transfer_length);
-
-    if(bytes == 0)
+    if(dev_len == 0)
         return true;
-    return length >= bytes && ((cbw->flags & USB_DIR_IN) != 0) == dir_in;
+    if(cur_cmd.data_length < dev_len || cur_cmd.data_in != dev_in) {
+        logf("ums: phase error, host %u %s, device %llu %s",
+             cur_cmd.data_length, cur_cmd.data_in ? "in" : "out",
+             dev_len, dev_in ? "in" : "out");
+        send_csw(UMS_STATUS_PHASE_ERROR);
+        return false;
+    }
+    return true;
 }
 
-/* BOT cases Hi/Dn and Ho/Dn still have a data phase. Sending the CSW as
- * IN data makes the host wait for a second status that will never arrive. */
+/* send_csw() halts the data pipe if the host still expects a data stage */
 static void reject_command(const struct command_block_wrapper *cbw)
 {
+    (void)cbw;
     cur_sense_data.sense_key = SENSE_ILLEGAL_REQUEST;
     cur_sense_data.asc = ASC_INVALID_COMMAND;
     cur_sense_data.ascq = 0;
-    if(letoh32(cbw->data_transfer_length)) {
-        bool in = (cbw->flags & USB_DIR_IN) != 0;
-        /* Halt the data pipe first. The host clears it before reading CSW
-         * (BOT 6.7.2 case 4 / 6.7.3 case 9). Queue CSW behind that halt. */
-        usb_drv_stall(in ? EP_IN : EP_OUT, true, in);
-    }
     send_csw(UMS_STATUS_FAIL);
 }
 
@@ -1638,20 +1655,21 @@ static void send_block_data(void *data,int size)
 
 static void send_command_result(void *data,int size)
 {
+    if(size == 0) {             /* e.g. allocation length 0: no data stage */
+        send_csw(UMS_STATUS_GOOD);
+        return;
+    }
+    if(!data_stage_ok(true, size))
+        return;
     usb_drv_send_nonblocking(EP_IN, data,size);
     state = SENDING_RESULT;
-}
-
-static void send_command_failed_result(void)
-{
-    usb_drv_send_nonblocking(EP_IN, NULL, 0);
-    state = SENDING_FAILED_RESULT;
 }
 
 #if CONFIG_RTC
 static void receive_time(void)
 {
     usb_drv_recv_nonblocking(EP_OUT, tb.transfer_buffer, 12);
+    out_data = true;
     state = RECEIVING_TIME;
 }
 #endif /* CONFIG_RTC */
@@ -1659,11 +1677,20 @@ static void receive_time(void)
 static void receive_block_data(void *data,int size)
 {
     usb_drv_recv_nonblocking(EP_OUT, data, size);
+    out_data = true;
     state = RECEIVING_BLOCKS;
 }
 
 static void send_csw(int status)
 {
+    /* A failed WRITE may leave EP_OUT armed for more data. Drop it before
+     * the halt below and the CBW receive at the end. */
+    if(out_data) {
+#ifdef USB_HAS_RESET_ENDPOINT
+        usb_drv_reset_endpoint(EP_OUT, false);
+#endif
+        out_data = false;
+    }
     /* The host expected more data than was moved (BOT 6.7.2 cases 4 and 5,
      * 6.7.3 cases 9 and 11). Unless a short packet already ended the data
      * stage, the host is still reading or writing data: halt that pipe, or
