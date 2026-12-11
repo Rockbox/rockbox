@@ -56,6 +56,12 @@ static bool enabled;
 static bool exhausted;
 static bool track_attrs_sent;
 
+/* pcm_play_lock() nesting. batch_get_more() runs from the USB driver's
+ * interrupt handler, so pcm_play_lock() must keep it away from the PCM
+ * state while playback is being started or stopped. Packets that fall
+ * inside a locked section are sent as silence. */
+static volatile int sink_locked;
+
 extern struct pcm_sink iap_pcm_sink;
 
 static void sink_set_freq(uint16_t freq) {
@@ -101,7 +107,7 @@ static void batch_get_more(const void** ptr, size_t* len) {
 #endif
 
 start:
-    if(exhausted || cur_freq != set_freq) {
+    if(sink_locked || exhausted || cur_freq != set_freq) {
         *ptr = zero_buffer.buf.ptr;
         *len = packet_size;
         packet_count = (packet_count + 1) % 10;
@@ -162,7 +168,9 @@ static void sink_play(const void* addr, size_t size) {
     pulled_buf        = addr;
     pulled_buf_size   = size;
     pulled_buf_cursor = 0;
-    exhausted         = false;
+    exhausted         = !addr || !size;
+    /* Do not mix residual samples from the preceding track into a packet. */
+    staging_buffers[staging_buffer_index].cursor = 0;
 
     /* resolve pending play request before sending TrackNewAudioAttributes (by sink_set_freq).
      * some accessories will get confused when receiving it while waiting for an ack */
@@ -183,11 +191,29 @@ static void sink_play(const void* addr, size_t size) {
 
 static void sink_stop(void) {
     LOG("stop");
+    /* The upstream PCM buffer can be released as soon as stop returns.
+     * Keep the USB stream alive using the permanent silence buffer. */
+    exhausted         = true;
+    pulled_buf        = NULL;
+    pulled_buf_size   = 0;
+    pulled_buf_cursor = 0;
     /* we don't call usb_drv_batch_stop() here,
      * because we need to send something, even not playing. */
 }
 
 static void sink_nop(void) {
+}
+
+static void sink_lock(void) {
+    int oldlevel = disable_irq_save();
+    sink_locked++;
+    restore_irq(oldlevel);
+}
+
+static void sink_unlock(void) {
+    int oldlevel = disable_irq_save();
+    sink_locked--;
+    restore_irq(oldlevel);
 }
 
 struct pcm_sink iap_pcm_sink = {
@@ -201,8 +227,8 @@ struct pcm_sink iap_pcm_sink = {
         .init     = sink_nop,
         .postinit = sink_nop,
         .set_freq = sink_set_freq,
-        .lock     = sink_nop,
-        .unlock   = sink_nop,
+        .lock     = sink_lock,
+        .unlock   = sink_unlock,
         .play     = sink_play,
         .stop     = sink_stop,
     },
