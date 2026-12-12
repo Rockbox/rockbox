@@ -733,11 +733,12 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
                 return IAPExtendedInterfaceCommandID_ReturnIndexedPlayingTrackInfo;
             } break;
             case IAPExtendedIndexedPlayingTrackInfoType_TrackArtworkCount: {
-                // IAPArtworkPixelFormats_RGB565LE;
-                // struct IAPExtendedRetIndexedPlayingTrackInfoTrackArtworkCountPayload payload = {
-                //     .};
-                warn("artwork not implemented");
-                return -IAPAckStatus_ECommandFailed;
+                /* same as DisplayRemote::GetIndexedPlayingTrackInfo:
+                 * one artwork in the format returned by GetArtworkFormats */
+                alloc_response_extra(IAPExtendedRetIndexedPlayingTrackInfoTrackArtworkCountPayload, sizeof(response->data[0]));
+                response->data[0].format = 0;
+                response->data[0].count  = swap_16(1);
+                return IAPExtendedInterfaceCommandID_ReturnIndexedPlayingTrackInfo;
             } break;
             default:
                 warn("invalid request type 0x%02" PRIX8, request->type);
@@ -749,6 +750,12 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
             const int32_t ret = handle_command(ctx, IAPLingoID_DisplayRemote, IAPDisplayRemoteCommandID_GetArtworkFormats, request_span, response_span);
             check_ret(ret == IAPDisplayRemoteCommandID_RetArtworkFormats, ret);
             return IAPExtendedInterfaceCommandID_RetArtworkFormats;
+        } break;
+        case IAPExtendedInterfaceCommandID_GetTrackArtworkTimes: {
+            /* same as DisplayRemote::GetTrackArtworkTimes */
+            const int32_t ret = handle_command(ctx, IAPLingoID_DisplayRemote, IAPDisplayRemoteCommandID_GetTrackArtworkTimes, request_span, response_span);
+            check_ret(ret == IAPDisplayRemoteCommandID_RetTrackArtworkTimes, ret);
+            return IAPExtendedInterfaceCommandID_RetTrackArtworkTimes;
         } break;
         case IAPExtendedInterfaceCommandID_GetTrackArtworkData: {
             const int32_t ret = start_artwork_data(ctx, request_span, iap_true);
