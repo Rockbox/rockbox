@@ -95,7 +95,8 @@ enum skin_errorcode
     SEPARATOR_EXPECTED,
     CLOSE_EXPECTED,
     MULTILINE_EXPECTED,
-    GOT_CALLBACK_ERROR
+    GOT_CALLBACK_ERROR,
+    NESTED_TOO_DEEP
 };
 
 /* Holds a tag parameter, either numeric or text */
@@ -173,6 +174,20 @@ struct skin_element* skin_parse(const char* document,
                                 skin_callback callback, void* callback_data);
 #else
 struct skin_element* skin_parse(const char* document);
+#endif
+
+/* Stack guards.
+ *
+ * Parsing and drawing recurse once per level of nesting (conditionals and
+ * tags taking code arguments), and stacks are small. The
+ * SKIN_*_STACK_RESERVE values are the stack that must be left before going
+ * one level deeper: a skin nested deeper than that allows is rejected (or a
+ * branch left undrawn) instead of the stack overflowing. */
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+/* parsing: the deepest tag callback needs about 700 bytes */
+#define SKIN_PARSE_STACK_RESERVE 1536
+/* skipping over a tag (skip_tag() recurses on its own) */
+#define SKIN_SKIP_STACK_RESERVE 1024
 #endif
 /* Memory management functions */
 char* skin_alloc_string(int length);

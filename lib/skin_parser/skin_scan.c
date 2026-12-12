@@ -29,6 +29,10 @@
 #include "skin_parser.h"
 #include "tag_table.h"
 
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+#include "kernel.h"
+#endif
+
 /* Scanning Functions */
 
 /* Simple function to advance a char* past a comment */
@@ -79,6 +83,16 @@ void skip_tag(const char** document)
 {
     bool qmark;
     const struct tag_info *tag;
+
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+    /* skipping recurses once per level of nesting: rather than overflow
+     * the stack, skip to the end so that the parser fails on the skin */
+    if (thread_stack_left() < SKIN_SKIP_STACK_RESERVE)
+    {
+        *document += strlen(*document);
+        return;
+    }
+#endif
 
     if(**document == TAGSYM)
         (*document)++;

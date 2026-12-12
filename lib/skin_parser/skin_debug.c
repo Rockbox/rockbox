@@ -110,6 +110,9 @@ void skin_error(enum skin_errorcode error, const char* cursor)
     case GOT_CALLBACK_ERROR:
         error_message = "Parser callback returned error";
         break;
+    case NESTED_TOO_DEEP:
+        error_message = "Out of stack, nested too deeply";
+        break;
     };
 
 }

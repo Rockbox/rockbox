@@ -36,6 +36,10 @@ int skin_line = 0;
 char* skin_start = 0;
 static int viewport_line = 0;
 
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+#include "kernel.h"
+#endif
+
 #ifdef ROCKBOX
 static int empty_callback(struct skin_element* element, void* data);
 static skin_callback callback = &empty_callback;
@@ -307,6 +311,16 @@ static struct skin_element* skin_parse_line_optional(const char** document,
     struct skin_element* current = NULL;
     struct skin_element* retval = NULL;
     OFFSETTYPE(struct skin_element*)* children = NULL;
+
+#if defined(ROCKBOX) && !defined(__PCTOOL__)
+    /* every level of nesting (conditionals, code arguments) comes through
+     * here */
+    if (thread_stack_left() < SKIN_PARSE_STACK_RESERVE)
+    {
+        skin_error(NESTED_TOO_DEEP, cursor);
+        return NULL;
+    }
+#endif
 
     /* A wrapper for the line */
     retval = skin_alloc_element();
