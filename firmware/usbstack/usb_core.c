@@ -916,7 +916,7 @@ static void usb_core_set_address(uint8_t address)
     usb_state = ADDRESS;
 }
 
-#if !defined(HAVE_PRIORITY_SCHEDULING)
+#if !defined(HAVE_PRIORITY_SCHEDULING) || defined(BOOTLOADER)
 #define thread_set_priority(...)
 #define thread_get_priority(...)
 #endif /* HAVE_PRIORITY_SCHEDULING */
