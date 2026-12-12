@@ -176,6 +176,28 @@ unsigned int thread_self(void)
 }
 
 /*---------------------------------------------------------------------------
+ * Return how many bytes of stack the calling thread has left below its
+ * current frame, for code that recurses on untrusted input and wants to
+ * stop before it overflows. Hosted builds run on the host's stacks and
+ * report (size_t)-1 (no limit known).
+ * --------------------------------------------------------------------------
+ */
+size_t thread_stack_left(void)
+{
+#if (CONFIG_PLATFORM & PLATFORM_NATIVE)
+    const struct thread_entry *thread = __running_self_entry();
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+    uintptr_t base = (uintptr_t)thread->stack;
+
+    if (thread->stack_size == 0 || sp > base + thread->stack_size)
+        return (size_t)-1; /* not on its thread stack (e.g. irq stack) */
+    return sp > base ? sp - base : 0;
+#else
+    return (size_t)-1;
+#endif
+}
+
+/*---------------------------------------------------------------------------
  * Suspends a thread's execution for at least the specified number of ticks.
  *
  * May result in CPU core entering wait-for-interrupt mode if no other thread
