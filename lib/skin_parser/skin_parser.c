@@ -917,19 +917,40 @@ static int skin_parse_text(struct skin_element* element, const char** document,
     return 1;
 }
 
+/* The last branch of a conditional, starting at cursor, is nothing but
+ * another conditional: an else-if link (%?a<x|%?b<y>>), or plain nesting
+ * (%?a<%?b<y>>) */
+static bool is_tail_conditional(const char* cursor)
+{
+    if (cursor[0] != TAGSYM || cursor[1] != CONDITIONSYM)
+        return false;
+    skip_tag(&cursor);  /* the whole conditional, branches included */
+    return *cursor == ENUMLISTCLOSESYM;
+}
+
 static int skin_parse_conditional(struct skin_element* element, const char** document)
 {
     const char* cursor = *document + 1; /* Starting past the "%" */
     const char* bookmark;
-    int children = 1;
+    int children;
     int i;
+    int open_links = 0; /* else-if links parsed in this frame, see below */
 
 #ifdef ROCKBOX
-    bool feature_available = true;
-    const char *false_branch = NULL;
-    const char *conditional_end = NULL;
+    bool feature_available;
+    const char *false_branch;
+    const char *conditional_end;
 #endif
-    OFFSETTYPE(struct skin_element*)* children_array = NULL;
+    OFFSETTYPE(struct skin_element*)* children_array;
+
+next_link:
+    children = 1;
+#ifdef ROCKBOX
+    feature_available = true;
+    false_branch = NULL;
+    conditional_end = NULL;
+#endif
+    children_array = NULL;
 
     /* Some conditional tags allow for target feature checking,
      * so to handle that call the callback as usual with type == TAG
@@ -1041,6 +1062,48 @@ static int skin_parse_conditional(struct skin_element* element, const char** doc
                 skin_line++;
                 cursor++;
             }
+            /* Long else-if chains (%?a<x|%?b<y|%?c<z|...>>>) are common in
+             * themes. When the last branch is nothing but the next
+             * conditional, build its line the way skin_parse_line_optional()
+             * would and go on with that conditional in this frame, so the
+             * chain does not need stack for every link: all that is left to
+             * do for this one afterwards is its closing symbol. */
+            if (i == children - 1 && is_tail_conditional(cursor)
+#ifdef ROCKBOX
+                && !(element->tag->flags & FEATURE_TAG)
+#endif
+               )
+            {
+                struct skin_element *line = skin_alloc_element();
+                if (!line)
+                    return 0;
+                line->type = LINE;
+                line->line = skin_line;
+                line->children_count = 1;
+                OFFSETTYPE(struct skin_element*)* line_children =
+                    skin_alloc_children(1);
+                if (!line_children)
+                    return 0;
+#ifdef ROCKBOX
+                if (callback(line, callback_data) == CALLBACK_ERROR)
+                {
+                    skin_error(GOT_CALLBACK_ERROR, cursor);
+                    return 0;
+                }
+#endif
+                struct skin_element *next = skin_alloc_element();
+                if (!next)
+                    return 0;
+                line_children[0] = skin_buffer_to_offset(next);
+                line->children = skin_buffer_to_offset(line_children);
+                children_array[i] = skin_buffer_to_offset(line);
+                element->children = skin_buffer_to_offset(children_array);
+
+                element = next;
+                cursor++; /* past the "%", as on entry */
+                open_links++;
+                goto next_link;
+            }
             children_array[i] = skin_buffer_to_offset(skin_parse_code_as_arg(&cursor));
             if (SKIN_PARSE_FAILED(children_array[i]))
                 return 0;
@@ -1066,8 +1129,19 @@ static int skin_parse_conditional(struct skin_element* element, const char** doc
             }
         }
     }
-    *document = cursor;
     element->children = skin_buffer_to_offset(children_array);
+
+    /* close the else-if links this frame went on with */
+    for (; open_links > 0; open_links--)
+    {
+        if (*cursor != ENUMLISTCLOSESYM)
+        {
+            skin_error(CLOSE_EXPECTED, cursor);
+            return 0;
+        }
+        cursor++;
+    }
+    *document = cursor;
 
     return 1;
 }
