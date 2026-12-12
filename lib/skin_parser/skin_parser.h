@@ -188,6 +188,10 @@ struct skin_element* skin_parse(const char* document);
 #define SKIN_PARSE_STACK_RESERVE 1536
 /* skipping over a tag (skip_tag() recurses on its own) */
 #define SKIN_SKIP_STACK_RESERVE 1024
+/* drawing: text, images and token values at the bottom */
+#define SKIN_RENDER_STACK_RESERVE 1536
+/* evaluating %if(), whose arguments nest */
+#define SKIN_IF_TAG_STACK_RESERVE 1024
 #endif
 /* Memory management functions */
 char* skin_alloc_string(int length);

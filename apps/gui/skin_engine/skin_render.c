@@ -361,6 +361,11 @@ static void do_tags_in_hidden_conditional(struct skin_element* branch,
     struct gui_wps *gwps = info->gwps;
     struct wps_data *data = gwps->data;
 
+    /* the skin is drawn from deeper in the UI than it was parsed: a branch
+     * nested deeper than the stack left allows is skipped, not drawn */
+    if (thread_stack_left() < SKIN_RENDER_STACK_RESERVE)
+        return;
+
     /* Tags here are ones which need to be "turned off" or cleared
      * if they are in a conditional branch which isnt being used */
     if (branch->type == LINE_ALTERNATOR)
@@ -564,6 +569,9 @@ static bool skin_render_line(struct skin_element* line, struct skin_draw_info *i
                     info->refresh_type = SKIN_REFRESH_ALL;
                     info->force_redraw = true;
                 }
+
+                if (thread_stack_left() < SKIN_RENDER_STACK_RESERVE)
+                    break; /* nested deeper than the stack allows */
 
                 if (func(se_child, info))
                     needs_update = true;
