@@ -570,6 +570,24 @@ static bool skin_render_line(struct skin_element* line, struct skin_draw_info *i
                     info->force_redraw = true;
                 }
 
+                /* When the chosen branch is nothing but another conditional,
+                 * and nothing follows this one on the line, as in else-if
+                 * chains (%?a<x|%?b<y|...>>): carry on with it here instead
+                 * of recursing, so a long chain needs no stack per link.
+                 * The refresh mode is restored when the chain ends. */
+                if (se_child->type == LINE && se_child->children_count &&
+                    !SKINOFFSETTOPTR(skin_buffer, child->next))
+                {
+                    struct skin_element *only = get_child(se_child->children, 0);
+                    if (only->type == CONDITIONAL &&
+                        !SKINOFFSETTOPTR(skin_buffer, only->next))
+                    {
+                        needs_update = needs_update || (last_value != value);
+                        child = only;
+                        continue;
+                    }
+                }
+
                 if (thread_stack_left() < SKIN_RENDER_STACK_RESERVE)
                     break; /* nested deeper than the stack allows */
 
@@ -632,6 +650,7 @@ static bool skin_render_line(struct skin_element* line, struct skin_draw_info *i
 
         child = SKINOFFSETTOPTR(skin_buffer, child->next);
     }
+    info->refresh_type = old_refresh_mode; /* in case a chain changed it */
     return needs_update;
 }
 
