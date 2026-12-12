@@ -53,10 +53,14 @@ typedef long skinoffset_t;
  */
 #define OFFSETTYPE(type) skinoffset_t
 #define OFFSETTYPE_OFFSET
+/* true if a parse function's result, as stored with skin_buffer_to_offset(),
+   is NULL: it failed */
+#define SKIN_PARSE_FAILED(stored) ((stored) < 0)
 #else
 #define SKINOFFSETTOPTR(base, offset) offset
 #define PTRTOSKINOFFSET(base, pointer) pointer
 #define OFFSETTYPE(type) type
+#define SKIN_PARSE_FAILED(stored) ((stored) == NULL)
 #endif
 
 /********************************************************************
