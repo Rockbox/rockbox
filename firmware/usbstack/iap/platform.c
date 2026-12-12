@@ -358,7 +358,18 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
 
 IAPBool iap_platform_set_playing_track(struct IAPContext* iap_ctx, uint32_t index) {
     (void)iap_ctx;
-    audio_skip((int)index - playlist_next(0));
+    /* The accessory counts from the first track of the playlist, as in
+     * the index we report (playlist_get_display_index() - 1), so skip
+     * relative to that. An index out of range is rejected: audio_skip()
+     * and the playlist code take time proportional to the offset without
+     * yielding. */
+    const int amount = playlist_amount();
+    check_act(index < (uint32_t)amount, return iap_false,
+              "track %lu of %d", (unsigned long)index, amount);
+    const int current = playlist_get_display_index() - 1;
+    if((int)index != current) {
+        audio_skip((int)index - current);
+    }
     return iap_true;
 }
 
