@@ -146,7 +146,7 @@ getfile_ex() {
         else
             echo "ROCKBOXDEV: No downloader tool found!"
             echo "ROCKBOXDEV: Please install curl or wget and re-run the script"
-            exit
+            exit 1
         fi
     else
         # curl download
@@ -162,11 +162,14 @@ getfile_ex() {
         if $tool "$out_file" "$url/$srv_file"; then
             return
         fi
+        # do not leave a partial file, which a later run would take as
+        # already downloaded
+        rm -f "$out_file"
     done
 
     echo "ROCKBOXDEV: couldn't download the file!"
     echo "ROCKBOXDEV: check your internet connection"
-    exit
+    exit 1
 }
 
 #$1 file
@@ -258,7 +261,7 @@ gettool() {
                     ;;
                 *)
                     echo "ROCKBOXDEV: I don't know how to handle this kernel version: $version"
-                    exit
+                    exit 1
                 ;;
             esac
             base_url="https://www.kernel.org/pub/linux/kernel/$top_dir"
@@ -269,7 +272,7 @@ gettool() {
 
         *)
             echo "ROCKBOXDEV: Bad toolname $toolname"
-            exit
+            exit 1
             ;;
     esac
     getfile_ex "$file.$ext" "$srv_file.$ext" $url
@@ -291,7 +294,7 @@ extract() {
         tar xJf "$dlwhere/$1.tar.xz"
     else
         echo "ROCKBOXDEV: unknown compression for $1"
-        exit
+        exit 1
     fi
 }
 
@@ -334,7 +337,7 @@ patch_build() {
         # check if the patch applied cleanly
         if [ $? -gt 0 ]; then
             echo "ROCKBOXDEV: failed to apply patch $p"
-            exit
+            exit 1
         fi
     done
 }
@@ -489,7 +492,7 @@ build() {
     if test -d $builddir; then
         if test ! -w $builddir; then
             echo "ROCKBOXDEV: No write permission for $builddir"
-            exit
+            exit 1
         fi
     else
         mkdir -p $builddir
@@ -593,7 +596,7 @@ build_linux_toolchain () {
     if test -d $builddir; then
         if test ! -w $builddir; then
             echo "ROCKBOXDEV: No write permission for $builddir"
-            exit
+            exit 1
         fi
     else
         mkdir -p $builddir
@@ -750,13 +753,13 @@ echo "Target arch        : $RBDEV_TARGET (set RBDEV_TARGET or use --target= to c
 if test -d "$dlwhere"; then
   if ! test -w "$dlwhere"; then
     echo "ROCKBOXDEV: No write permission for $dlwhere"
-    exit
+    exit 1
   fi
 else
   mkdir $dlwhere
   if test $? -ne 0; then
     echo "ROCKBOXDEV: Failed creating directory $dlwhere"
-    exit
+    exit 1
   fi
 fi
 
@@ -766,12 +769,12 @@ if test ! -d $prefix; then
   mkdir -p $prefix
   if test $? -ne 0; then
       echo "ROCKBOXDEV: Failed creating directory $prefix"
-      exit
+      exit 1
   fi
 fi
 if test ! -w $prefix; then
   echo "ROCKBOXDEV: No write permission for $prefix"
-  exit
+  exit 1
 fi
 
 if [ -z "$RBDEV_TARGET" ]; then
@@ -919,7 +922,7 @@ do
             ;;
         *)
             echo "ROCKBOXDEV: Unsupported architecture option: $arch"
-            exit
+            exit 1
             ;;
     esac
 done
