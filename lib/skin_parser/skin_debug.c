@@ -26,6 +26,9 @@
 #include "skin_debug.h"
 #include "tag_table.h"
 
+#define SKIN_XSTR(x) #x
+#define SKIN_STR(x) SKIN_XSTR(x)
+
 /* Global variables for debug output */
 int debug_indent_level = 0;
 extern int skin_line;
@@ -112,6 +115,9 @@ void skin_error(enum skin_errorcode error, const char* cursor)
         break;
     case NESTED_TOO_DEEP:
         error_message = "Out of stack, nested too deeply";
+        break;
+    case DEPTH_LIMIT_EXCEEDED:
+        error_message = "Nested more than " SKIN_STR(SKIN_MAX_DEPTH) " levels deep";
         break;
     };
 

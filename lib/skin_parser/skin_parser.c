@@ -40,6 +40,13 @@ static int viewport_line = 0;
 #include "kernel.h"
 #endif
 
+static int parse_depth, parse_max_depth;
+
+int skin_parse_max_depth(void)
+{
+    return parse_max_depth;
+}
+
 #ifdef ROCKBOX
 static int empty_callback(struct skin_element* element, void* data);
 static skin_callback callback = &empty_callback;
@@ -97,6 +104,7 @@ struct skin_element* skin_parse(const char* document)
     const char* cursor = document; /*Keeps track of location in the document*/
 
     skin_line = 1;
+    parse_depth = parse_max_depth = 0;
     skin_start = (char*)document;
     viewport_line = 0;
 
@@ -1209,10 +1217,23 @@ static struct skin_element* skin_parse_code_as_arg(const char** document)
         }
     }
 
+    struct skin_element *retval;
+    if (++parse_depth > parse_max_depth)
+        parse_max_depth = parse_depth;
+#ifndef SIMULATOR /* which warns instead, see skin_data_load() */
+    if (parse_depth > SKIN_MAX_DEPTH)
+    {
+        skin_error(DEPTH_LIMIT_EXCEEDED, *document);
+        parse_depth--;
+        return NULL;
+    }
+#endif
     if(sublines)
-        return skin_parse_sublines_optional(document, 1);
+        retval = skin_parse_sublines_optional(document, 1);
     else
-        return skin_parse_line_optional(document, 1);
+        retval = skin_parse_line_optional(document, 1);
+    parse_depth--;
+    return retval;
 }
 
 /* Memory management */

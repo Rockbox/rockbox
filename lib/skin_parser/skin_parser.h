@@ -96,7 +96,8 @@ enum skin_errorcode
     CLOSE_EXPECTED,
     MULTILINE_EXPECTED,
     GOT_CALLBACK_ERROR,
-    NESTED_TOO_DEEP
+    NESTED_TOO_DEEP,
+    DEPTH_LIMIT_EXCEEDED
 };
 
 /* Holds a tag parameter, either numeric or text */
@@ -176,13 +177,20 @@ struct skin_element* skin_parse(const char* document,
 struct skin_element* skin_parse(const char* document);
 #endif
 
-/* Stack guards.
+/* Nesting limits.
  *
  * Parsing and drawing recurse once per level of nesting (conditionals and
- * tags taking code arguments), and stacks are small. The
- * SKIN_*_STACK_RESERVE values are the stack that must be left before going
- * one level deeper: a skin nested deeper than that allows is rejected (or a
- * branch left undrawn) instead of the stack overflowing. */
+ * tags taking code arguments; else-if chain links don't count), and stacks
+ * are small. A skin may nest SKIN_MAX_DEPTH levels deep and no deeper, on
+ * every build, so that a theme behaves the same on every player: deeper
+ * skins are rejected, by checkwps too. The simulator, which has no such
+ * stack, loads them but warns.
+ *
+ * The SKIN_*_STACK_RESERVE values are the stack that must be left before
+ * going one level deeper: if a firmware change ever makes the stack too
+ * small for SKIN_MAX_DEPTH levels, the skin is rejected (or a branch left
+ * undrawn) instead of the stack overflowing. */
+#define SKIN_MAX_DEPTH 16
 #if defined(ROCKBOX) && !defined(__PCTOOL__)
 /* parsing: the deepest tag callback needs about 700 bytes */
 #define SKIN_PARSE_STACK_RESERVE 1536
@@ -193,6 +201,9 @@ struct skin_element* skin_parse(const char* document);
 /* evaluating %if(), whose arguments nest */
 #define SKIN_IF_TAG_STACK_RESERVE 1024
 #endif
+
+/* How deeply the last skin_parse() nested */
+int skin_parse_max_depth(void);
 /* Memory management functions */
 char* skin_alloc_string(int length);
 
