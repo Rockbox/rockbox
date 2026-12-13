@@ -1087,6 +1087,13 @@ Lyre prototype 1 */
 #define HAVE_PICTUREFLOW_INTEGRATION
 #endif
 
+/* We want readahead caching on by default, but targets can disable
+   it by setting DISABLE_DC_READHEAD
+*/
+#if (CONFIG_PLATFORM & PLATFORM_NATIVE) && !defined(BOOTLOADER) && !defined(DISABLE_DC_READHEAD)
+#define HAVE_DC_READAHEAD
+#endif
+
 #ifdef BOOTLOADER
 
 #ifdef HAVE_BOOTLOADER_USB_MODE
