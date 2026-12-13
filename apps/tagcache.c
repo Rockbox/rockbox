@@ -2035,7 +2035,9 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
     /* Seek stream to the correct position and continue to direct fetch. */
     lseek(tcs->idxfd[tcs->type], tcs->position, SEEK_SET);
 
-    switch (read_tagfile_entry_and_tag(tcs->idxfd[tcs->type], &entry, buf, bufsz))
+    enum e_read_errors rc = read_tagfile_entry_and_tag(tcs->idxfd[tcs->type],
+                                                       &entry, buf, bufsz);
+    switch (rc)
     {
         case e_SUCCESS_LEN_ZERO:
         case e_SUCCESS:
@@ -2060,10 +2062,12 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
      if filters or clauses are being used).
      */
     tcs->position += sizeof(struct tagfile_entry) + entry.tag_length;
-    str_setlen(buf, entry.tag_length);
 
     tcs->result = buf;
-    tcs->result_len = entry.tag_length + 1;
+    /* delete_entry() blanks a tag that is no longer used by writing '\0'
+     * over its first byte, but keeps its length: report it as empty so
+     * tagcache_get_next() skips it, as the RAM cache path does. */
+    tcs->result_len = (rc == e_SUCCESS_LEN_ZERO) ? 1 : entry.tag_length + 1;
     tcs->idx_id = entry.idx_id;
     tcs->ramresult = false;
 
