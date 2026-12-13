@@ -48,7 +48,7 @@ sub mapscan {
     my $start, $end;
     open(M, "<$f");
     while(<M>) {
-        if($_ =~ / +0x([0-9a-f]+) *_(bss)?end = \./) {
+        if($_ =~ / +0x([0-9a-f]+) *_(bss_?)?end = \./) {
             $end = $1;
             last;
         }
