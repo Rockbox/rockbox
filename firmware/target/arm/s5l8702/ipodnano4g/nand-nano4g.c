@@ -542,6 +542,77 @@ static int nand_fmiss_idle(void)
 static void (*nand_fmiss_poll_hook)(void);
 #endif
 
+static void nand_fmiss_cleanup(void)
+{
+    FMCTRL1 = 0x20;
+    FMCTRL0 = 0;
+    FMCSTAT = 0xffffffff;
+}
+
+/* Wait until the sequencer status (0x0c08) is idle (0) or aborted (3) */
+static int nand_fmiss_wait_stopped(void)
+{
+    unsigned long spins;
+    uint32_t status;
+
+    for (spins = 100000; (status = FMISS_REG(0x0c08)) != 0 && status != 3; )
+        if (!--spins)
+            return -1;
+    return 0;
+}
+
+/* Bring back a sequencer that a run left stuck, as the original firmware's
+ * _resetFMSS does after a timeout: stop it, aborting a running program,
+ * acknowledge a buffer reset, then reset the FMC and the ECC unit. A
+ * buffer-reset request (0x0c60) left at 1 holds the engine so that no
+ * reset completes, so it is cleared first; a sequencer that a stop does
+ * not idle is aborted and then reset (0x80000). */
+static int nand_fmiss_reset(void)
+{
+    unsigned long spins;
+    uint32_t status;
+
+    FMISS_REG(0x0c60) = 0;
+    FMISS_REG(0x0c00) = 8;
+    for (spins = 100000; (status = FMISS_REG(0x0c08)) != 0; )
+    {
+        if (status != 4 && --spins)
+            continue;
+        FMISS_REG(0x0c00) = 2;
+        if (nand_fmiss_wait_stopped())
+        {
+            FMISS_REG(0x0c00) = 0x80000;
+            if (nand_fmiss_wait_stopped())
+                return -1;
+        }
+        break;
+    }
+    if (FMISS_REG(0x0c6c) != 0x10)
+    {
+        FMISS_REG(0x0c60) = 1;
+        for (spins = 100000; FMISS_REG(0x0c64) != 1; )
+            if (!--spins)
+            {
+                FMISS_REG(0x0c60) = 0;
+                return -1;
+            }
+        FMISS_REG(0x0c60) = 0;
+    }
+    FMISS_REG(0x0c00) = 0x80000;
+    FMCTRL1 = 0x800;
+    for (spins = 100000; !(FMCTRL1 & (1u << 30)); )
+        if (!--spins)
+            return -1;
+    FMCTRL1 = 0x80000000;
+    FMISS_REG(0x081c) = 1;
+    nand_fmiss_cleanup();
+    logf("nand: sequencer reset");
+    return 0;
+}
+
+/* Run a program. A sequencer that does not go idle, acknowledge its buffer
+ * reset or finish is reset before the error is returned, so that the next
+ * run finds it working. */
 static int nand_fmiss_run(const void *program, size_t len)
 {
     unsigned long spins;
@@ -551,7 +622,7 @@ static int nand_fmiss_run(const void *program, size_t len)
     nand_fmiss_poll_hook = NULL;
 #endif
 
-    if (nand_fmiss_idle())
+    if (nand_fmiss_idle() && (nand_fmiss_reset() || nand_fmiss_idle()))
         return -2;
     commit_dcache_range(program, len);
     FMISS_REG(0x0c04) = (uint32_t)(intptr_t)program;
@@ -560,7 +631,10 @@ static int nand_fmiss_run(const void *program, size_t len)
     FMISS_REG(0x0c60) = 1;
     for (spins = 100000; FMISS_REG(0x0c64) != 1; )
         if (!--spins)
+        {
+            nand_fmiss_reset();
             return -2;
+        }
     FMISS_REG(0x0c60) = 0;
     FMISS_REG(0x0c00) = 0xffb5;
     for (spins = FMISS_POLL_SPINS; !(FMISS_REG(0x0c0c) & 1); )
@@ -570,7 +644,10 @@ static int nand_fmiss_run(const void *program, size_t len)
             hook();
 #endif
         if (!--spins)
-            return nand_fmiss_idle() ? -3 : -1;
+        {
+            nand_fmiss_reset();
+            return -3;
+        }
     }
 #if defined(IPOD_NANO4G) && !defined(BOOTLOADER)
     if (hook)
@@ -578,13 +655,6 @@ static int nand_fmiss_run(const void *program, size_t len)
 #endif
     FMISS_REG(0x0c0c) = 1;
     return 0;
-}
-
-static void nand_fmiss_cleanup(void)
-{
-    FMCTRL1 = 0x20;
-    FMCTRL0 = 0;
-    FMCSTAT = 0xffffffff;
 }
 
 static bool nand_fmiss_target_ok(uint32_t bank, uint32_t block)
