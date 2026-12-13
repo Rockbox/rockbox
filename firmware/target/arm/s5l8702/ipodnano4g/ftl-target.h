@@ -80,7 +80,8 @@ struct ftl_read_dbg {
     uint32_t restored, nlogs, nholes, cxtusn;
     /* 0 when the context and the medium agree, so writes could be enabled.
      * Otherwise the check that failed: 1 spare superblock count, 2 table
-     * sizes, 3 free + logs over the pool, 4 a superblock used twice. */
+     * sizes, 3 free + logs over the pool, 4 a superblock used twice, 5 an
+     * FTL format is pending. */
     uint32_t writecheck;
 };
 extern struct ftl_read_dbg ftl_read_dbg;

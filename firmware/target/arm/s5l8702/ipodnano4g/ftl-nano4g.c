@@ -186,7 +186,9 @@ struct ftl_vfl_cxt
     uint16_t ftlctrlblocks[3];      /* virtual blocks of the FTL control */
     uint16_t scrubcount;            /* blocks to replace at their next erase */
     uint16_t scrub[20];
-    uint16_t field_6ca[8];          /* a pending FTL geometry change */
+    uint16_t pendingformat[8];      /* a pending FTL geometry change: new
+                                     * type, new size, ..., byte 0x0f the
+                                     * pending flag */
     uint16_t vendortype[2];
     uint8_t field_6de[0x116];
     uint32_t version;
@@ -1149,6 +1151,15 @@ static int ftl_open_write_state(void)
 
     ftl_writable = false;
     ftl_set_page_counts();
+
+    /* A pending geometry change: Apple's firmware applies it and formats
+     * the FTL anew the next time it starts, so nothing written now would
+     * last */
+    if (((const uint8_t *)ftl_vfl_cxt[0].pendingformat)[0x0f])
+    {
+        logf("ftl: an FTL format is pending");
+        return 5;
+    }
 
     if (nsuperblocks - usersb != 3 + FTL_POOL_SIZE)
     {
@@ -3099,8 +3110,15 @@ int ftl_init(void)
         c->poolstart = newest->poolstart;
         c->usableblocks = newest->usableblocks;
         c->ftltype = newest->ftltype;
-        memcpy(c->field_6ca, newest->field_6ca, sizeof(c->field_6ca));
+        memcpy(c->pendingformat, newest->pendingformat,
+               sizeof(c->pendingformat));
         ftl_vfl_update_checksum(c);
+    }
+    /* FTL type 2 is YAFTL, which Apple's WMR_Init refuses to open too */
+    if (newest->ftltype == 2)
+    {
+        logf("ftl: FTL type 2 is not this FTL");
+        return -5;
     }
     ftl_vfl_ok = true;
 
