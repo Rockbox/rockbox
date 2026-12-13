@@ -1625,6 +1625,10 @@ static int ftl_write_vpage(uint32_t sb, uint32_t v, const void *buf,
  * before returning it; doing the same spreads wear over the pool instead of
  * cycling through it blindly, which matters because a block reclaimed from
  * cold data can join the pool thousands of cycles behind the rest. */
+/* The free superblock the last wear-levelling move took, which the next
+ * one passes over, as Apple's S.wLastWearLevelVb */
+static uint32_t ftl_wl_last = 0xffffffff;
+
 static int ftl_pool_alloc(uint32_t *sb, bool worn_first)
 {
     uint32_t i, idx, best = 0;
@@ -1639,7 +1643,8 @@ static int ftl_pool_alloc(uint32_t *sb, bool worn_first)
         uint32_t ec;
 
         idx = (ftl_cxt.nextfreeidx + i) % FTL_POOL_SIZE;
-        if (ftl_cxt.blockpool[idx] >= nsuperblocks)
+        if (ftl_cxt.blockpool[idx] >= nsuperblocks
+            || (worn_first && ftl_cxt.blockpool[idx] == ftl_wl_last))
             continue;
         ec = ftl_erasectr[ftl_cxt.blockpool[idx]];
         if (!found || (worn_first ? ec > bestec : ec < bestec))
@@ -2248,39 +2253,71 @@ static int ftl_log_flush(struct ftl_log *log)
     return rc;
 }
 
-/* Static wear levelling. Allocation alone only spreads wear over blocks that
- * are already being written; a block holding data nobody rewrites keeps its
- * low erase count for ever while the working set grinds down. When the free
- * pool has worn well ahead of the least-worn mapped block, move that block's
- * data into the *most* worn free one, so the cold block joins the pool.
- * One relocation per call; callers ration calls with swapcounter. */
-#define FTL_WEAR_SPREAD 64
+/* Static wear levelling, as Apple's _AutoWearLevel. Allocation alone only
+ * spreads wear over blocks that are already being written; a block holding
+ * data nobody rewrites keeps its low erase count for ever. F is the most
+ * worn free superblock, other than the one the last move took; D the least
+ * worn data block of a logical block with no open log (the last of equal
+ * ones). When the highest erase count of the free and data blocks is at
+ * least 5 above D's, D's data is copied onto F and D is erased into the
+ * free pool. Returns 1 when there is nothing to move or the move is done,
+ * 0 when the copy did not take, and -1 when writing has to stop. */
+#define FTL_WEAR_SPREAD 5
 
 static int ftl_wear_level(void)
 {
-    uint32_t i, sb, coldlb = usersb, coldec = 0xffff, poolmax = 0;
+    uint32_t i, sb, ec, coldlb = usersb, coldec = 0xffffffff, maxec = 0;
+    uint32_t fsb = 0xffffffff, fec = 0;
 
-    if (!ftl_cxt.freecount)
-        return 0;
     for (i = 0; i < ftl_cxt.freecount; i++)
     {
         sb = ftl_cxt.blockpool[(ftl_cxt.nextfreeidx + i) % FTL_POOL_SIZE];
-        if (sb < nsuperblocks && ftl_erasectr[sb] > poolmax)
-            poolmax = ftl_erasectr[sb];
+        if (sb >= nsuperblocks)
+            continue;
+        ec = ftl_erasectr[sb];
+        maxec = MAX(maxec, ec);
+        if (sb != ftl_wl_last && (fsb == 0xffffffff || ec > fec))
+        {
+            fsb = sb;
+            fec = ec;
+        }
     }
     for (i = 0; i < usersb; i++)
-        if (ftl_map[i] < nsuperblocks && ftl_erasectr[ftl_map[i]] < coldec)
+    {
+        sb = ftl_map[i];
+        if (sb >= nsuperblocks || ftl_get_log_entry(i))
+            continue;
+        ec = ftl_erasectr[sb];
+        maxec = MAX(maxec, ec);
+        if (ec <= coldec)
         {
-            coldec = ftl_erasectr[ftl_map[i]];
+            coldec = ec;
             coldlb = i;
         }
-    if (coldlb == usersb || poolmax <= coldec + FTL_WEAR_SPREAD)
-        return 0;
+    }
+    if (coldlb == usersb || fsb == 0xffffffff || !maxec
+        || maxec < coldec + FTL_WEAR_SPREAD || ftl_map[coldlb] == fsb)
+        return 1;
 
-    logf("ftl: wear levelling lblock %lu (ec %lu) vs pool max %lu",
-         (unsigned long)coldlb, (unsigned long)coldec,
-         (unsigned long)poolmax);
-    return ftl_merge(coldlb, NULL, NULL, true);
+    logf("ftl: wear levelling lblock %lu (ec %lu) onto sb %lu (ec %lu)",
+         (unsigned long)coldlb, (unsigned long)coldec, (unsigned long)fsb,
+         (unsigned long)fec);
+    if (ftl_merge(coldlb, NULL, NULL, true))
+        return ftl_writable ? 0 : -1;
+    ftl_wl_last = ftl_map[coldlb];
+    return 1;
+}
+
+/* Up to four tries, as Apple's callers of _AutoWearLevel make. Returns 1
+ * when one of them succeeded, 0 when none did, -1 when writing has to
+ * stop. */
+static int ftl_wear_level_tries(void)
+{
+    int i, rc = 0;
+
+    for (i = 0; i < 4 && !rc; i++)
+        rc = ftl_wear_level();
+    return rc;
 }
 
 /* Reserve n consecutive pages in a control block. A full block is erased and
@@ -2623,14 +2660,14 @@ static int ftl_write_merge(uint32_t first, uint32_t last, ftl_write_src src,
             break;
         }
     }
-    /* Static wear levelling on the budget Apple's FTL_Write and
-     * ftl-nano2g.c's ftl_write() use: every merge adds one, and at 300 one
-     * cold block is moved. There is no commit here - like Apple's firmware,
-     * ftl_sync() alone commits, and an unclean mount recovers the rest. */
-    if (!ret && ftl_cxt.swapcounter >= 300)
+    /* Static wear levelling on the budget of Apple's FTL_Write: every merge
+     * adds one, and above 299 the budget drops by 20 and a cold block is
+     * moved. There is no commit here - like Apple's firmware, ftl_sync()
+     * alone commits, and an unclean mount recovers the rest. */
+    if (!ret && ftl_cxt.swapcounter > 299)
     {
         ftl_cxt.swapcounter -= 20;
-        if (ftl_wear_level())
+        if (ftl_wear_level_tries() < 0)
         {
             ftl_writable = false;
             ret = -4;
@@ -2694,14 +2731,20 @@ static int ftl_sync_locked(void)
      * none and the free pool is whole again, as Apple's full FTL_Flush and
      * ftl-nano2g.c's ftl_sync() do. A log that was written in order is
      * adopted outright rather than copied. */
-    if (ftl_cxt.swapcounter >= 20)
+    /* As Apple's FTL_WearLevel: with more than five free superblocks and
+     * a budget above 19, move a cold block; only a move that is done uses
+     * up the 20 */
+    if (ftl_cxt.swapcounter > 19 && ftl_cxt.freecount > 5)
     {
-        ftl_cxt.swapcounter -= 20;
-        if (ftl_wear_level())
+        int rc = ftl_wear_level_tries();
+
+        if (rc < 0)
         {
             ftl_writable = false;
             return -6;
         }
+        if (rc)
+            ftl_cxt.swapcounter -= 20;
     }
     while (ftl_nlogs)
     {
