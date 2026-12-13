@@ -432,6 +432,18 @@ static int ftl_vfl_open_bank(uint32_t bank)
     if (ftl_vfl_read_cxt(bank, block, last))
         return -1;
     memcpy(&ftl_vfl_cxt[bank], ftl_buffer, sizeof(struct ftl_vfl_cxt));
+
+    /* A store that the power cut off leaves the group after the newest
+     * context partly programmed, and Apple's VSVFL would program it again.
+     * Unless that group is still erased, the next store starts the next
+     * ring block instead. */
+    last = ftl_vfl_cxt[bank].usnpage;
+    for (i = last; i < last + 8 && i < geo->pagesperblock; i++)
+        if (ftl_raw_read(bank, block * geo->pagesperblock + i) != SPARE_ERASED)
+        {
+            ftl_vfl_cxt[bank].usnpage = geo->pagesperblock;
+            break;
+        }
     return 0;
 }
 
