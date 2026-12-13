@@ -86,6 +86,13 @@ struct ftl_read_dbg {
 };
 extern struct ftl_read_dbg ftl_read_dbg;
 
+#ifndef BOOTLOADER
+/* Commit the FTL context, open logs included, when anything has been
+ * written since the last commit. Returns 0, or negative when the FTL is
+ * not writable or the commit failed. */
+int ftl_commit_idle(void);
+#endif
+
 /* 1 when writes and ftl_sync() are allowed, 0 when the mount stayed
  * read-only or the FTL is not open. */
 int ftl_is_writable(void);

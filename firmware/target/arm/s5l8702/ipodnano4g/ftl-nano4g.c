@@ -2922,6 +2922,28 @@ int ftl_sync(void)
     return ret;
 }
 
+#ifndef BOOTLOADER
+/* Store the context with the open logs recorded, without folding them, as
+ * Apple's FTL_Flush(0) does, so that a reset after a quiet spell finds a
+ * clean volume rather than one to rebuild. Nothing is written when nothing
+ * has been since the last commit. */
+int ftl_commit_idle(void)
+{
+    int ret = 0;
+
+    if (!ftl_mounted || !ftl_writable)
+        return -1;
+    mutex_lock(&ftl_mtx);
+    if (!ftl_cxt.cleanflag && ftl_commit())
+    {
+        ftl_writable = false;
+        ret = -4;
+    }
+    mutex_unlock(&ftl_mtx);
+    return ret;
+}
+#endif
+
 int ftl_read(uint32_t sector, uint32_t count, void *buffer)
 {
     uint8_t *buf = buffer;

@@ -53,6 +53,9 @@
 #include "logf.h"
 #include "nand-target.h"
 #include "ftl-target.h"
+#ifndef BOOTLOADER
+#include "powermgmt.h"
+#endif
 #include <cpucache-arm.h>
 #include <string.h>
 
@@ -1586,10 +1589,23 @@ int nand_write_sectors(IF_MD(int drive,) sector_t start, int count,
     return rc;
 }
 
+/* Commit the FTL once the NAND has been quiet this long after a write, so
+ * that a reset or a battery pull does not leave a volume to rebuild. On a
+ * battery too low for disk writes it is committed at the next tick: the
+ * shutdown on a critical battery skips storage_flush(). */
+#define NAND_IDLE_COMMIT    (5 * HZ)
+
 int nand_event(long id, intptr_t data)
 {
-    (void)id;
     (void)data;
+#ifndef BOOTLOADER
+    if (id == Q_STORAGE_TICK && nand_ready
+        && TIME_AFTER(current_tick, nand_last_activity_value
+                      + (battery_level_safe() ? NAND_IDLE_COMMIT : 0)))
+        ftl_commit_idle();
+#else
+    (void)id;
+#endif
     return 0;
 }
 
