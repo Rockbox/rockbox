@@ -78,6 +78,9 @@
 #ifndef BOOTLOADER
 #include "button.h"
 #endif
+#if !defined(BOOTLOADER) || defined(NAND_BL_FTL_WRITE)
+#include "powermgmt.h"
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
@@ -2745,6 +2748,20 @@ static int ftl_write_log(uint32_t lblock, ftl_write_src src, void *ctx)
     return 0;
 }
 
+/* Refresh and wear levelling rewrite whole blocks that can wait. On a
+ * battery Rockbox does not count safe for disk writes they are left for
+ * later; folding logs and committing still go ahead. This holds for every
+ * build that writes, a bootloader with NAND_BL_FTL_WRITE included; a
+ * bootloader without it mounts read-only and never gets here. */
+static bool ftl_maintenance_ok(void)
+{
+#if !defined(BOOTLOADER) || defined(NAND_BL_FTL_WRITE)
+    return battery_level_safe();
+#else
+    return false;
+#endif
+}
+
 /* Rewrite the superblock of the first refresh entry, as _HandleRefreshBlock
  * does: an entry whose superblock its logical block no longer uses is
  * dropped; otherwise the logical block is merged into a fresh superblock,
@@ -2837,18 +2854,18 @@ static int ftl_write_merge(uint32_t first, uint32_t last, ftl_write_src src,
      * 20 and a cold block is moved. There is no commit here - like Apple's
      * firmware, ftl_sync() alone commits, and an unclean mount recovers
      * the rest. */
-    if (!ret && ftl_cxt.refreshcount >= 3)
+    if (!ret && ftl_maintenance_ok())
     {
-        if (ftl_refresh_one())
+        int rc = 0;
+
+        if (ftl_cxt.refreshcount >= 3)
+            rc = ftl_refresh_one();
+        else if (ftl_cxt.swapcounter > 299)
         {
-            ftl_writable = false;
-            ret = -4;
+            ftl_cxt.swapcounter -= 20;
+            rc = ftl_wear_level_tries() < 0 ? -1 : 0;
         }
-    }
-    else if (!ret && ftl_cxt.swapcounter > 299)
-    {
-        ftl_cxt.swapcounter -= 20;
-        if (ftl_wear_level_tries() < 0)
+        if (rc)
         {
             ftl_writable = false;
             ret = -4;
@@ -2907,35 +2924,34 @@ static int ftl_sync_locked(void)
 {
     int ret = 0;
 
+    /* As Apple's FTL_WearLevel: a block waiting for a refresh is rewritten;
+     * otherwise, with more than five free superblocks and a budget above
+     * 19, a cold block is moved, and only a move that is done uses up the
+     * 20 */
+    if (ftl_maintenance_ok())
+    {
+        int rc = 0;
+
+        if (ftl_cxt.refreshcount)
+            rc = ftl_refresh_one();
+        else if (ftl_cxt.swapcounter > 19 && ftl_cxt.freecount > 5)
+        {
+            rc = ftl_wear_level_tries();
+            if (rc > 0)
+                ftl_cxt.swapcounter -= 20;
+            rc = rc < 0 ? -1 : 0;
+        }
+        if (rc)
+        {
+            ftl_writable = false;
+            return -6;
+        }
+    }
     /* Fold every log block away - the ones we filled this session and any
      * left by whoever wrote the NAND last - so the commit can say there are
      * none and the free pool is whole again, as Apple's full FTL_Flush and
      * ftl-nano2g.c's ftl_sync() do. A log that was written in order is
      * adopted outright rather than copied. */
-    /* As Apple's FTL_WearLevel: a block waiting for a refresh is rewritten;
-     * otherwise, with more than five free superblocks and a budget above
-     * 19, a cold block is moved, and only a move that is done uses up the
-     * 20 */
-    if (ftl_cxt.refreshcount)
-    {
-        if (ftl_refresh_one())
-        {
-            ftl_writable = false;
-            return -6;
-        }
-    }
-    else if (ftl_cxt.swapcounter > 19 && ftl_cxt.freecount > 5)
-    {
-        int rc = ftl_wear_level_tries();
-
-        if (rc < 0)
-        {
-            ftl_writable = false;
-            return -6;
-        }
-        if (rc)
-            ftl_cxt.swapcounter -= 20;
-    }
     while (ftl_nlogs)
     {
         ftl_cxt.swapcounter++;
@@ -3045,7 +3061,7 @@ int ftl_read(uint32_t sector, uint32_t count, void *buffer)
      * for more than 200 reads, get one rewritten */
     if (ftl_writable && (ftl_cxt.refreshcount > 2
                          || (ftl_cxt.refreshcount && ftl_cxt.refreshreads > 200))
-        && ftl_refresh_one())
+        && ftl_maintenance_ok() && ftl_refresh_one())
         ftl_writable = false;
     mutex_unlock(&ftl_mtx);
     return ret;
