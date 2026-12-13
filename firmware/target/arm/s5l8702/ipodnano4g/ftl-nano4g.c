@@ -142,7 +142,8 @@ struct ftl_cxt
     uint32_t ecptr;
     uint32_t logoffsptr;
     struct ftl_cxt_log logs[FTL_CXT_LOGS];
-    uint8_t field_30c[6];
+    uint32_t ctrlswitches;      /* control blocks moved on from */
+    uint16_t field_310;
     uint16_t ctrlblocks[3];
     uint32_t ctrlpage;
     uint32_t cleanflag;         /* set by a commit, cleared by a write */
@@ -225,6 +226,7 @@ FTL_CHECK(ftl_cxt_ec, offsetof(struct ftl_cxt, ecpages) == 0x080);
 FTL_CHECK(ftl_cxt_logp, offsetof(struct ftl_cxt, logpages) == 0x110);
 FTL_CHECK(ftl_cxt_logs, offsetof(struct ftl_cxt, logs) == 0x1a4);
 FTL_CHECK(ftl_cxt_ctrl, offsetof(struct ftl_cxt, ctrlblocks) == 0x312);
+FTL_CHECK(ftl_cxt_ctrlsw, offsetof(struct ftl_cxt, ctrlswitches) == 0x30c);
 FTL_CHECK(ftl_cxt_clean, offsetof(struct ftl_cxt, cleanflag) == 0x31c);
 FTL_CHECK(ftl_cxt_refresh, offsetof(struct ftl_cxt, refresh) == 0x3b4);
 FTL_CHECK(ftl_cxt_refreshn, offsetof(struct ftl_cxt, refreshcount) == 0x3c8);
@@ -2427,11 +2429,42 @@ static int ftl_wear_level_tries(void)
     return rc;
 }
 
+/* Move control block idx to the least worn free superblock and give the old
+ * one back to the pool, as Apple's _PrepareNextMapCxtPage does on three of
+ * every 30 control block switches, then store the new control blocks in
+ * every bank's VFL context (VSVFL_ChangeFTLCtrlBlock). Returns 1 when there
+ * is no free superblock, so the block is reused in place instead. */
+static int ftl_ctrl_move(uint32_t idx)
+{
+    uint32_t sb, bank;
+
+    if (ftl_pool_alloc(&sb, false))
+        return 1;
+    if (ftl_pool_release(ftl_ctrl[idx]))
+        return -1;
+    ftl_ctrl[idx] = sb;
+    for (bank = 0; bank < geo->banks; bank++)
+    {
+        memcpy(ftl_vfl_cxt[bank].ftlctrlblocks, ftl_ctrl, sizeof(ftl_ctrl));
+        if (ftl_vfl_store_cxt(bank))
+            return -1;
+    }
+    logf("ftl: control block %lu moved to sb %lu", (unsigned long)idx,
+         (unsigned long)sb);
+    return 0;
+}
+
 /* Reserve n consecutive pages in a control block. A full block is erased and
- * reused in place, exactly as Apple's _NextCtrlPage does - no pool block and
- * no VFL commit is needed for this. */
+ * reused in place, as Apple's _NextCtrlPage does, except on three of every
+ * 30 switches, when it is swapped for a free superblock so that the control
+ * blocks wear with the rest and a failing one is left behind. The swap is
+ * made only while the context on flash is marked dirty: a reset before the
+ * next commit then rebuilds the pool rather than trusting one that still
+ * lists the new control block. */
 static int ftl_ctrl_reserve(uint32_t n, uint32_t *sb, uint32_t *v)
 {
+    int rc;
+
     if (n > sbpages)
         return -1;
     if (ftl_ctrl_v + n > sbpages)
@@ -2445,8 +2478,14 @@ static int ftl_ctrl_reserve(uint32_t n, uint32_t *sb, uint32_t *v)
             logf("ftl: no control block left to write");
             return -1;
         }
-        if (ftl_ctrl[next] >= nsuperblocks || ftl_erase_sb(ftl_ctrl[next]))
+        if (ftl_ctrl[next] >= nsuperblocks)
             return -1;
+        rc = 1;
+        if (ftl_cxt.ctrlswitches % 30 < 3 && !ftl_cxt.cleanflag)
+            rc = ftl_ctrl_move(next);
+        if (rc < 0 || (rc && ftl_erase_sb(ftl_ctrl[next])))
+            return -1;
+        ftl_cxt.ctrlswitches++;
         ftl_ctrl_idx = next;
         ftl_ctrl_v = 0;
     }
