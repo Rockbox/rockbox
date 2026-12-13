@@ -301,6 +301,13 @@ static bool ftl_queued_sequential;
 static uint8_t ftl_copybuf[FTL_COPY_BYTES] STORAGE_ALIGN_ATTR;
 static struct nand_read ftl_read_run[FTL_MAX_SBPAGES];
 static uint32_t ftl_read_meta[FTL_MAX_SBPAGES][NAND_META_WORDS];
+/* A merge does not stop at a page it cannot read. As Apple's merges do, it
+ * copies the page as the read left it, with 0x55 in spare bytes 8 and 10;
+ * a later read of that page fails, as it does in Apple's read path. One
+ * flag per page of ftl_copybuf says which pages of a batch were lost. */
+#define SPARE_LOST_MASK     0x00ff00ff
+#define SPARE_LOST          0x00550055
+static bool ftl_copy_lost[FTL_COPY_PAGES];
 
 static uint32_t meta_type(const uint32_t *meta)
 {
@@ -310,6 +317,22 @@ static uint32_t meta_type(const uint32_t *meta)
 static bool meta_is_data(const uint32_t *meta)
 {
     return meta_type(meta) == SPARE_DATA || meta_type(meta) == SPARE_DATA_LAST;
+}
+
+/* Apple's read path tests (~spare[8..11] & 0x00ff00ff) != 0 */
+static bool meta_is_lost(const uint32_t *meta)
+{
+    return meta_is_data(meta) && (~meta[2] & SPARE_LOST_MASK);
+}
+
+/* Set the lost flag of a page read into ftl_copybuf. Returns false for any
+ * other buffer, whose reader has to fail instead. */
+static bool ftl_copy_set_lost(const uint8_t *buf, bool lost)
+{
+    if (buf < ftl_copybuf || buf >= ftl_copybuf + sizeof(ftl_copybuf))
+        return false;
+    ftl_copy_lost[(buf - ftl_copybuf) / pagebytes] = lost;
+    return true;
 }
 
 /* Read a page into ftl_buffer and ftl_meta. Returns its spare type, or -1 */
@@ -1473,6 +1496,16 @@ static void ftl_run_add(uint32_t sb, uint32_t v, const void *buf,
     ftl_run_n++;
 }
 
+/* Queue a page copied from ftl_copybuf, keeping the mark of a lost page */
+static void ftl_run_add_copy(uint32_t sb, uint32_t v, const uint8_t *buf,
+                             uint32_t lpn, uint32_t type)
+{
+    ftl_run_add(sb, v, buf, lpn, ftl_data_usn(v), type);
+    if (ftl_copy_lost[(buf - ftl_copybuf) / pagebytes])
+        ftl_run_meta[ftl_run_n - 1][2] =
+            (ftl_run_meta[ftl_run_n - 1][2] & ~SPARE_LOST_MASK) | SPARE_LOST;
+}
+
 /* Program n queued pages from the first'th in one driver call. With rows,
  * n is a whole number of rows; they go two-plane, in the bank-major order
  * m1fmssWriteSequentialPages uses, when the chip allows it and no block of
@@ -1647,6 +1680,7 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
 
     if (ftl_resolve(lpn, &sb, &v))
         return -1;
+    ftl_copy_set_lost(dst, false);
     if (ftl_nholes && sb == ftl_map[lpn / sbpages]
         && ftl_is_hole(lpn / sbpages))
     {
@@ -1655,8 +1689,10 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
     }
     ftl_vpage_phys(sb, v, &bank, &page);
     rc = nand_read_page(bank, page, dst, meta);
-    if (rc < 0 || rc == NAND_ECC_FAILED)
+    if (rc < 0)
         return -1;
+    if (rc == NAND_ECC_FAILED || (meta_is_lost(meta) && meta[0] == lpn))
+        return ftl_copy_set_lost(dst, true) ? 0 : -1;
     if (meta_type(meta) == SPARE_ERASED)
     {
         memset(dst, 0xff, pagebytes);
@@ -1691,6 +1727,7 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
         struct nand_read *r = &ftl_read_run[i];
         uint32_t *meta = ftl_read_meta[i];
 
+        ftl_copy_set_lost(r->buf, false);
         if (failed || r->ecc == NAND_ECC_FAILED)
         {
             if (!failed)
@@ -1701,8 +1738,19 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
                 ftl_read_dbg.page_fail++;
                 ftl_read_dbg.page_rc = r->ecc;
                 ftl_read_dbg.lpn = lpns[i];
-                return -1;
+                if (r->ecc < 0 || !ftl_copy_set_lost(r->buf, true))
+                    return -1;
+                logf("ftl: lpn %lu unreadable, copied marked",
+                     (unsigned long)lpns[i]);
+                continue;
             }
+        }
+        if (meta_is_lost(meta) && meta[0] == lpns[i])
+        {
+            /* Lost before: a merge carries the mark on, a read fails */
+            if (!ftl_copy_set_lost(r->buf, true))
+                return -1;
+            continue;
         }
         if (meta_type(meta) != SPARE_ERASED
             && (!meta_is_data(meta) || meta[0] != lpns[i]))
@@ -1749,6 +1797,7 @@ static int ftl_read_pages(uint32_t lpn, uint32_t n, uint8_t *dst)
         if (ftl_nholes && sb == ftl_map[lblock] && ftl_is_hole(lblock))
         {
             memset(dst + i * pagebytes, 0xff, pagebytes);
+            ftl_copy_set_lost(dst + i * pagebytes, false);
             continue;
         }
         ftl_vpage_phys(sb, v, &bank, &page);
@@ -1845,8 +1894,12 @@ static int ftl_fill_block(uint32_t lblock, uint32_t sb, ftl_write_src src,
                 return -1;
             }
         }
-        ftl_run_add(sb, v, new_data, lpn, ftl_data_usn(v),
-                    v == sbpages - 1 ? SPARE_DATA_LAST : SPARE_DATA);
+        if (new_data == ftl_copybuf + n * pagebytes)
+            ftl_run_add_copy(sb, v, new_data, lpn,
+                             v == sbpages - 1 ? SPARE_DATA_LAST : SPARE_DATA);
+        else
+            ftl_run_add(sb, v, new_data, lpn, ftl_data_usn(v),
+                        v == sbpages - 1 ? SPARE_DATA_LAST : SPARE_DATA);
         if (!whole && ++n == sbpages / 8)
         {
             if (ftl_run_write())
@@ -1971,9 +2024,9 @@ static int ftl_commit_sequential(struct ftl_log *log)
         {
             const uint8_t *buf = ftl_copybuf + i * pagebytes;
 
-            ftl_run_add(sb, v + i, buf, lblock * sbpages + v + i,
-                        ftl_data_usn(v + i),
-                        v + i == sbpages - 1 ? SPARE_DATA_LAST : SPARE_DATA);
+            ftl_run_add_copy(sb, v + i, buf, lblock * sbpages + v + i,
+                             v + i == sbpages - 1 ? SPARE_DATA_LAST
+                                                  : SPARE_DATA);
         }
         if (ftl_run_write())
             return ftl_commit_scattered(log);
@@ -2033,8 +2086,7 @@ static int ftl_compact_scattered(struct ftl_log *log)
             for (i = 0; i < n; i++)
             {
                 const uint8_t *buf = ftl_copybuf + i * pagebytes;
-                ftl_run_add(sb, v, buf, lpns[i], ftl_data_usn(v),
-                            SPARE_DATA);
+                ftl_run_add_copy(sb, v, buf, lpns[i], SPARE_DATA);
                 v++;
             }
             if (ftl_run_write())
@@ -2945,8 +2997,9 @@ int ftl_format(void)
 /* The rest of _FTLRestore, which writes: erase the blocks given to holes
  * (phase D) and the free pool (H), then commit (J). A used volume has a
  * hole for every logical block that has never been written, so a large
- * count is normal. Erasing them all takes minutes and must not fail the
- * mount: on failure the FTL stays mounted and refuses further writes. */
+ * count is normal, and Apple's firmware erases them all however many
+ * there are. A failure must not fail the mount: the FTL stays mounted and
+ * refuses further writes. */
 static int ftl_finish_restore(void)
 {
     uint32_t i, lblock;
@@ -2981,11 +3034,6 @@ int ftl_arm_writes(void)
         return -1;
     if (ftl_read_dbg.writecheck != 0)
         return -(int)ftl_read_dbg.writecheck;
-    if (ftl_read_dbg.restored && ftl_nholes > 64)
-    {
-        ftl_read_dbg.writecheck = 5;
-        return -5;
-    }
     ftl_writable = true;
     ftl_readonly = false;
     nand_set_writable(true);
@@ -3120,16 +3168,8 @@ int ftl_init(void)
     ftl_read_dbg.cxtusn = ftl_cxt.usn;
 #if defined(NAND_FTL_WRITE) && !defined(BOOTLOADER)
     /* Pages are programmed by fmss/program.s in the page format Apple's
-     * firmware writes. Pool blocks are taken as erased, so a restore
-     * whose tail below does not run (too many holes) leaves the mount
-     * read-only. */
-    if (ftl_writable && restored && ftl_nholes > 64)
-    {
-        logf("ftl: restore left %lu holes, read-only",
-             (unsigned long)ftl_nholes);
-        ftl_writable = false;
-        ftl_read_dbg.writecheck = 5;
-    }
+     * firmware writes. Pool blocks are taken as erased, so a restored
+     * mount is writable only once the restore tail below has run. */
 #else
     /* Without NAND_FTL_WRITE the mount is read-only, and the bootloader
      * stays read-only until ftl_arm_writes() (the DFU file-copy image).
@@ -3139,9 +3179,8 @@ int ftl_init(void)
     ftl_readonly = !ftl_writable;
     nand_set_writable(ftl_writable);
 
-    /* The rest of _FTLRestore, which writes. A large hole count is normal
-     * and must not be erased here. */
-    if (restored && ftl_writable && ftl_nholes <= 64)
+    /* The rest of _FTLRestore, which writes */
+    if (restored && ftl_writable)
         ftl_finish_restore();
 
     ftl_mounted = true;
