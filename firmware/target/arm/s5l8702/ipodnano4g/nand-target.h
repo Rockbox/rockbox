@@ -47,6 +47,7 @@
 #define NAND_ERR_IDENTIFY       (-2)
 #define NAND_ERR_READY_CMD      (-3)
 #define NAND_ERR_UNKNOWN        (-5)
+#define NAND_ERR_MBR            (-6)    /* the partition table cannot be read */
 #define NAND_ERR_FTL            (-100)
 
 #define NAND_ECC_CLEAN      0

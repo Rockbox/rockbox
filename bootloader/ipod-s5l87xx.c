@@ -1117,6 +1117,8 @@ void main(void)
                    nand_get_bank_count());
             if (rc == NAND_ERR_UNKNOWN)
                 printf("unknown NAND chip");
+            else if (rc == NAND_ERR_MBR)
+                printf("partition table unreadable");
             else if (rc <= NAND_ERR_FTL)
                 printf("FTL mount error: %d", rc - NAND_ERR_FTL);
 #endif

@@ -1291,7 +1291,8 @@ uint32_t nand_chip_id(void)
  * and a small 0x3e area, then the FAT partition. That partition is itself
  * a disk, with its own MBR ("Apple iPod") and the FAT32 volume at 63
  * (measured). Offer only it, as Apple's disk mode does, and only when a
- * FAT32 boot sector is where the inner MBR says. */
+ * FAT32 boot sector is where the inner MBR says. A sector that cannot be
+ * read fails the lookup rather than offering the whole disk. */
 static uint32_t nand_user_start;
 static uint32_t nand_user_sectors;
 static uint8_t nand_user_buf[SECTOR_SIZE] STORAGE_ALIGN_ATTR;
@@ -1304,7 +1305,7 @@ static bool nand_is_fat32_bs(const uint8_t *s)
         && !memcmp(&s[0x52], "FAT32", 5);
 }
 
-static void nand_find_user_disk(void)
+static int nand_find_user_disk(void)
 {
     uint32_t total = ftl_num_sectors();
     const uint8_t *e;
@@ -1312,9 +1313,10 @@ static void nand_find_user_disk(void)
 
     nand_user_start = 0;
     nand_user_sectors = total;
-    if (ftl_read(0, 1, nand_user_buf) || nand_user_buf[510] != 0x55
-        || nand_user_buf[511] != 0xaa)
-        return;
+    if (ftl_read(0, 1, nand_user_buf))
+        return -1;
+    if (nand_user_buf[510] != 0x55 || nand_user_buf[511] != 0xaa)
+        return 0;
     for (i = 0; i < 4; i++)
     {
         e = &nand_user_buf[0x1be + 16 * i];
@@ -1324,21 +1326,27 @@ static void nand_find_user_disk(void)
             break;
         }
     }
-    if (!outer || outer >= total || ftl_read(outer, 1, nand_user_buf)
-        || nand_is_fat32_bs(nand_user_buf)
+    if (!outer || outer >= total)
+        return 0;
+    if (ftl_read(outer, 1, nand_user_buf))
+        return -1;
+    if (nand_is_fat32_bs(nand_user_buf)
         || nand_user_buf[510] != 0x55 || nand_user_buf[511] != 0xaa)
-        return;
+        return 0;
     e = &nand_user_buf[0x1be];
     if (e[4] != 0x0b && e[4] != 0x0c)
-        return;
+        return 0;
     inner = e[8] | e[9] << 8 | e[10] << 16 | (uint32_t)e[11] << 24;
-    if (!inner || inner >= total - outer
-        || ftl_read(outer + inner, 1, nand_user_buf)
-        || !nand_is_fat32_bs(nand_user_buf))
-        return;
+    if (!inner || inner >= total - outer)
+        return 0;
+    if (ftl_read(outer + inner, 1, nand_user_buf))
+        return -1;
+    if (!nand_is_fat32_bs(nand_user_buf))
+        return 0;
     nand_user_start = outer;
     nand_user_sectors = total - outer;
     logf("nand: user disk at %lu", (unsigned long)outer);
+    return 0;
 }
 
 uint32_t nand_user_disk_start(void)
@@ -1416,7 +1424,11 @@ int nand_init(void)
         logf("nand: FTL mount failed (%d)", rc);
         return NAND_ERR_FTL + rc;
     }
-    nand_find_user_disk();
+    if (nand_find_user_disk())
+    {
+        logf("nand: partition table unreadable");
+        return NAND_ERR_MBR;
+    }
     return 0;
 }
 
