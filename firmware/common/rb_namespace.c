@@ -82,15 +82,18 @@ static void unmount_item(int item)
     set_root_item_state(item, 0);
 }
 
+#ifndef BOOTLOADER
 static char *root_realpath_internal(void)
 {
     static char root_realpath[ROOT_MAX_REALPATH];
     return root_realpath;
 }
+
 const char* root_get_realpath(void)
 {
     return root_realpath_internal();
 }
+#endif
 
 /* mount the directory that enumerates into the root namespace */
 int root_mount_path(const char *path, unsigned int flags)
@@ -149,8 +152,9 @@ int root_mount_path(const char *path, unsigned int flags)
             else
                 folder = NULL; /*Ensure separator is added by path_append */
         }
-
+#ifndef BOOTLOADER
         path_append(root_realpath_internal(), volname, folder, ROOT_MAX_REALPATH);
+#endif
     }
     else if (state) /* error volume already mounted */
         return -EBUSY;
@@ -190,7 +194,9 @@ void root_unmount_volume(IF_MV_NONVOID(int volume))
 #endif
     {
         unmount_item(ROOT_CONTENTS_INDEX);
+#ifndef BOOTLOADER
         root_realpath_internal()[0] = '\0';
+#endif
     }
 }
 
