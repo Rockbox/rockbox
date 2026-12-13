@@ -52,6 +52,8 @@
 
 #define NAND_ECC_CLEAN      0
 #define NAND_ECC_CORRECTED  1
+#define NAND_ECC_REFRESH    2   /* corrected, but a sector came within one
+                                 * bit of the limit the FTL refreshes at */
 #define NAND_ECC_FAILED     3
 #define NAND_ECC_STATUS6    6
 

@@ -910,6 +910,11 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
         memcpy(meta, nand_rd.meta, sizeof(nand_rd.meta));
     if (r6 & FMISS_R6_UECC)
         return NAND_ECC_FAILED;
+    /* Apple's VSVFL asks for a refresh when a sector needed at least its
+     * FIL threshold minus one corrected bits: 5 for BCH8, 11 for BCH16.
+     * Bit n of r6 says a sector had n bits corrected. */
+    if (r6 & FMISS_R6_CORRECTED & ~((1u << (nand_ecclen == 26 ? 11 : 5)) - 1))
+        return NAND_ECC_REFRESH;
     return (r6 & FMISS_R6_CORRECTED) ? NAND_ECC_CORRECTED : NAND_ECC_CLEAN;
 }
 
@@ -925,7 +930,8 @@ int nand_read_page(uint32_t bank, uint32_t page, void *databuf,
         return rc;
     nand_ecclen = 26;
     rc = nand_read_page_fmt(bank, page, databuf, meta);
-    if (rc != NAND_ECC_CLEAN && rc != NAND_ECC_CORRECTED)
+    if (rc != NAND_ECC_CLEAN && rc != NAND_ECC_CORRECTED
+        && rc != NAND_ECC_REFRESH)
         nand_ecclen = 13;
     return rc;
 }
@@ -1120,7 +1126,7 @@ static int nand_read_batch(struct nand_read *r, unsigned int n)
     for (i = 0; i < n; i++)
     {
         const uint8_t *st = nand_rb.stat + i * chunks;
-        unsigned int blank = 0, bad = 0, corrected = 0;
+        unsigned int blank = 0, bad = 0, corrected = 0, maxcorr = 0;
 
         discard_dcache_range(r[i].buf, nand_pagesize);
         for (k = 0; k < chunks; k++)
@@ -1130,7 +1136,10 @@ static int nand_read_batch(struct nand_read *r, unsigned int n)
             else if (st[k] == 0xff)
                 bad++;
             else if (st[k])
+            {
                 corrected++;
+                maxcorr = MAX(maxcorr, st[k]);
+            }
         }
         if (blank == chunks || (bad < 3 && blank && blank + bad == chunks))
         {
@@ -1153,7 +1162,9 @@ static int nand_read_batch(struct nand_read *r, unsigned int n)
         if (r[i].meta)
             memcpy(r[i].meta, nand_rb.meta + i * NAND_META_WORDS,
                    NAND_META_WORDS * 4);
+        /* the refresh threshold of nand_read_page_fmt() */
         r[i].ecc = bad ? NAND_ECC_FAILED
+                 : maxcorr >= (nand_ecclen == 26 ? 11u : 5u) ? NAND_ECC_REFRESH
                  : corrected ? NAND_ECC_CORRECTED : NAND_ECC_CLEAN;
     }
     return 0;
