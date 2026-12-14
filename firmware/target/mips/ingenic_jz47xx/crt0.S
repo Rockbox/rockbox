@@ -43,7 +43,7 @@
     .extern main
     .global _start
 
-    .section .init.text,"ax",%progbits
+    .section .startup.text,"ax",%progbits
     .set    push
     .set    mips32
     .set    noreorder

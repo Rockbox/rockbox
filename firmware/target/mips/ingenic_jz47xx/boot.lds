@@ -23,11 +23,17 @@ SECTIONS
 {
     . = DRAMORIG;
 
+    .startup :
+    {
+        loadaddress = .;
+        _loadaddress = .;
+        *(.startup.text);
+    } > DRAM
+
     .text :
     {
-        _loadaddress = .;
-        *(.init.text);
         *(.text*);
+        *(.init*);
     } > DRAM
 
     . = ALIGN(4);
