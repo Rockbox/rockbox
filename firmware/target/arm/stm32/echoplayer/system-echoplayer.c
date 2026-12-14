@@ -65,7 +65,7 @@
 
 enum echoplayer_boot_reason echoplayer_boot_reason = ECHOPLAYER_BOOT_REASON_NORMAL;
 
-static const struct gpio_setting gpios[] = {
+static const struct gpio_setting gpios[] INITDATA_ATTR = {
     STM_DEFGPIO(GPIO_BUTTON_A,          F_INPUT_PU),
     STM_DEFGPIO(GPIO_BUTTON_B,          F_INPUT_PU),
     STM_DEFGPIO(GPIO_BUTTON_X,          F_INPUT_PU),
@@ -99,7 +99,7 @@ static const struct gpio_setting gpios[] = {
 
 /* TODO - replace hex constants - there are probably mistakes here */
 
-static const struct pingroup_setting pingroups[] = {
+static const struct pingroup_setting pingroups[] INITDATA_ATTR = {
     /* FMC - SDRAM1 */
     STM_DEFPINS(GPIO_A, 0x0080, F_SDRAM),
     STM_DEFPINS(GPIO_C, 0x000c, F_SDRAM),

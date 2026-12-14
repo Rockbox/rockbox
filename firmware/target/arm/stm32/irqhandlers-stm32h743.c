@@ -22,6 +22,10 @@
  * NOTE: This file must be included from system-arm-micro.c!
  */
 
+#ifndef BOOTLOADER
+void reset_handler(void) __attribute__((alias("UIE")));
+#endif
+
 void dmamux1_irq_handler(void) ATTR_IRQ_HANDLER;
 void dmamux2_irq_handler(void) ATTR_IRQ_HANDLER;
 void mdma_irq_handler(void) ATTR_IRQ_HANDLER;

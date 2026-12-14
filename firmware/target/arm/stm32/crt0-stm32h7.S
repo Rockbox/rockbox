@@ -25,6 +25,7 @@
 
     .section .init,"ax",%progbits
 
+#ifdef BOOTLOADER
     .global reset_handler
     .type reset_handler, function
 reset_handler:
@@ -49,6 +50,7 @@ reset_handler:
 
     /* Now jump to the common startup code */
     b       crt0_start
+#endif
 
 
     .global crt0_start
