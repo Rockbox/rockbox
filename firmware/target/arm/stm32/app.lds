@@ -18,6 +18,7 @@ MEMORY
 PHDRS
 {
     itcm PT_LOAD;
+    dtcm PT_LOAD;
     sdram PT_LOAD;
     dtcm_noinit PT_LOAD FLAGS(PF_R | PF_W | PF_NOINIT);
     sram_axi_noinit PT_LOAD FLAGS(PF_R | PF_W | PF_NOINIT);
@@ -32,6 +33,11 @@ SECTIONS
         *(.icode*);
     } > ITCM :itcm
 
+    .initcode :
+    {
+        *(.init);
+    } > ITCM :itcm
+
     .stack (NOLOAD) : ALIGN(8)
     {
         irqstackbegin = .;
@@ -43,6 +49,11 @@ SECTIONS
         stackend = .;
     } > DTCM :dtcm_noinit
 
+    .initdata :
+    {
+        *(.initdata);
+    } > DTCM :dtcm
+
     .framebuffer (NOLOAD) :
     {
         *(.framebuffer);
@@ -52,7 +63,6 @@ SECTIONS
     {
         loadaddress = .; /* only needed to keep ROLO happy */
 
-        *(.init*);
         *(.text*);
     } > SDRAM :sdram
 
@@ -84,3 +94,9 @@ EXTERN(__vectors_arm);
 EXTERN(__vectors_platform);
 ASSERT(DEFINED(__vectors_arm), "ARM exception vectors are not defined.");
 ASSERT(DEFINED(__vectors_platform), "Platform exception vectors are not defined.");
+
+#if defined(HAVE_NOCROSSREFS_TO) && defined(HAVE_INIT_ATTR)
+/* Prevent accidental references to the .init section from other sections */
+NOCROSSREFS_TO(.init      .itext .text .rodata .data .bss);
+NOCROSSREFS_TO(.initdata  .itext .text .rodata .data .bss);
+#endif

@@ -17,7 +17,7 @@ SECTIONS
     {
         KEEP(*(.vectors.arm));
         KEEP(*(.vectors.platform));
-        *(.init*);
+        *(.init);
         *(.text*);
     } > FLASH1
 
@@ -29,6 +29,7 @@ SECTIONS
     .data :
     {
         _databegin = .;
+        *(.initdata);
         *(.data*);
         _dataend = .;
     } > SRAM_AXI AT> FLASH1
