@@ -69,6 +69,9 @@ SECTIONS
         *(.eh_frame)
     }
 
+    /* RAM from here on is free once crt0 has copied .init out of it. */
+    _noloaddram = ALIGN(4);
+
 #ifdef HAVE_INIT_ATTR
     .init :
     {
@@ -79,7 +82,7 @@ SECTIONS
     _initcopy = LOADADDR(.init);
 #endif
 
-    .stack (NOLOAD) :
+    .stack _noloaddram (NOLOAD) :
     {
         *(.stack)
         stackbegin = .;
@@ -107,3 +110,8 @@ SECTIONS
     codecbuf = ENDAUDIOADDR;
     pluginbuf = ENDCODECADDR;
 }
+
+/* DRAM spans all of RAM, so the linker does not see the core run into the
+ * codec buffer. An overlap with .init catches it only while .init sits at
+ * the start of the codec buffer; check it directly. */
+ASSERT(_end <= ENDAUDIOADDR, "core does not fit below the codec buffer")

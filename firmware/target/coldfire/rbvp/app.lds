@@ -109,3 +109,8 @@ SECTIONS
     codecbuf = ENDAUDIOADDR;
     pluginbuf = ENDCODECADDR;
 }
+
+/* DRAM spans all of RAM, so the linker does not see the core run into the
+ * codec buffer. An overlap with .init catches it only while .init sits at
+ * the start of the codec buffer; check it directly. */
+ASSERT(_end <= ENDAUDIOADDR, "core does not fit below the codec buffer")

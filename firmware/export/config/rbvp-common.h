@@ -10,9 +10,15 @@
 #define HAVE_SEMAPHORE_OBJECTS
 #define CPU_FREQ        200000000
 
-/* Buffers for plugins and codecs; small RAM builds (--ram 4/8) use the
+/* Buffers for plugins and codecs; small RAM builds (--ram 2/4/8) use the
    sizes of the real players with that much memory */
-#if MEMORYSIZE <= 8
+#if MEMORYSIZE <= 2
+/* As the 2 MiB Sansas (Clip v1, c200v2), whose codec buffer is in IRAM:
+ * here it comes out of the 2 MiB, which still leaves room for the core and
+ * an audio buffer. Only small plugins fit. */
+#define PLUGIN_BUFFER_SIZE  0x14000  /* 80 KiB */
+#define CODEC_SIZE          0x48000  /* 288 KiB */
+#elif MEMORYSIZE <= 8
 #define PLUGIN_BUFFER_SIZE  0x80000  /* 512 KiB */
 #define CODEC_SIZE          0x80000  /* 512 KiB */
 #else

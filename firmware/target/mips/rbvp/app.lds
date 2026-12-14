@@ -145,6 +145,11 @@ SECTIONS
     }
 }
 
+/* DRAM spans all of RAM, so the linker does not see the core run into the
+ * codec buffer. An overlap with .init catches it only while .init sits at
+ * the start of the codec buffer; check it directly. */
+ASSERT(_end <= ENDAUDIOADDR, "core does not fit below the codec buffer")
+
 #if defined(HAVE_NOCROSSREFS_TO) && defined(HAVE_INIT_ATTR)
 /* Prevent accidental references to the .init section from other sections */
 NOCROSSREFS_TO(.init .text .iram);
