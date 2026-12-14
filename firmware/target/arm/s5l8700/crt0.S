@@ -168,6 +168,21 @@ start_loc:
 //    nop
 //    nop
 
+#ifdef HAVE_INIT_ATTR
+    /* Copy the init code and data to the codec buffer. The cache setup
+     * below writes back any dcache line this leaves dirty and flushes
+     * the icache. This must be done before bss, which overlays the load
+     * copy, is zeroed. */
+    ldr     r2, =_initcopy
+    ldr     r3, =_initstart
+    ldr     r4, =_initend
+1:
+    cmp     r4, r3
+    ldrhi   r5, [r2], #4
+    strhi   r5, [r3], #4
+    bhi     1b
+#endif
+
 /* The following two sections of code (i.e. Nano2G and Meizus) should
    be unified at some point. */
 #ifdef IPOD_NANO2G
