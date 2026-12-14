@@ -154,6 +154,8 @@ int root_mount_path(const char *path, unsigned int flags)
         }
 #ifndef BOOTLOADER
         path_append(root_realpath_internal(), volname, folder, ROOT_MAX_REALPATH);
+#else
+        (void)volname;
 #endif
     }
     else if (state) /* error volume already mounted */
