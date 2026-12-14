@@ -80,6 +80,7 @@ DECLARE_FIRST_DRIVE(int sdmmc_mmc_first_drive);
 static volatile long sdmmc_mmc_last_activity;
 #endif
 
+#if !defined(BOOTLOADER) || (CONFIG_LED == LED_REAL)
 static bool sdmmc_host_any_active(void)
 {
 #if CONFIG_STORAGE_HAS(SD)
@@ -102,6 +103,15 @@ static void sdmmc_host_set_led(struct sdmmc_host *host, bool on)
     host->led_active = on;
     led(sdmmc_host_any_active());
 }
+#else /*BOOTLOADER && LED_VIRTUAL */
+static void sdmmc_host_set_led(struct sdmmc_host *host, bool on)
+{ /* DUMMY */
+    (void)host;
+    (void)on;
+} /* DUMMY */
+#endif /*BOOTLOADER && VIRTUAL_LED */
+
+
 
 #ifdef HAVE_HOTSWAP
 static int sdmmc_host_get_logical_drive(struct sdmmc_host *host)
