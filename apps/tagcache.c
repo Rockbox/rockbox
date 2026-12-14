@@ -366,6 +366,13 @@ static struct tcramcache
     int handle;                       /* buffer handle */
 } tcramcache;
 
+/* Serialises loading the ramcache (tagcache thread) against unloading it
+ * from other threads, e.g. tree_flush() on shutdown or USB connect. */
+static struct mutex tcrc_mutex SHAREDBSS_ATTR;
+/* Set when do_load_ramcache() gave up because of a queued event rather
+ * than a problem with the database. */
+static bool tcrc_load_aborted;
+
 static inline void tcrc_buffer_lock(void)
 {
     core_pin(tcramcache.handle);
@@ -4721,10 +4728,7 @@ static bool do_load_ramcache(void)
     ssize_t bytesleft = tc_stat.ramcache_allocated - sizeof(struct ramcache_header);
     int fd;
 
-#ifdef HAVE_DIRCACHE
-    /* Wait for any in-progress dircache build to complete */
-    dircache_wait();
-#endif /* HAVE_DIRCACHE */
+    tcrc_load_aborted = false;
 
     logf("loading tagcache to ram...");
 
@@ -4795,7 +4799,7 @@ static bool do_load_ramcache(void)
         bytesleft -= sizeof (struct tagcache_header);
 
         fd = open_tag_fd(tch, tag, false);
-        if (rc < 0)
+        if (fd < 0)
             goto failure;
 
         /* Load the entries for this tag */
@@ -4805,7 +4809,10 @@ static bool do_load_ramcache(void)
         {
             /* Abort if we got a critical event in queue */
             if (do_timed_yield() && check_event_queue())
+            {
+                tcrc_load_aborted = true;
                 goto failure;
+            }
 
             p = TC_ALIGN_PTR(p, struct tagfile_entry, &rc);
             bytesleft -= rc;
@@ -4942,6 +4949,7 @@ static bool do_load_ramcache(void)
     #endif /* HAVE_DIRCACHE */
 
         close(fd);
+        fd = -1;
     }
 
     tc_stat.ramcache_used = tc_stat.ramcache_allocated - bytesleft;
@@ -5499,18 +5507,24 @@ void tagcache_build(void)
  * Checks to make sure we do not double-allocate. */
 static void load_ramcache(void)
 {
+#ifdef HAVE_DIRCACHE
+    /* Wait for any in-progress dircache build to complete. Done before
+     * taking tcrc_mutex so an unload never waits on a dircache scan. */
+    dircache_wait();
+#endif /* HAVE_DIRCACHE */
+
+    mutex_lock(&tcrc_mutex);
+
     // attempt to allocate if needed
     if (!tc_stat.ramcache_allocated)
         allocate_ramcache();
 
     // already loaded or not allocated
-    if (!tc_stat.ramcache_allocated || tc_stat.ramcache)
+    if (!tc_stat.ramcache_allocated || tc_stat.ramcache || !tcramcache.hdr)
+    {
+        mutex_unlock(&tcrc_mutex);
         return;
-
-    // TODO: I think this check and the above are partially redundant?
-    // not allocated!
-    if (!tcramcache.hdr)
-        return ;
+    }
 
     cpu_boost(true);
 
@@ -5519,21 +5533,25 @@ static void load_ramcache(void)
 
     if (!tc_stat.ramcache)
     {
-        /* If loading failed, it must indicate some problem with the db
-         * so disable it entirely to prevent further issues. */
-        tc_stat.ready_state = TC_READYSTATE_ERR;
-        tcramcache.hdr = NULL;
-        int handle = tcramcache.handle;
-        tcramcache.handle = 0;
-        core_free(handle);
+        /* A load stopped by shutdown or USB says nothing about the db.
+         * Any other failure must indicate some problem with the db so
+         * disable it entirely to prevent further issues. */
+        if (!tcrc_load_aborted)
+            tc_stat.ready_state = TC_READYSTATE_ERR;
+        free_ramcache();
     }
 
     cpu_boost(false);
+    mutex_unlock(&tcrc_mutex);
 }
 
 void tagcache_unload_ramcache(void)
 {
+    /* Waits for a load in progress: it stops at the event that made
+     * the caller unload (shutdown, USB) and frees its buffer itself. */
+    mutex_lock(&tcrc_mutex);
     free_ramcache();
+    mutex_unlock(&tcrc_mutex);
 }
 #endif /* HAVE_TC_RAMCACHE */
 
@@ -5805,6 +5823,9 @@ void tagcache_init(void)
     strmemccpy(tc_stat.db_path, global_settings.tagcache_db_path,
                sizeof(tc_stat.db_path));
     mutex_init(&command_queue_mutex);
+#ifdef HAVE_TC_RAMCACHE
+    mutex_init(&tcrc_mutex);
+#endif
     queue_init(&tagcache_queue, true);
     create_thread(tagcache_thread, tagcache_stack,
                   sizeof(tagcache_stack), 0, tagcache_thread_name
