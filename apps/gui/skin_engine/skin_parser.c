@@ -2712,6 +2712,7 @@ bool skin_data_load(enum skinnable_screens skin, enum screen_type screen,
     /* parse the skin source */
     skin_buffer_init(skin_buffer, buffersize);
     struct skin_element *tree = skin_parse(wps_buffer, skin_element_callback, wps_data);
+    wps_data->max_depth = skin_parse_max_depth();
     wps_data->tree = PTRTOSKINOFFSET(skin_buffer, tree);
     if (!SKINOFFSETTOPTR(skin_buffer, wps_data->tree)) {
 #ifdef DEBUG_SKIN_ENGINE

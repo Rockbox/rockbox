@@ -385,6 +385,7 @@ struct wps_data
      * dimensions changed on skin change */
     int16_t last_albumart_width, last_albumart_height;
 #endif
+    int16_t max_depth;
 
 #ifdef HAVE_SKIN_VARIABLES
     OFFSETTYPE(struct skin_token_list *) skinvars;

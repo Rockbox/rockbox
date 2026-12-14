@@ -420,6 +420,7 @@ bool dbg_skin_engine(void)
                         "Images", stats->images_size);
                 simplelist_addline("\t%s: %zd bytes",
                         "Total", stats->tree_size + stats->images_size);
+                simplelist_addline("Parse Depth: %d/%d", skins[i][j].data.max_depth, SKIN_MAX_DEPTH);
                 total += stats->tree_size + stats->images_size;
             }
         }
