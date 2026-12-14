@@ -2942,6 +2942,18 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     tempbufidx = 0;
     tempbuf_pos = commit_entry_count * sizeof(struct tempbuf_searchidx);
 
+    /* Check that the index, the lookup buffer below and the tag data
+     * (estimated) fit before writing anything to the buffer: with a
+     * big library and little RAM they can reach past its end. */
+    if (tempbuf_pos + lookup_buffer_depth * (long)sizeof(void **) + 8
+        + TAGFILE_ENTRY_AVG_LENGTH * commit_entry_count > (long)tempbuf_size)
+    {
+        logf("Buffer way too small!");
+        if (fd >= 0)
+            close(fd);
+        return 0;
+    }
+
     /* Allocate lookup buffer. The first portion of commit_entry_count
      * contains the new tags in the temporary file and the second
      * part for locating entries already in the db.
@@ -2971,13 +2983,7 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
 
     /* And calculate the remaining data space used mainly for storing
      * tag data (strings). */
-    tempbuf_left = tempbuf_size - tempbuf_pos - 8;
-    if (tempbuf_left - TAGFILE_ENTRY_AVG_LENGTH * commit_entry_count < 0)
-    {
-        logf("Buffer way too small!");
-        close(fd);
-        return 0;
-    }
+    tempbuf_left = (long)tempbuf_size - tempbuf_pos - 8;
 
     if (fd >= 0)
     {
