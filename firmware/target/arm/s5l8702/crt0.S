@@ -168,6 +168,21 @@ start_loc:
     str     r0, [r1,#0x14]          // TODO: This is not done by s5l8720, and I don't think it's necessary for s5l8702
     str     r0, [r2,#0x14]
 
+#ifdef HAVE_INIT_ATTR
+    /* Copy the init code and data to the codec buffer. The caches are
+     * off and the icache invalidated above, and RAM is mapped to itself
+     * with or without the MMU. This must be done before bss, which
+     * overlays the load copy, is zeroed. */
+    ldr     r2, =_initcopy
+    ldr     r3, =_initstart
+    ldr     r4, =_initend
+1:
+    cmp     r4, r3
+    ldrhi   r5, [r2], #4
+    strhi   r5, [r3], #4
+    bhi     1b
+#endif
+
 #if defined(BOOTLOADER)
     /* SPI speed is limited when icache is not active. Not worth
      * activating dcache, it is almost useless on pre-init stage
