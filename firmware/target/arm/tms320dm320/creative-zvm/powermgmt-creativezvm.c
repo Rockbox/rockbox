@@ -22,7 +22,7 @@
 #include "adc.h"
 #include "powermgmt.h"
 #include "kernel.h"
-#include "button.h"
+#include "usb.h"
 
 /* Real battery voltage from the PIC: query 0x40 returns PIC RAM
  * 20/1F = battery millivolts, computed by the PIC's battery task from its own
@@ -66,7 +66,9 @@ extern void pic_send_byte(unsigned char cmd);
 static void usb_charging_update(void)
 {
     static bool on = false;
-    bool usb = button_usb_connected();
+    /* usb_detect() also sees a cable that was in at power-on, which the
+     * button controller never reports */
+    bool usb = usb_detect() == USB_INSERTED;
 
     if (usb != on)
     {
