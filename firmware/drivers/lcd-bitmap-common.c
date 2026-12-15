@@ -533,7 +533,7 @@ static void LCDFN(putsxyofs)(int x, int y, int ofs, const unsigned char *str)
     struct font* pf = font_get(vp->font);
     const unsigned char *bits;
     int width;
-
+#if CONFIG_KEYPAD != SANSA_CLIP_PAD
     if ((vp->flags & VP_FLAG_ALIGNMENT_MASK) != 0)
     {
         int w;
@@ -553,7 +553,7 @@ static void LCDFN(putsxyofs)(int x, int y, int ofs, const unsigned char *str)
             ofs = 0;
         }
     }
-
+#endif
     void (*bmp_part_fn)(const unsigned char *src, int src_x, int src_y,
                         int stride, int x, int y, int width, int height);
 #if defined(MAIN_LCD) && defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
@@ -617,10 +617,14 @@ void LCDFN(putsxyf)(int x, int y, const unsigned char *fmt, ...)
 
 void LCDFN(puts)(int x, int y, const unsigned char *str)
 {
+#ifndef BOOTLOADER
     int h;
     x *= LCDFN(getstringsize)(" ", NULL, &h);
     y *= h;
     LCDFN(putsxyofs)(x, y, 0, str);
+#else
+    LCDFN(putsxyofs)(x * SYSFONT_WIDTH, y * SYSFONT_HEIGHT, 0, str);
+#endif
 }
 
 /* Formatting version of LCDFN(puts) */
