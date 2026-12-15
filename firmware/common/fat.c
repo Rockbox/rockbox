@@ -1638,8 +1638,14 @@ static void fat_time(uint16_t *date, uint16_t *time, int16_t *tenth)
         *tenth = (tm->tm_sec & 1) * 100;
 }
 
-#else /* !CONFIG_RTC */
-
+#elif defined(BOOTLOADER) /* !CONFIG_RTC && BOOTLOADER */
+static void fat_time(uint16_t *date, uint16_t *time, int16_t *tenth)
+{ /* DUMMY */
+    (void)date;
+    (void)time;
+    (void)tenth;
+} /* DUMMY */
+#else  /* !CONFIG_RTC */
 static void fat_time(uint16_t *date, uint16_t *time, int16_t *tenth)
 {
     /* non-RTC version returns an increment from the supplied time, or a
