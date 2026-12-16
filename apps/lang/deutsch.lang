@@ -1673,16 +1673,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Cuesheet-Unterstützung"
+    *: ""
   </dest>
   <voice>
-    *: "Cuesheet-Unterstützung"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -17260,5 +17260,22 @@
   </dest>
   <voice>
     *: "EQ-Optimierer"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Click-Wheel Seite"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Klickrad Seite"
   </voice>
 </phrase>

@@ -1668,16 +1668,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Podpora hárkov stôp (cuesheet)"
+    *: ""
   </dest>
   <voice>
-    *: "Podpora hárkov stôp (cuesheet)"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -17241,5 +17241,22 @@
   </dest>
   <voice>
     *: "Optimalizátor ekvalizéra"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Strana kolieska"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Strana kolieska"
   </voice>
 </phrase>
