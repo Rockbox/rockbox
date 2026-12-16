@@ -516,19 +516,23 @@ void usb_drv_exit(void)
     logf("usb_drv_exit()");
 
     {   extern void zvm_usb_poll_stop(void); zvm_usb_poll_stop(); }
-    /* Disable device */
+    /* Disconnect and suspend the way the original firmware does: drop the
+     * pull-up while forced to full speed, then suspend with wake-up on chip
+     * select left on. Clearing MODE completely (below) leaves the chip
+     * suspended with no way to wake it by register access, and the next
+     * connection in the same boot fails to enumerate. */
+    ISP1583_GEN_TSTMOD = GEN_TSTMOD_FORCEFS;
+    ISP_DELAY();
     ISP1583_INIT_MODE &= ~INIT_MODE_SOFTCT;
-    ISP1583_INIT_ADDRESS = 0;
-
-    /* Disable interrupts */
+    ISP_DELAY();
+    ISP1583_GEN_TSTMOD &= ~GEN_TSTMOD_FORCEFS;
+    ISP1583_INIT_MODE = INIT_MODE_GLINTENA;
+    sleep(1);
     zvm_set_inten(0);
-    /* and the CPU's one... */
     DIS_INT_CPU_TARGET;
-
-
-    /* Send usb controller to suspend mode */
-    ISP1583_INIT_MODE = INIT_MODE_GOSUSP;
-    ISP1583_INIT_MODE = 0;
+    ISP1583_INIT_MODE |= INIT_MODE_GOSUSP | INIT_MODE_WKUPCS;
+    ISP1583_INIT_MODE = INIT_MODE_GLINTENA | INIT_MODE_WKUPCS;
+    ISP_DELAY();
 
     //tick_remove_task(usb_helper);
 
