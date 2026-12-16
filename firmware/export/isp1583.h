@@ -23,14 +23,10 @@
 #include "dm320.h"
 
 /* General purpose memory region #2 */
-#ifdef CREATIVE_ZVx
 /* the ISP sits on a 16-bit EMIF bus; Creative's driver accesses every
  * register with 16-bit STRH/LDRH. Byte (STRB) writes here never reached the
  * endpoint-index / control-function registers (replies never sent). */
 #define ISP1583_REG8                unsigned short
-#else
-#define ISP1583_REG8                unsigned char
-#endif
 #define ISP1583_IOBASE              0x60FFC000
 
 #define ISP1583_INIT_ADDRESS \
@@ -47,16 +43,11 @@
         (*((volatile unsigned short*)(ISP1583_IOBASE+0x14*2+4)))
 #define ISP1583_INIT_INTEN_READ     (unsigned long)( (ISP1583_INIT_INTEN_A & 0xFFFF) | ((ISP1583_INIT_INTEN_B & 0xFFFF) << 16) )
 /* Data flow registers */
-#ifdef CREATIVE_ZVx
 /* the Endpoint Index register is at 0x2C on the ISP1582/3. With any other
  * address, replies go to whatever endpoint is current and never leave the
  * chip. */
 #define ISP1583_DFLOW_EPINDEX \
         (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x2C*2))) /* char */
-#else
-#define ISP1583_DFLOW_EPINDEX \
-        (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0xC2*2))) /* char */
-#endif
 #define ISP1583_DFLOW_CTRLFUN \
         (*((volatile ISP1583_REG8*)(ISP1583_IOBASE+0x28*2))) /* char */
 #define ISP1583_DFLOW_DATA \
@@ -210,7 +201,6 @@
 
 #define INT_EP_MASK                 ( INT_IEP0RX | INT_IEP0TX | INT_IEP1RX | INT_IEP1TX | INT_IEP2RX | INT_IEP2TX | INT_IEP3RX | INT_IEP3TX | INT_IEP4RX | INT_IEP4TX | INT_IEP5RX | INT_IEP5TX | INT_IEP6RX | INT_IEP6TX | INT_IEP7RX | INT_IEP7TX )
 
-#ifdef CREATIVE_ZVx
 /* no EP0RX/EP0TX interrupts. EP0 replies are sent synchronously from the USB
  * thread, which polls the EP0TX bit itself (isp1583.c zvm_ep0_send). With the
  * interrupt enabled, usb_drv_int() takes and clears that bit first and the
@@ -218,9 +208,6 @@
 #define STANDARD_INTEN ( INIT_INTEN_IEBRST | INIT_INTEN_IEHS_STA | \
         INT_IESUSP | INT_IERESM | \
         INIT_INTEN_IEVBUS | INIT_INTEN_IEP0SETUP )
-#else
-#define STANDARD_INTEN              ( INIT_INTEN_IEBRST | INIT_INTEN_IEHS_STA | INT_IESUSP | INT_IERESM | INIT_INTEN_IEVBUS | INIT_INTEN_IEP0SETUP | INIT_INTEN_IEP0RX | INIT_INTEN_IEP0TX )
-#endif
 #define STANDARD_INIT_MODE          ( INIT_MODE_CLKAON | INIT_MODE_GLINTENA )
 
 #define IRAM_ATTR __attribute__ ((section(".icode")))
