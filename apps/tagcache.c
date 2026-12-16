@@ -763,7 +763,10 @@ static bool update_master_header(void)
     struct master_header myhdr;
     int fd;
 
-    if (tc_stat.ready_state < TC_READYSTATE_READY)
+    /* commit() marks the database dirty while in COMMITTING: it must
+     * reach the disk, or a cut-off commit is redone on top of itself. */
+    if (tc_stat.ready_state < TC_READYSTATE_READY &&
+        tc_stat.ready_state != TC_READYSTATE_COMMITTING)
         return false;
 
     if ( (fd = open_master_fd(&myhdr, true)) < 0)
