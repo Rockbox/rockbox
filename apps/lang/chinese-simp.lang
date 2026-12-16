@@ -8190,16 +8190,16 @@
 </phrase>
 <phrase>
   id: LANG_CUESHEET_ENABLE
-  desc: cuesheet support option
+  desc: deprecated
   user: core
   <source>
-    *: "Cuesheet Support"
+    *: ""
   </source>
   <dest>
-    *: "Cuesheet支持"
+    *: ""
   </dest>
   <voice>
-    *: "Cue sheet支持"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -17248,5 +17248,22 @@
   </dest>
   <voice>
     *: "均衡器优化器"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "转盘方向"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "转盘方向"
   </voice>
 </phrase>
