@@ -5481,6 +5481,10 @@ commit:
     free_tempbuf();
 #endif
 
+    /* Ensure we settle the ready state so nothing waits forever */
+    if (tagcache_is_modifying())
+        tagcache_commit_finalize();
+
 #ifdef HAVE_TC_RAMCACHE
     if (tcramcache.hdr)
     {
