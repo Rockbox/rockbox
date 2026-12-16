@@ -293,6 +293,22 @@ static void shortcuts_ata_idle_callback(void)
     first_idx_to_writeback = -1;
 }
 
+static void set_shortcut_path(struct shortcut* sc, const char* value)
+{
+    char *p = strmemccpy(sc->u.path, value, sizeof sc->u.path);
+
+    /* Include trailing slash for folder shortcuts, so
+       that folder is opened instead of selected. */
+    if (sc->type == SHORTCUT_BROWSER && p &&
+        p - sc->u.path < (int) sizeof sc->u.path &&
+        dir_exists(value))
+    {
+        *p = '\0';
+        if (*(p-2) != PATH_SEPCH)
+            *(p-1) = PATH_SEPCH;
+    }
+}
+
 void shortcuts_add(enum shortcut_type type, const char* value)
 {
     struct shortcut* sc = get_shortcut(shortcut_count++, NULL);
@@ -307,7 +323,7 @@ void shortcuts_add(enum shortcut_type type, const char* value)
         cfg_to_string(sc->setting, sc->u.path,  sizeof(sc->u.path));
     }
     else
-        strmemccpy(sc->u.path, value, MAX_PATH);
+        set_shortcut_path(sc, value);
 
     if (first_idx_to_writeback < 0)
         first_idx_to_writeback = shortcut_count - 1;
@@ -360,32 +376,19 @@ static int readline_cb(int n, char *buf, void *parameters)
             case SHORTCUT_TYPE_COUNT:
                 *param = NULL;
                 break;
-            case SHORTCUT_BROWSER:
-            {
-                char *p = strmemccpy(sc->u.path, value, MAX_PATH);
-                if (p && dir_exists(value))
-                {
-                    /* ensure ending slash */
-                    *p = '\0';
-                    if (*(p-2) != '/')
-                        *(p-1) = '/';
-                }
-                break;
-            }
             case SHORTCUT_FILE:
+            case SHORTCUT_BROWSER:
             case SHORTCUT_DEBUGITEM:
             case SHORTCUT_PLAYLISTMENU:
-            {
-                strmemccpy(sc->u.path, value, MAX_PATH);
+                set_shortcut_path(sc, value);
                 break;
-            }
             case SHORTCUT_SETTING_APPLY:
             case SHORTCUT_SETTING:
                 /* can handle 'name: value' pair for either type */
                 if (settings_parseline(value, &name, &value))
                 {
                     sc->setting = find_setting_by_cfgname(name);
-                    strmemccpy(sc->u.path, value, MAX_PATH);
+                    strmemccpy(sc->u.path, value, sizeof sc->u.path);
                 }
                 else /* force SHORTCUT_SETTING, no 'name: value' pair */
                 {
@@ -428,7 +431,7 @@ static int readline_cb(int n, char *buf, void *parameters)
             sc->icon = atoi(value);
     }
     else if (nm_op == 4) /*talkclip*/
-        strmemccpy(sc->talk_clip, value, MAX_PATH);
+        strmemccpy(sc->talk_clip, value, sizeof sc->talk_clip);
 
     return 0;
 }
