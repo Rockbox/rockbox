@@ -397,6 +397,7 @@ static int readline_cb(int n, char *buf, void *parameters)
                 }
                 break;
             case SHORTCUT_TIME:
+                sc->u.timedata.sleep_timeout = 0;
 #if CONFIG_RTC
                 sc->u.timedata.talktime = false;
                 if (!strcasecmp(value, "talk"))
@@ -472,65 +473,57 @@ static const char * shortcut_menu_get_name(int selected_item, void * data,
 {
     (void)data;
     struct shortcut *sc = get_shortcut(selected_item, NULL);
+
     if (!sc)
         return "";
-    const char *ret = sc->u.path;
-
-    if (sc->type == SHORTCUT_SETTING && sc->name[0] == '\0')
-        return P2STR(ID2P(sc->setting->lang_id));
-    else if (sc->type == SHORTCUT_SETTING_APPLY && sc->name[0] == '\0')
-    {
-        snprintf(buffer, buffer_len, "%s (%s)",
-                 P2STR(ID2P(sc->setting->lang_id)), sc->u.path);
-        return buffer;
-    }
-    else if (sc->type == SHORTCUT_SEPARATOR)
+    /* Name is ignored for Sleep Timer Start/Stop toggle */
+    else if (sc->type == SHORTCUT_TIME && sc->u.timedata.sleep_timeout < 0)
+        return string_sleeptimer(buffer, buffer_len);
+    else if (sc->name[0])
         return sc->name;
-    else if (sc->type == SHORTCUT_TIME)
+
+    /* When name hasn't been set */
+    switch (sc->type)
     {
-        if (sc->u.timedata.sleep_timeout < 0
-#if CONFIG_RTC
-            && !sc->u.timedata.talktime
-#endif
-        ) /* String representation for toggling sleep timer */
-            return string_sleeptimer(buffer, buffer_len);
-
-        if (sc->name[0])
-            return sc->name;
-
+    case SHORTCUT_TIME:
 #if CONFIG_RTC
         if (sc->u.timedata.talktime)
             return P2STR(ID2P(LANG_CURRENT_TIME));
-        else
 #endif
-        {
-            format_sleeptimer(sc->name, sizeof(sc->name),
-                              sc->u.timedata.sleep_timeout, NULL);
-            snprintf(buffer, buffer_len, "%s (%s)",
-                     P2STR(ID2P(LANG_SLEEP_TIMER)),
-                     sc->name[0] ? sc->name : P2STR(ID2P(LANG_OFF)));
-            sc->name[0] = '\0';
-            return buffer;
-        }
-
-    }
-    else if ((sc->type == SHORTCUT_SHUTDOWN || sc->type == SHORTCUT_REBOOT) &&
-             sc->name[0] == '\0')
-    {
+        format_sleeptimer(sc->name, sizeof sc->name,
+                          sc->u.timedata.sleep_timeout, NULL);
+        snprintf(buffer, buffer_len, "%s (%s)", P2STR(ID2P(LANG_SLEEP_TIMER)),
+                 sc->name[0] ? sc->name : P2STR(ID2P(LANG_OFF)));
+        sc->name[0] = '\0';
+        return buffer;
+    case SHORTCUT_SETTING:
+        return P2STR(ID2P(sc->setting->lang_id));
+    case SHORTCUT_SETTING_APPLY:
+        snprintf(buffer, buffer_len, "%s (%s)",
+                 P2STR(ID2P(sc->setting->lang_id)), sc->u.path);
+        return buffer;
+    case SHORTCUT_SHUTDOWN:
+    case SHORTCUT_REBOOT:
         /* No translation support as only soft_shutdown has LANG_SHUTDOWN defined */
         return type_strings[sc->type];
-    }
-    else if (sc->type == SHORTCUT_BROWSER && sc->name[0] == '\0' && (sc->u.path)[0] != '\0')
-    {
-        char* pos;
-        if (path_basename(sc->u.path, (const char **)&pos) > 0)
+    case SHORTCUT_PLAYLISTMENU:
+    case SHORTCUT_FILE:
+    case SHORTCUT_BROWSER:;
+        char *base, *ext;
+        if (sc->u.path[0] && path_basename(sc->u.path, (const char **)&base) > 0)
         {
-            if (snprintf(buffer, buffer_len, "%s (%s)", pos, sc->u.path) < (int)buffer_len)
+            ext = strrchr(base, '.');
+            bool is_rock = ext && !strcmp("rock", ext + 1);
+            if (snprintf(buffer, buffer_len, "%s%s (%s)", sc->type == SHORTCUT_FILE ||
+                         is_rock ? "" : "->", base, sc->u.path) < (int) buffer_len)
                 return buffer;
-        }
+        } /* fall through */
+    case SHORTCUT_SEPARATOR:
+    case SHORTCUT_DEBUGITEM:
+    default:
+        break;
     }
-
-    return sc->name[0] ? sc->name : ret;
+    return sc->u.path;
 }
 
 static int shortcut_menu_speak_item(int selected_item, void * data)
