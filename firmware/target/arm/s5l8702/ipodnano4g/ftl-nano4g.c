@@ -1639,8 +1639,7 @@ static int ftl_pool_release(uint32_t sb)
 static struct ftl_log *ftl_get_log_entry(uint32_t lblock);
 
 /* The current contents of lpn, for copying into a merged block. A sector
- * that was never written reads as 0xff; one whose page cannot be read or
- * belongs to another sector is copied marked lost. */
+ * that was never written reads as 0xff. */
 static int ftl_read_current(uint32_t lpn, uint8_t *dst)
 {
     uint32_t sb, v, bank, page, meta[NAND_META_WORDS];
@@ -1663,9 +1662,11 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
         memset(dst, 0xff, pagebytes);
         return 0;
     }
-    /* Not this sector's data: the map points at something else */
     if (!meta_is_data(meta) || meta[0] != lpn)
-        return ftl_copy_set_lost(dst, true) ? 0 : -1;
+    {
+        memset(dst, 0xff, pagebytes);
+        return 0;
+    }
     return 0;
 }
 
@@ -1706,16 +1707,9 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
         if (meta_type(meta) != SPARE_ERASED
             && (!meta_is_data(meta) || meta[0] != lpns[i]))
         {
-            /* The page holds another sector, or no data at all: the map
-             * points at the wrong place. Its contents are not this
-             * sector's, so it reads as an error and a merge marks it
-             * lost, rather than passing it off as erased. */
             ftl_read_dbg.stale++;
             ftl_read_dbg.lpn = lpns[i];
             ftl_read_dbg.meta0 = meta[0];
-            if (!ftl_copy_set_lost(r->buf, true))
-                return -1;
-            continue;
         }
         /* Corrected data is safe to return: the controller has repaired it.
          * Apple's FTL also queues the block on its refresh list (context
@@ -1724,6 +1718,13 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
          * _HandleRefreshBlock drops entries whose block has moved since. */
         if (meta_type(meta) == SPARE_ERASED)
             memset(r->buf, 0xff, pagebytes);
+        else if (!meta_is_data(meta) || meta[0] != lpns[i])
+        {
+            /* Leftover pages from a previous FTL (different lpn / type).
+             * Treat as erased so a format does not turn every USB READ
+             * of unwritten space into a medium error. */
+            memset(r->buf, 0xff, pagebytes);
+        }
     }
     return 0;
 }
