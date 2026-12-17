@@ -5,10 +5,7 @@
  *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
- * Copyright (C) 2016 William Wilgus
- * Derivative of folder_select.c by:
- * Copyright (C) 2012 Jonathan Gordon
- * Copyright (C) 2012 Thomas Martitz
+ * Copyright (C) 2026 William Wilgus
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -19,277 +16,146 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* TODO add language defines */
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "lang.h"
 #include "language.h"
 #include "list.h"
-#include "plugin.h"
+#include "plugin.h" /* global_settings */
 #include "mask_select.h"
 #include "talk.h"
+#include "splash.h"
 
-/*
- * Order for changing child states:
- * 1) expand folder
- * 2) collapse and select
- * 3) deselect (skip to 1)
- */
-
-enum child_state {
-    EXPANDED,
-    SELECTED,
-    COLLAPSED,
-    DESELECTED,
-};
-
-/* Children of main categories */
-struct child {
-    const char* name;
-    struct category *category;
-    enum child_state state;
-    int key_value;
-};
-
-/* Main Categories in root */
-struct category {
-    const char *name;
-    struct child *children;
-    int children_count;
-    int depth;
-    struct category* previous;
-    int key_value; /*values of all children OR|D*/
-};
-
-/* empty category for children of root only one level needed */
-static struct category empty = {
-     .name           = "",
-     .children       = NULL,
-     .children_count = 0,
-     .depth          = 1,
-     .previous       = NULL,
-};
-
-/* Or | all keyvalues that user selected */
-static int calculate_mask_r(struct category *root, int mask)
+struct mask_list
 {
-    int i = 0;
-    while (i < root->children_count)
-    {
-        struct child *this = &root->children[i];
-        if (this)
-        {
-            if (this->state == SELECTED)
-                mask |= this->key_value;
+    const struct s_mask_items *items;
+    bool *items_enabled;
+    int count;
+};
 
-            else if (this->state == EXPANDED)
-                mask = calculate_mask_r(this->category, mask);
-        }
-        i++;
-    }
-return mask;
-}
-
-static int count_items(struct category *start)
-{
-    int count = 0;
-    int i;
-
-    for (i=0; i<start->children_count; i++)
-    {
-        struct child *foo = &start->children[i];
-        if (foo && foo->state == EXPANDED)
-            count += count_items(foo->category);
-        count++;
-    }
-    return count;
-}
-
-static struct child* find_index(struct category *start,
-                                int index,struct category **parent)
-{
-    int i = 0;
-
-    *parent = NULL;
-
-    while (i < start->children_count)
-    {
-        struct child *foo = &start->children[i];
-        if (i == index)
-        {
-            *parent = start;
-            return foo;
-        }
-        i++;
-        if (foo && foo->state == EXPANDED)
-        {
-            struct child *bar = find_index(foo->category, index - i, parent);
-            if (bar)
-            {
-                return bar;
-            }
-            index -= count_items(foo->category);
-        }
-    }
-    return NULL;
-}
-
-/* simplelist uses this callback to change
-    the states of the categories/children */
+/* simplelist uses this callback to change the state of the items */
 static int item_action_callback(int action, struct gui_synclist *list)
 {
-    struct category *root = (struct category*)list->data;
-    struct category *parent;
-    struct child *this = find_index(root, list->selected_item, &parent);
+    struct mask_list *data = list->data;
+    int index = list->selected_item;
 
-    if (action == ACTION_STD_OK && this)
+    if (action == ACTION_STD_OK && index < data->count)
     {
-        switch (this->state)
-        {
-            case EXPANDED:
-                this->state = SELECTED;
-                if (global_settings.talk_menu)
-                    talk_id(LANG_ON, false);
-                break;
-            case SELECTED:
-                this->state = this->category->children_count == 0 ?
-                        DESELECTED : COLLAPSED;
-                if (global_settings.talk_menu && this->category->children_count == 0)
-                    talk_id(LANG_OFF, false);
-                break;
-            case COLLAPSED:
-                if (this->category == NULL)
-                    this->category = root;
-                this->state = this->category->children_count == 0 ?
-                        SELECTED : EXPANDED;
-                if (global_settings.talk_menu && this->category->children_count == 0)
-                    talk_id(LANG_ON, false);
-                break;
-            case DESELECTED:
-                this->state = SELECTED;
-                if (global_settings.talk_menu)
-                    talk_id(LANG_ON, false);
-                break;
+        data->items_enabled[index] = !data->items_enabled[index];
 
-            default:
-                /* do nothing */
-                return action;
-        }
-        list->nb_items = count_items(root);
-        return ACTION_REDRAW;
+        if (global_settings.talk_menu)
+            talk_id(data->items_enabled[index] ? LANG_ON : LANG_OFF, false);
+
+        return ACTION_REDRAW; /* don't exit on selection of mask item, keep looping.. */
     }
-
     return action;
 }
 
-static const char * item_get_name(int selected_item, void * data,
-                                   char * buffer, size_t buffer_len)
+static const char *item_get_name(int selected_item, void *user_data, char *buffer, size_t buffer_len)
 {
-    struct category *root = (struct category*)data;
-    struct category *parent;
-    struct child *this = find_index(root, selected_item , &parent);
-
+    struct mask_list *data = user_data;
     buffer[0] = '\0';
+    char *fmt, *name;
 
-    if (parent->depth >= 0)
-        for(int i = 0; i <= parent->depth; i++)
-            strcat(buffer, "\t\0");
-
-    if (this)
+    if (selected_item >= data->count)
     {
+        fmt = "[%s]";
+        name = (selected_item == data->count ? str(LANG_SAVE) : str(LANG_CANCEL_0));
+    }
+    else
+    {
+        fmt = "%s";
+        name = P2STR((const unsigned char *)data->items[selected_item].name);
         /* state of selection needs icons so if icons are disabled use text*/
         if (!global_settings.show_icons)
-            {
-                if (this->state == SELECTED)
-                    strcat(buffer, "+\0");
-                else
-                    strcat(buffer,"  \0");
-            }
-        strlcat(buffer, P2STR((const unsigned char *)this->name), buffer_len);
+        {
+            if (data->items_enabled[selected_item])
+                fmt = "+%s";
+            else
+                fmt = "  %s";
+        }
     }
+
+    snprintf(buffer, buffer_len, fmt, name);
     return buffer;
 }
 
-static int item_get_talk(int selected_item, void *data)
+static enum themable_icons item_get_icon(int selected_item, void *user_data)
 {
-    struct category *root = (struct category*)data;
-    struct category *parent;
-    struct child *this = find_index(root, selected_item , &parent);
-    if (global_settings.talk_menu && this)
-        {
-            long id = P2ID((const unsigned char *)(this->name));
-            if(id>=0)
-                talk_id(id, true);
-            else
-                talk_spell(this->name, true);
-            talk_id(VOICE_PAUSE,true);
-            if (this->state == SELECTED)
-                talk_id(LANG_ON, true);
-            else if (this->state == DESELECTED)
-                talk_id(LANG_OFF, true);
-        }
-    return 0;
-}
+    struct mask_list *data = user_data;
 
-static enum themable_icons item_get_icon(int selected_item, void * data)
-{
-    struct category *root = (struct category*)data;
-    struct category *parent;
-    struct child *this = find_index(root, selected_item, &parent);
-
-    if (this)
-    {
-        switch (this->state)
-        {
-            case SELECTED:
-                return Icon_Submenu;
-            case COLLAPSED:
-                return Icon_NOICON;
-            case EXPANDED:
-                return Icon_Submenu_Entered;
-            default:
-                return Icon_NOICON;
-        }
-    }
+    if (selected_item < data->count && data->items_enabled[selected_item])
+        return Icon_Submenu;
     return Icon_NOICON;
 }
 
-/* supply your original mask,the page header (ie. User do this..), mask items
+static int item_get_talk(int selected_item, void *user_data)
+{
+    struct mask_list *data = user_data;
+
+    if (global_settings.talk_menu)
+    {
+        if (selected_item >= data->count)
+        {
+            if (selected_item == data->count)
+                talk_id(LANG_SAVE, true);
+            else if (selected_item > data->count)
+                talk_id(LANG_CANCEL_0, true);
+            return 0;
+        }
+
+        const char *name = data->items[selected_item].name;
+        long id = P2ID((const unsigned char *)name);
+
+        if (id >= 0)
+            talk_id(id, true);
+        else
+            talk_spell(name, true);
+
+        talk_id(VOICE_PAUSE, true);
+        talk_id(data->items_enabled[selected_item] ? LANG_ON : LANG_OFF, true);
+    }
+
+    return 0;
+}
+
+/* supply your original mask, the page header (ie. User do this..), mask items
     and count, they will be selected automatically if the mask includes
     them. If user selects new items and chooses to save settings
     new mask returned otherwise, original is returned
 */
-int mask_select(int mask, const unsigned char* headermsg,
-                             struct s_mask_items *mask_items, size_t items)
+int mask_select(int mask, const unsigned char *headermsg, struct s_mask_items *mask_items, size_t items)
 {
     struct simplelist_info info;
+    /* each items selection state. */
+    bool enabled[items];
+    /*Are arrays declared like this a gcc-ism?; C99+ has it..*/
+    struct mask_list data = {.items = mask_items, .items_enabled = enabled, .count = items};
 
-    struct child action_child[items];
-            for (unsigned i = 0; i < items; i++)
-            {
-                action_child[i].name      = mask_items[i].name;
-                action_child[i].category  = &empty;
-                action_child[i].key_value = mask_items[i].bit_value;
-                action_child[i].state     = mask_items[i].bit_value & mask ?
-                                                SELECTED : DESELECTED;
-            }
+    /* mark the currently selected items in the list */
+    for (size_t i = 0;i < items;i++)
+        enabled[i] = ((mask_items[i].bit_value & mask)!= 0);
 
-   struct category root = {
-        .name           = "",
-        .children       = (struct child*) &action_child,
-        .children_count = items,
-        .depth          = -1,
-        .previous       = NULL,
-    };
-
-    simplelist_info_init(&info, P2STR(headermsg), count_items(&root), &root);
+    simplelist_info_init(&info, P2STR(headermsg), items + 2, &data); /* +2 for save and cancel */
     info.get_name        = item_get_name;
     info.action_callback = item_action_callback;
     info.get_icon        = item_get_icon;
     info.get_talk        = item_get_talk;
     simplelist_show_list(&info);
 
-    return calculate_mask_r(&root,0);
+    if (info.selection > (int)items)
+    {
+        splash(HZ/2, ID2P(LANG_CANCEL));
+        return mask;
+    }
+
+    /* Calculate the new mask */
+    int ret = 0;
+    for (size_t i = 0; i < items; i++)
+    {
+        if (enabled[i])
+            ret |= mask_items[i].bit_value;
+    }
+    return ret;
 }
