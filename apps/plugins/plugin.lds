@@ -147,6 +147,17 @@ OUTPUT_FORMAT(elf32-littlemips)
 #define IRAMORIG (0xc1000000 + (40*1024))
 #define IRAMSIZE (56*1024)
 
+#ifdef CODEC
+/* Codec data is linked at its kseg0 address, which is cached like the TLB
+ * mapped view the code runs from but does not go through the 4KEc's 4 entry
+ * data TLB (4KiB each, 1 cycle per miss). Code stays in the mapped view,
+ * where DRAM and IRAM are within reach of a jal. These are the distances
+ * between the views (crt0.S maps them). */
+#define CODEC_DATA_KSEG0
+#define DRAM_VIEW (0xc0000000 - 0x80000000)
+#define IRAM_VIEW (0xc1000000 - 0x94040000)
+#endif
+
 #else
 # error "DRAM/IRAM memory map not defined!"
 #endif
@@ -186,6 +197,10 @@ MEMORY
 #if defined(USE_IRAM)
    PLUGIN_IRAM : ORIGIN = IRAMORIG, LENGTH = IRAMSIZE
 #endif
+#ifdef CODEC_DATA_KSEG0
+   CODEC_RAM_K0 : ORIGIN = THIS_ORIGIN - DRAM_VIEW, LENGTH = THIS_LENGTH
+   CODEC_IRAM_K0 : ORIGIN = IRAMORIG - IRAM_VIEW, LENGTH = IRAMSIZE
+#endif
 }
 
 /* ColdFire assembly always uses the IRAM sections. Without IRAM, which on
@@ -194,6 +209,91 @@ MEMORY
 #define IRAM_SECTIONS_IN_RAM
 #endif
 
+#ifdef CODEC_DATA_KSEG0
+/* Same layout in memory as below. The symbols are all in the mapped view:
+ * the core checks the header's against codecbuf, and codec_start() takes
+ * differences of them. */
+SECTIONS
+{
+    .header :
+    {
+        plugin_start_addr = .;
+        KEEP(*(.header))
+    } > PLUGIN_RAM
+
+    .text :
+    {
+        *(.text*)
+        . = ALIGN(16);
+        codec_text_end = .;
+    } > PLUGIN_RAM
+
+    .rodata (codec_text_end - DRAM_VIEW) : AT(ADDR(.rodata) + DRAM_VIEW)
+    {
+        *(.rodata*)
+    } > CODEC_RAM_K0
+
+    .data : AT(ADDR(.data) + DRAM_VIEW)
+    {
+        *(.data*)
+    } > CODEC_RAM_K0
+
+    .bss (NOLOAD) : AT(ADDR(.bss) + DRAM_VIEW)
+    {
+        codec_bss_start_k0 = .;
+        *(.bss*)
+        *(COMMON)
+        . = ALIGN(0x4);
+        codec_bss_end_k0 = .;
+    } > CODEC_RAM_K0
+
+    plugin_bss_start = codec_bss_start_k0 + DRAM_VIEW;
+    plugin_end_addr = codec_bss_end_k0 + DRAM_VIEW;
+
+    /* the IRAM image overlaps .bss: codec_start() copies it, then clears */
+    .iram IRAMORIG : AT(plugin_bss_start)
+    {
+        iramstart = .;
+        *(.icode)
+        . = ALIGN(16);
+        codec_icode_end = .;
+    } > PLUGIN_IRAM
+    iramcopy = LOADADDR(.iram);
+
+    .iramdata (codec_icode_end - IRAM_VIEW) :
+        AT(iramcopy + (codec_icode_end - iramstart))
+    {
+        *(.irodata)
+        *(.idata)
+        codec_idata_end_k0 = .;
+    } > CODEC_IRAM_K0
+    iramend = codec_idata_end_k0 + IRAM_VIEW;
+
+    /* explicit: without .iramdata it would start on top of .iram */
+    .ibss (codec_idata_end_k0) (NOLOAD) :
+    {
+        codec_ibss_start_k0 = .;
+        *(.ibss)
+        . = ALIGN(0x4);
+        codec_ibss_end_k0 = .;
+    } > CODEC_IRAM_K0
+    iedata = codec_ibss_start_k0 + IRAM_VIEW;
+    iend = codec_ibss_end_k0 + IRAM_VIEW;
+
+    /DISCARD/ :
+    {
+        *(.eh_frame)
+        *(.MIPS.abiflags)
+        *(.rel.dyn)
+    }
+
+    .comment 0 :
+    {
+        KEEP(*(.comment))
+    }
+}
+
+#else /* !CODEC_DATA_KSEG0 */
 SECTIONS
 {
     .header : {
@@ -355,6 +455,7 @@ SECTIONS
         KEEP(*(.comment))
     }
 }
+#endif /* CODEC_DATA_KSEG0 */
 
 #if defined(NOCACHE_BASE)
 /* Some asserts to make sure nocache sections appear correctly defined */
