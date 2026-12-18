@@ -4615,6 +4615,20 @@ if [ -z "$debug" ]; then
   GCCOPTS="$GCCOPTS $GCCOPTIMIZE"
 fi
 
+# The iriver E150 core reaches its small data relative to $gp (crt0.S sets
+# it, app.lds places _gp). Codecs, plugins and the libraries they share with
+# the core are linked on their own, outside the core's $gp window: they keep
+# -G0 through MODULE_CFLAGS. Not for the bootloader, which BREC calls with
+# its own $gp.
+if [ "$modelname" = "irivere150" -a "$bootloader" != "1" ]; then
+  case "$GCCOPTS" in
+    *"-G 0"*)
+      GCCOPTS=`echo "$GCCOPTS" | sed -e 's/-G 0/-G64/'`
+      MODULE_CFLAGS="-G0"
+      ;;
+  esac
+fi
+
 if [ "$bootloader_only" = "1" -a "$bootloader" != "1" ]; then
     echo "Target can only be used for bootloader builds."
     exit 9
@@ -5166,6 +5180,7 @@ export GCCOPTS=${GCCOPTS}
 export TARGET_INC=${TARGET_INC}
 export SHARED_LDFLAGS=${SHARED_LDFLAGS}
 export SHARED_CFLAGS=${SHARED_CFLAGS}
+export MODULE_CFLAGS=${MODULE_CFLAGS}
 export LDOPTS=${LDOPTS}
 export GLOBAL_LDOPTS=${GLOBAL_LDOPTS}
 export LDMAP_OPT=${LDMAP_OPT}

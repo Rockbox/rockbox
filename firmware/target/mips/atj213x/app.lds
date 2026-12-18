@@ -50,6 +50,10 @@ SECTIONS
         *(.rodata*);
         *(.data*);
         *(.sdata*);
+        /* small data may end on any byte. The load images that follow are
+         * copied by crt0.S with lw, so they need word alignment; 16 is the
+         * block size of code_copy */
+        . = ALIGN(16);
     } > DRAM
 
     /* the load images of .iram and .init: copied by crt0.S, then .bss */
@@ -90,10 +94,13 @@ SECTIONS
     .bss _noloaddram (NOLOAD):
     {
          _bss_start = .;
+         /* $gp (crt0.S): small data ends .data just below, small bss
+          * follows, all within its +-32k reach (-G in configure) */
+         _gp = .;
          *(.sbss*);
+         *(.scommon*);
          *(.bss*);
          *(COMMON);
-         *(.scommon*);
          _bss_end = .;
     } > DRAM
 

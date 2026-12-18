@@ -47,8 +47,8 @@
     .set noreorder
     .set noat
 
-/* irq_handler's frame: 24 registers, a multiple of the 8 byte stack
- * alignment of the C calling convention. exception_handler's: 32 words, as
+/* irq_handler's frame: 23 registers, padded to the 8 byte stack alignment
+ * of the C calling convention. exception_handler's: 32 words, as
  * system_exception() reads them. */
 #define IRQ_FRAME_SIZE   96
 #define EXC_FRAME_SIZE   128
@@ -302,6 +302,13 @@ entry_point_jump:
     nop
 
 entry_point:
+#ifndef BOOTLOADER
+    # small data is reached relative to $gp (-G in configure, _gp in
+    # app.lds). Nothing changes it afterwards: interrupts and thread
+    # switches leave it alone.
+    la     gp, _gp
+#endif
+
 intc_setup:
     li     t0, 0xb0020000     # INTC base
     sw     zero, 4(t0)        # INTC_MSK mask all interrupt sources
@@ -501,7 +508,7 @@ exception_handler:
     mflo   k1
     sw     k0, 104(sp)
     sw     k1, 108(sp)
-    sw     gp, 112(sp)
+    sw     gp, 112(sp)        # for the exception screen only
     /* sp saved early */
     sw     fp, 120(sp)
     sw     ra, 124(sp)
@@ -520,7 +527,8 @@ exception_handler:
     jr     k0
     nop
 
-/* s0-s7 not saved as this are callee saved registers
+/* s0-s7 not saved as this are callee saved registers, nor gp, which
+ * stays as crt0 set it
  * CO_STATUS is saved to allow proper handling of exceptions
  * inside irq handlers
  *
@@ -534,8 +542,8 @@ irq_handler:
     move   k0, sp
     la     sp, irqstackend
 
-    addiu  sp, sp, -96
-    sw     k0, 84(sp)
+    addiu  sp, sp, -IRQ_FRAME_SIZE
+    sw     k0, 80(sp)
     ehb
     mfc0   k0, C0_STATUS
     ehb
@@ -568,10 +576,10 @@ irq_handler:
     mflo   k1
     sw     k0, 72(sp)
     sw     k1, 76(sp)
-    sw     gp, 80(sp)
     /* sp saved early */
-    sw     fp, 88(sp)
-    sw     ra, 92(sp)
+    sw     fp, 84(sp)
+    sw     ra, 88(sp)
+    /* 92: padding */
 
     # dispatch interrupt
     lui    t0, 0xb002         # INTC base
@@ -596,9 +604,8 @@ irq_handler:
     nop
 
     # context restore
-    lw     ra, 92(sp)
-    lw     fp, 88(sp)
-    lw     gp, 80(sp)
+    lw     ra, 88(sp)
+    lw     fp, 84(sp)
     lw     k1, 76(sp)
     lw     k0, 72(sp)
     mtlo   k1
@@ -622,7 +629,7 @@ irq_handler:
     lw     AT,  4(sp)
     lw     k0,  0(sp)
     mtc0   k0, C0_STATUS
-    lw     sp,  84(sp)
+    lw     sp,  80(sp)
 
     eret
     .set reorder

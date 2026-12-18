@@ -16,7 +16,8 @@ OTHER_SRC += $(FIXEDPOINTLIB_SRC)
 CORE_LIBS += $(FIXEDPOINTLIB)
 CORE_GCSECTIONS := yes
 
-FIXEDPOINTLIB_FLAGS := $(CFLAGS) $(SHARED_CFLAGS)
+# linked into the core and into codecs and plugins
+FIXEDPOINTLIB_FLAGS := $(CFLAGS) $(SHARED_CFLAGS) $(MODULE_CFLAGS)
 
 # Do not use '-ffunction-sections' and '-fdata-sections' when compiling sdl-sim
 ifneq ($(findstring sdl-sim, $(APP_TYPE)), sdl-sim)
