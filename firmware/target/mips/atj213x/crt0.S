@@ -47,6 +47,12 @@
     .set noreorder
     .set noat
 
+/* irq_handler's frame: 24 registers, a multiple of the 8 byte stack
+ * alignment of the C calling convention. exception_handler's: 32 words, as
+ * system_exception() reads them. */
+#define IRQ_FRAME_SIZE   96
+#define EXC_FRAME_SIZE   128
+
     .section .init.text,"ax",%progbits
 
 start:
@@ -452,13 +458,13 @@ exception_handler:
     /* save SP */
     move k0, sp
 
-    /* switch to irqstack
-     * exception frame is 128 bytes long
-     * irq frame is 96 bytes long
-     * so we move 228 bytes up in order to preserve irq frame
+    /* switch to irqstack, below an irq frame that may be there
+     * (IRQ_FRAME_SIZE bytes), with an EXC_FRAME_SIZE byte exception frame:
+     * both multiples of 8, the alignment the C calling convention
+     * needs for system_exception()
      */
     la     sp, irqstackend
-    addiu  sp, sp, -228
+    addiu  sp, sp, -(IRQ_FRAME_SIZE + EXC_FRAME_SIZE)
 
     /* save register file */
     sw     k0, 116(sp)
