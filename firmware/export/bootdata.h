@@ -69,7 +69,10 @@ struct boot_data_t
 } __attribute__((packed));
 
 #if !defined(BOOTLOADER)
-extern struct boot_data_t boot_data;
+/* put_boot_data_here places it in the startup code. The section attribute
+ * only tells the compiler it is not small data, for targets that reach
+ * small data relative to $gp (MIPS -G). */
+extern struct boot_data_t boot_data __attribute__((section(".bootdata")));
 extern bool boot_data_valid;
 
 void verify_boot_data(void) INIT_ATTR;

@@ -218,7 +218,7 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
 #endif
 
 /* This is assigned in the linker control file */
-extern unsigned long loadaddress;
+extern unsigned long loadaddress[];
 
 /***************************************************************************
  *
@@ -229,7 +229,7 @@ extern unsigned long loadaddress;
  ***************************************************************************/
 int rolo_load(const char* filename)
 {
-    unsigned char* ramstart = (void*)&loadaddress;
+    unsigned char* ramstart = (void*)loadaddress;
     unsigned char* filebuf;
     size_t filebuf_size;
     int err, length;

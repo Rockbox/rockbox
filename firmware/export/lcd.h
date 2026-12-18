@@ -507,7 +507,15 @@ typedef void lcd_blockfunc_type(fb_data *address, unsigned mask, unsigned bits);
     #define LCD_STRIDE(w, h) STRIDE_MAIN(w, h)
 #endif
 
+/* where the drivers define it: a target that reaches small data relative
+ * to $gp (MIPS -G) must know it is not small data */
+#if defined(HAVE_LCD_COLOR)
+extern struct viewport* lcd_current_viewport IDATA_ATTR;
+#elif LCD_DEPTH == 2
+extern struct viewport* lcd_current_viewport IBSS_ATTR;
+#else
 extern struct viewport* lcd_current_viewport;
+#endif
 
 #define FB_CURRENTVP_BUFFER (lcd_current_viewport->buffer)
 #define FBADDRBUF(buffer,x,y) ((fb_data*) buffer->get_address_fn(x,y))

@@ -70,8 +70,8 @@ bool ab_get_B_marker(unsigned int *song_position);
 void ab_end_of_track_report(void);
 
 /* These functions really need to be inlined for speed */
-extern unsigned int ab_A_marker;
-extern unsigned int ab_B_marker;
+extern unsigned int ab_A_marker IDATA_ATTR;
+extern unsigned int ab_B_marker IDATA_ATTR;
 
 static inline bool ab_repeat_mode_enabled(void)
 {
