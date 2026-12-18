@@ -195,22 +195,22 @@ static bool verify_shortcut(struct shortcut* sc)
 {
     switch (sc->type)
     {
-        case SHORTCUT_UNDEFINED:
-            return false;
-        case SHORTCUT_BROWSER:
-        case SHORTCUT_FILE:
-        case SHORTCUT_PLAYLISTMENU:
-            return sc->u.path[0] != '\0';
-        case SHORTCUT_SETTING_APPLY:
-        case SHORTCUT_SETTING:
-            return sc->setting != NULL;
-        case SHORTCUT_TIME:
-        case SHORTCUT_DEBUGITEM:
-        case SHORTCUT_SEPARATOR:
-        case SHORTCUT_SHUTDOWN:
-        case SHORTCUT_REBOOT:
-        default:
-            break;
+    case SHORTCUT_UNDEFINED:
+        return false;
+    case SHORTCUT_BROWSER:
+    case SHORTCUT_FILE:
+    case SHORTCUT_PLAYLISTMENU:
+        return sc->u.path[0] != '\0';
+    case SHORTCUT_SETTING_APPLY:
+    case SHORTCUT_SETTING:
+        return sc->setting != NULL;
+    case SHORTCUT_TIME:
+    case SHORTCUT_DEBUGITEM:
+    case SHORTCUT_SEPARATOR:
+    case SHORTCUT_SHUTDOWN:
+    case SHORTCUT_REBOOT:
+    default:
+        break;
     }
     return true;
 }
@@ -372,53 +372,53 @@ static int readline_cb(int n, char *buf, void *parameters)
     {
         switch (sc->type)
         {
-            case SHORTCUT_UNDEFINED:
-            case SHORTCUT_TYPE_COUNT:
-                *param = NULL;
-                break;
-            case SHORTCUT_FILE:
-            case SHORTCUT_BROWSER:
-            case SHORTCUT_DEBUGITEM:
-            case SHORTCUT_PLAYLISTMENU:
-                set_shortcut_path(sc, value);
-                break;
-            case SHORTCUT_SETTING_APPLY:
-            case SHORTCUT_SETTING:
-                /* can handle 'name: value' pair for either type */
-                if (settings_parseline(value, &name, &value))
-                {
-                    sc->setting = find_setting_by_cfgname(name);
-                    strmemccpy(sc->u.path, value, sizeof sc->u.path);
-                }
-                else /* force SHORTCUT_SETTING, no 'name: value' pair */
-                {
-                    sc->type = SHORTCUT_SETTING;
-                    sc->setting = find_setting_by_cfgname(value);
-                }
-                break;
-            case SHORTCUT_TIME:
-                sc->u.timedata.sleep_timeout = 0;
+        case SHORTCUT_UNDEFINED:
+        case SHORTCUT_TYPE_COUNT:
+            *param = NULL;
+            break;
+        case SHORTCUT_FILE:
+        case SHORTCUT_BROWSER:
+        case SHORTCUT_DEBUGITEM:
+        case SHORTCUT_PLAYLISTMENU:
+            set_shortcut_path(sc, value);
+            break;
+        case SHORTCUT_SETTING_APPLY:
+        case SHORTCUT_SETTING:
+            /* can handle 'name: value' pair for either type */
+            if (settings_parseline(value, &name, &value))
+            {
+                sc->setting = find_setting_by_cfgname(name);
+                strmemccpy(sc->u.path, value, sizeof sc->u.path);
+            }
+            else /* force SHORTCUT_SETTING, no 'name: value' pair */
+            {
+                sc->type = SHORTCUT_SETTING;
+                sc->setting = find_setting_by_cfgname(value);
+            }
+            break;
+        case SHORTCUT_TIME:
+            sc->u.timedata.sleep_timeout = 0;
 #if CONFIG_RTC
-                sc->u.timedata.talktime = false;
-                if (!strcasecmp(value, "talk"))
-                    sc->u.timedata.talktime = true;
-                else
+            sc->u.timedata.talktime = false;
+            if (!strcasecmp(value, "talk"))
+                sc->u.timedata.talktime = true;
+            else
 #endif
-                if (!strncasecmp(value, "sleep", sizeof("sleep")-1))
-                {
-                    /* 'sleep' may appear alone or followed by number after a space */
-                    if (strlen(value) > sizeof("sleep")) /* sizeof 1 larger (+space chr..) */
-                        sc->u.timedata.sleep_timeout = atoi(&value[sizeof("sleep")-1]);
-                    else
-                        sc->u.timedata.sleep_timeout = -1;
-                }
+            if (!strncasecmp(value, "sleep", sizeof("sleep")-1))
+            {
+                /* 'sleep' may appear alone or followed by number after a space */
+                if (strlen(value) > sizeof("sleep")) /* sizeof 1 larger (+space chr..) */
+                    sc->u.timedata.sleep_timeout = atoi(&value[sizeof("sleep")-1]);
                 else
-                    sc->type = SHORTCUT_UNDEFINED; /* error */
-                break;
-            case SHORTCUT_SEPARATOR:
-            case SHORTCUT_SHUTDOWN:
-            case SHORTCUT_REBOOT:
-                break;
+                    sc->u.timedata.sleep_timeout = -1;
+            }
+            else
+                sc->type = SHORTCUT_UNDEFINED; /* error */
+            break;
+        case SHORTCUT_SEPARATOR:
+        case SHORTCUT_SHUTDOWN:
+        case SHORTCUT_REBOOT:
+            break;
         }
     }
     else if (nm_op == 3) /*icon*/
@@ -768,89 +768,89 @@ int do_shortcut_menu(void *ignored)
 
         switch (sc->type)
         {
-            case SHORTCUT_PLAYLISTMENU:
-                if (!file_exists(sc->u.path))
-                    splash(HZ, ID2P(LANG_NO_FILES));
-                else
-                    onplay_show_playlist_menu(sc->u.path,
-                                              dir_exists(sc->u.path) ?
-                                              ATTR_DIRECTORY :
-                                              filetype_get_attr(sc->u.path),
-                                              NULL);
+        case SHORTCUT_PLAYLISTMENU:
+            if (!file_exists(sc->u.path))
+                splash(HZ, ID2P(LANG_NO_FILES));
+            else
+                onplay_show_playlist_menu(sc->u.path,
+                                          dir_exists(sc->u.path) ?
+                                          ATTR_DIRECTORY :
+                                          filetype_get_attr(sc->u.path),
+                                          NULL);
+            break;
+        case SHORTCUT_FILE:
+            if (!file_exists(sc->u.path))
+            {
+                splash(HZ, ID2P(LANG_NO_FILES));
                 break;
-            case SHORTCUT_FILE:
-                if (!file_exists(sc->u.path))
-                {
-                    splash(HZ, ID2P(LANG_NO_FILES));
-                    break;
-                }
-                /* else fall through */
-            case SHORTCUT_BROWSER:
-                if (open_plugin_add_path(ID2P(LANG_SHORTCUTS),
-                                         sc->u.path, NULL) != 0)
-                {
-                    done = GO_TO_PLUGIN;
-                    break;
-                }
-                struct browse_context browse = {
-                    .dirfilter = SHOW_ALL, /* ignored for SHORTCUT_BROWSER */
-                    .icon = Icon_NOICON,
-                    .root = sc->u.path,
-                };
-                if (sc->type == SHORTCUT_FILE)
-                    browse.flags = BROWSE_RUNFILE | BROWSE_DIRFILTER;
-                done = rockbox_browse(&browse);
+            }
+            /* else fall through */
+        case SHORTCUT_BROWSER:
+            if (open_plugin_add_path(ID2P(LANG_SHORTCUTS),
+                                     sc->u.path, NULL) != 0)
+            {
+                done = GO_TO_PLUGIN;
                 break;
-            case SHORTCUT_SETTING_APPLY:;
-                bool theme_changed;
-                string_to_cfg(sc->setting->cfg_name, sc->u.path, &theme_changed);
-                settings_save();
-                apply_new_setting(sc->setting);
-                break;
-            case SHORTCUT_SETTING:
-                do_setting_screen(sc->setting, sc->name[0] ?
-                                  sc->name : P2STR(ID2P(sc->setting->lang_id)),
-                                  NULL);
-                apply_new_setting(sc->setting);
-                break;
-            case SHORTCUT_DEBUGITEM:
-                run_debug_screen(sc->u.path);
-                break;
-            case SHORTCUT_SHUTDOWN:
+            }
+            struct browse_context browse = {
+                .dirfilter = SHOW_ALL, /* ignored for SHORTCUT_BROWSER */
+                .icon = Icon_NOICON,
+                .root = sc->u.path,
+            };
+            if (sc->type == SHORTCUT_FILE)
+                browse.flags = BROWSE_RUNFILE | BROWSE_DIRFILTER;
+            done = rockbox_browse(&browse);
+            break;
+        case SHORTCUT_SETTING_APPLY:;
+            bool theme_changed;
+            string_to_cfg(sc->setting->cfg_name, sc->u.path, &theme_changed);
+            settings_save();
+            apply_new_setting(sc->setting);
+            break;
+        case SHORTCUT_SETTING:
+            do_setting_screen(sc->setting, sc->name[0] ?
+                              sc->name : P2STR(ID2P(sc->setting->lang_id)),
+                              NULL);
+            apply_new_setting(sc->setting);
+            break;
+        case SHORTCUT_DEBUGITEM:
+            run_debug_screen(sc->u.path);
+            break;
+        case SHORTCUT_SHUTDOWN:
 #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
-                if (charger_inserted())
-                    charging_splash();
-                else
+            if (charger_inserted())
+                charging_splash();
+            else
 #endif
-                    sys_poweroff();
-                break;
-            case SHORTCUT_REBOOT:
+                sys_poweroff();
+            break;
+        case SHORTCUT_REBOOT:
 #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
-                if (charger_inserted())
-                    charging_splash();
-                else
+            if (charger_inserted())
+                charging_splash();
+            else
 #endif
-                    sys_reboot();
-                break;
-            case SHORTCUT_TIME:
+                sys_reboot();
+            break;
+        case SHORTCUT_TIME:
 #if CONFIG_RTC
-                if (sc->u.timedata.talktime)
-                    break;
+            if (sc->u.timedata.talktime)
+                break;
 #endif
-                if (sc->u.timedata.sleep_timeout < 0)
-                {
-                    toggle_sleeptimer();
-                    break;
-                }
-                set_sleeptimer_duration(sc->u.timedata.sleep_timeout);
-                splashf(HZ, "%s (%s)", str(LANG_SLEEP_TIMER),
-                        format_sleeptimer(timer_buf, sizeof(timer_buf),
-                                          sc->u.timedata.sleep_timeout,
-                                          NULL));
+            if (sc->u.timedata.sleep_timeout < 0)
+            {
+                toggle_sleeptimer();
                 break;
-            case SHORTCUT_UNDEFINED:
-            default:
-                break;
+            }
+            set_sleeptimer_duration(sc->u.timedata.sleep_timeout);
+            splashf(HZ, "%s (%s)", str(LANG_SLEEP_TIMER),
+                    format_sleeptimer(timer_buf, sizeof(timer_buf),
+                                      sc->u.timedata.sleep_timeout,
+                                      NULL));
+            break;
+        case SHORTCUT_UNDEFINED:
+        default:
+            break;
         }
     }
     if (GO_TO_PLUGIN == done)
