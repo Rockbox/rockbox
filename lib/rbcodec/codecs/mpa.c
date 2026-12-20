@@ -36,7 +36,7 @@ static struct mad_synth synth IBSS_ATTR;
 #ifdef MPA_SYNTH_ON_COP
 static volatile short die IBSS_ATTR = 0;          /*thread should die*/
 
-#if (CONFIG_CPU == PP5024) || (CONFIG_CPU == PP5022)
+#if (CONFIG_CPU == PP5024) || (CONFIG_CPU == PP5022) || (CONFIG_CPU == PP5020)
 static mad_fixed_t sbsample_prev[2][36][32] IBSS_ATTR;
 #else
 static mad_fixed_t sbsample_prev[2][36][32] SHAREDBSS_ATTR; 
@@ -66,7 +66,7 @@ static int mpeg_framesize(const struct mp3entry *id3)
     return 1152;
 }
 
-static unsigned char stream_buffer[INPUT_CHUNK_SIZE + MAD_BUFFER_GUARD] IBSS_ATTR;
+static unsigned char stream_buffer[INPUT_CHUNK_SIZE + MAD_BUFFER_GUARD];
 static off_t stream_end; /* end of the mpeg data in the file (non-ASF) */
 static unsigned char *stream_data_start;
 static unsigned char *stream_data_end;
