@@ -322,7 +322,7 @@ static bool pt_display_stats(struct playing_time_info *pti)
     rb->gui_synclist_set_nb_items(&pt_lists, pti->remaining_only ? 2 : 8*2);
     rb->gui_synclist_set_title(&pt_lists, *pti->single_mode_tag ?
                                           rb->str(single_mode_lang()) :
-                                          rb->str(LANG_PLAYLIST), NOICON);
+                                          rb->str(LANG_PLAYLIST), Icon_NOICON);
     rb->gui_synclist_draw(&pt_lists);
     rb->gui_synclist_speak_item(&pt_lists);
     while (true)
@@ -370,7 +370,7 @@ static int pt_options(struct playing_time_info *pti)
     if (rb->global_settings->talk_menu)
         rb->gui_synclist_set_voice_callback(&pt_options, pt_options_speak);
     rb->gui_synclist_set_nb_items(&pt_options, *pti->single_mode_tag ? 3 : 2);
-    rb->gui_synclist_set_title(&pt_options, rb->str(LANG_PLAYING_TIME), NOICON);
+    rb->gui_synclist_set_title(&pt_options, rb->str(LANG_PLAYING_TIME), Icon_NOICON);
     rb->gui_synclist_draw(&pt_options);
     rb->gui_synclist_speak_item(&pt_options);
 

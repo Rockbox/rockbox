@@ -1395,7 +1395,7 @@ static int list_run(const char *title, int *sel)
 {
     rb->gui_synclist_init(&list, row_name, NULL, false, 1, NULL);
     rb->gui_synclist_set_icon_callback(&list, row_icon);
-    rb->gui_synclist_set_title(&list, title, NOICON);
+    rb->gui_synclist_set_title(&list, title, Icon_NOICON);
     rb->gui_synclist_set_nb_items(&list, nrows);
     if (*sel >= nrows)
         *sel = nrows - 1;
@@ -1461,7 +1461,7 @@ static int choose(const char *title, const char *const *items, int n, int initia
     {
         rows_reset();
         for (int i = 0; i < n; i++)
-            add_row(i, NOICON, NULL, "%s", items[i]);
+            add_row(i, Icon_NOICON, NULL, "%s", items[i]);
         int r = list_run(title, &sel);
         if (r == LIST_OK)
             return sel;
@@ -1696,7 +1696,7 @@ static char *pick_several(int fld, const char *current)
         else
             add_row(-1, Icon_Menu_functioncall, NULL, "Done");
         for (int i = 0; i < nvalues; i++)
-            add_row(i, NOICON, NULL, "[%c] %s", ticked[i] ? 'x' : ' ', values[i]);
+            add_row(i, Icon_NOICON, NULL, "[%c] %s", ticked[i] ? 'x' : ' ', values[i]);
         int r = list_run(title, &sel);
         if (r == LIST_CANCEL)
         {
@@ -2058,7 +2058,7 @@ static bool save(void)
         int sel = 0;
         rows_reset();
         for (int i = 0; i < n; i++)
-            add_row(0, NOICON, NULL, "%s", msgs[i])->flags = ROW_DISABLED;
+            add_row(0, Icon_NOICON, NULL, "%s", msgs[i])->flags = ROW_DISABLED;
         list_run("Can't save yet", &sel);
         return false;
     }
@@ -2459,7 +2459,7 @@ static void edit_filters(struct tn_entry *e)
         {
             char t[128];
             clause_text(c, t, sizeof t);
-            add_row(R_FILTER, c->op == OP_OR ? NOICON : Icon_Menu_setting, c, "%s", t);
+            add_row(R_FILTER, c->op == OP_OR ? Icon_NOICON : Icon_Menu_setting, c, "%s", t);
             if (is_range(c))
                 c = c->next;
         }
@@ -2575,7 +2575,7 @@ static void edit_screen(struct tn_entry *e, int i)
             add_row(R_FORMAT, Icon_Menu_setting, NULL, "Show tracks as: %s", format_label(sc->fmt));
         if (extra)
         {
-            add_row(0, NOICON, NULL, "%d extra filter(s) from a hand-written file", extra)->flags = ROW_DISABLED;
+            add_row(0, Icon_NOICON, NULL, "%d extra filter(s) from a hand-written file", extra)->flags = ROW_DISABLED;
             add_row(R_MOVE_FILTERS, Icon_Menu_functioncall, NULL, "Move to the item's filters");
         }
         if (list_run(title, &sel) != LIST_OK)
@@ -2638,7 +2638,7 @@ static void edit_entry(struct tn_stmt *m, struct tn_entry *e)
         rb->lcd_getstringsize((const unsigned char *)head, &hw, &hh);
         if (hw > LCD_WIDTH - 12)
             head = e->kind == E_SHUFFLE ? "-- Songs from --" : "-- Screens --";
-        add_row(0, NOICON, NULL, "%s", head)->flags = ROW_HEADER;
+        add_row(0, Icon_NOICON, NULL, "%s", head)->flags = ROW_HEADER;
         /* indent per screen; narrow screens drop the "> " marker so each
            level is just one space deeper */
         const bool narrow = LCD_WIDTH < 160;
@@ -2657,13 +2657,13 @@ static void edit_entry(struct tn_stmt *m, struct tn_entry *e)
                 rb->snprintf(extra, sizeof extra, " (%s)", format_label(sc->fmt));
             if (i > 0 && sc->clauses)
                 rb->strlcat(extra, " +filter", sizeof extra);
-            add_row(R_SCREEN, i ? NOICON : Icon_Audio, NULL, "%*s%s%s%s", i * step, "",
+            add_row(R_SCREEN, i ? Icon_NOICON : Icon_Audio, NULL, "%*s%s%s%s", i * step, "",
                     (i && !narrow) ? "> " : "", screen_label(sc->fld), extra)->aux = i;
         }
         if (add_at == n)
             add_row(R_ADD_SCREEN, Icon_Menu_functioncall, NULL, "%*sAdd screen...", n * step, "");
         else if (add_at < 0)
-            add_row(0, NOICON, NULL, "(%d screens is the limit)", MAX_SCREENS)->flags = ROW_DISABLED;
+            add_row(0, Icon_NOICON, NULL, "(%d screens is the limit)", MAX_SCREENS)->flags = ROW_DISABLED;
         add_row(R_DELETE, Icon_Menu_functioncall, NULL, "%s", LSTR(LANG_DELETE));
 
         int r = list_run(e->name, &sel);
@@ -2876,12 +2876,12 @@ static void open_item(struct tn_stmt *m, struct tn_entry *e)
             while (!usb)
             {
                 rows_reset();
-                add_row(0, NOICON, NULL, "This line isn't understood:")->flags = ROW_DISABLED;
+                add_row(0, Icon_NOICON, NULL, "This line isn't understood:")->flags = ROW_DISABLED;
                 const char *p = e->text;
                 while (*p)
                 {
                     int len = rb->strlen(p) > 28 ? 28 : (int)rb->strlen(p);
-                    add_row(0, NOICON, NULL, "%.*s", len, p)->flags = ROW_DISABLED;
+                    add_row(0, Icon_NOICON, NULL, "%.*s", len, p)->flags = ROW_DISABLED;
                     p += len;
                 }
                 add_row(R_DELETE, Icon_Menu_functioncall, NULL, "%s", LSTR(LANG_DELETE));

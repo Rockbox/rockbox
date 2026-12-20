@@ -817,7 +817,7 @@ refresh_info:
     if(global_settings.talk_menu)
         gui_synclist_set_voice_callback(&id3_lists, id3_speak_item);
     gui_synclist_set_nb_items(&id3_lists, info.count*2);
-    gui_synclist_set_title(&id3_lists, str(LANG_TRACK_INFO), NOICON);
+    gui_synclist_set_title(&id3_lists, str(LANG_TRACK_INFO), Icon_NOICON);
     gui_synclist_draw(&id3_lists);
     gui_synclist_speak_item(&id3_lists);
     while (true) {
@@ -838,7 +838,7 @@ refresh_info:
                     view_text(title_and_text[0], title_and_text[1]);
                 else
                     plugin_load(VIEWERS_DIR"/view_text.rock", title_and_text);
-                gui_synclist_set_title(&id3_lists, str(LANG_TRACK_INFO), NOICON);
+                gui_synclist_set_title(&id3_lists, str(LANG_TRACK_INFO), Icon_NOICON);
                 gui_synclist_draw(&id3_lists);
                 continue;
             }

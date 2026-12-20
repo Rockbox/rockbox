@@ -404,7 +404,7 @@ static int update_dir(void)
     bool changed = false;
 
     const char* title = NULL;/* Must clear the title as the list is reused */
-    int icon = NOICON;
+    int icon = Icon_NOICON;
 
 #ifdef HAVE_TAGCACHE
     bool id3db = *tc.dirfilter == SHOW_ID3DB;
@@ -480,7 +480,7 @@ static int update_dir(void)
         {
             title = tc.browse->title;
             icon = tc.browse->icon;
-            if (icon == NOICON)
+            if (icon == Icon_NOICON)
                 icon = filetype_get_icon(ATTR_DIRECTORY);
             /* display sub directories in the title of plugin browser */
             if (tc.dirlevel > 0 && *tc.dirfilter == SHOW_PLUGINS)
@@ -515,7 +515,7 @@ static int update_dir(void)
     }
 
     /* set title and icon, if nothing is set, clear the title
-     * with NULL and icon as NOICON as the list is reused */
+     * with NULL and icon as Icon_NOICON as the list is reused */
     gui_synclist_set_title(list, P2STR((unsigned char*)title), icon);
 
     gui_synclist_set_nb_items(list, tc.filesindir);

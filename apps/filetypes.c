@@ -199,7 +199,7 @@ long tree_get_filetype_voiceclip(int attr)
 #define ROCK_EXTENSION "rock"
 
 struct file_type {
-    enum themable_icons icon; /* the icon which shall be used for it, NOICON if unknown */
+    enum themable_icons icon; /* Icon_NOICON if unknown */
     unsigned char  attr; /* FILE_ATTR_MASK >> 8 */
     const char* plugin; /* Which plugin to use, NULL if unknown, or builtin */
     const char* extension; /* NULL for none */

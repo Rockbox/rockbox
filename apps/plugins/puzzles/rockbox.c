@@ -2142,7 +2142,7 @@ static int list_choose(const char *list_str, const char *title, int sel)
 
     rb->gui_synclist_select_item(&list, sel);
 
-    rb->gui_synclist_set_title(&list, (char*)title, NOICON);
+    rb->gui_synclist_set_title(&list, (char*)title, Icon_NOICON);
     while (1)
     {
         rb->gui_synclist_draw(&list);
@@ -2355,7 +2355,7 @@ static bool config_menu_core(int which)
     rb->gui_synclist_select_item(&list, 0);
 
     bool done = false;
-    rb->gui_synclist_set_title(&list, title, NOICON);
+    rb->gui_synclist_set_title(&list, title, Icon_NOICON);
     while (!done)
     {
         rb->gui_synclist_draw(&list);
@@ -2449,7 +2449,7 @@ static int do_preset_menu(struct preset_menu *menu, char *title, int selected)
     rb->gui_synclist_select_item(&list, selected);
 
     static char def[] = "Game Type";
-    rb->gui_synclist_set_title(&list, title ? title : def, NOICON);
+    rb->gui_synclist_set_title(&list, title ? title : def, Icon_NOICON);
     while(1)
     {
         rb->gui_synclist_draw(&list);

@@ -432,7 +432,7 @@ void gui_synclist_del_item(struct gui_synclist * gui_list)
 
 /*
  * Set the title and title icon of the list. Setting title to NULL disables
- * both the title and icon. Use NOICON if there is no icon.
+ * both the title and icon. Use Icon_NOICON if there is no icon.
  */
 void gui_synclist_set_title(struct gui_synclist * gui_list,
                             const char * title, enum themable_icons icon)

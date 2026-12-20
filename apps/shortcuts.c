@@ -670,16 +670,16 @@ static enum themable_icons shortcut_menu_get_icon(int selected_item, void * data
         [SHORTCUT_FILE] = Icon_NOICON,
     };
     (void)data;
-    int icon = -1;
+    int ft_icon = Icon_NOICON;
     struct shortcut *sc = get_shortcut(selected_item, NULL);
     if (!sc)
         return Icon_NOICON;
     if (sc->icon != Icon_NOICON)
         return sc->icon;
     if (sc->type == SHORTCUT_BROWSER || sc->type == SHORTCUT_FILE)
-        icon = filetype_get_icon(filetype_get_attr(sc->u.path));
-    if (icon >= 0)
-        return icon;
+        ft_icon = filetype_get_icon(filetype_get_attr(sc->u.path));
+    if (ft_icon != Icon_NOICON)
+        return ft_icon;
     /* excluding SHORTCUT_UNDEFINED (-1) */
     if (sc->type >= 0 && sc->type < SHORTCUT_TYPE_COUNT)
         return type_icons[sc->type];

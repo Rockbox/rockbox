@@ -169,7 +169,7 @@ static void setup_properties_list(struct dir_stats *stats)
                                rb->str(props_type == PROPS_DIR ?
                                        LANG_PROPERTIES_DIRECTORY_PROPERTIES :
                                        LANG_PROPERTIES_FILE_PROPERTIES),
-                               NOICON);
+                               Icon_NOICON);
     if (rb->global_settings->talk_menu)
         rb->gui_synclist_set_voice_callback(&properties_lists, speak_property_selection);
     rb->gui_synclist_set_nb_items(&properties_lists, nb_props*2);
@@ -209,7 +209,7 @@ static int browse_file_or_dir(struct dir_stats *stats)
                                rb->str(props_type == PROPS_DIR ?
                                        LANG_PROPERTIES_DIRECTORY_PROPERTIES :
                                        LANG_PROPERTIES_FILE_PROPERTIES),
-                               NOICON);
+                               Icon_NOICON);
                     rb->gui_synclist_draw(&properties_lists);
                 }
                 break;
