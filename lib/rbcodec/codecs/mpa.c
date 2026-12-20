@@ -56,7 +56,8 @@ static unsigned char mad_main_data[MAD_BUFFER_MDLEN] IBSS_ATTR;
 static int mpeg_latency[3] = { 0, 481, 529 };
 static int mpeg_framesize[3] = {384, 1152, 1152};
 
-static unsigned char stream_buffer[INPUT_CHUNK_SIZE] IBSS_ATTR;
+static unsigned char stream_buffer[INPUT_CHUNK_SIZE + MAD_BUFFER_GUARD] IBSS_ATTR;
+static off_t stream_end; /* end of the mpeg data in the file (non-ASF) */
 static unsigned char *stream_data_start;
 static unsigned char *stream_data_end;
 static unsigned char *packetdata;
@@ -81,7 +82,21 @@ static inline unsigned char *get_stream_data(size_t *realsize, size_t reqsize)
     static int errcount = 0;
     size_t datasize = stream_data_end - stream_data_start;
     if (!ci->id3->is_asf_stream)
-        return ci->request_buffer(realsize, reqsize);
+    {
+        unsigned char *p = ci->request_buffer(realsize, reqsize);
+        /* At the end of the stream libmad reads MAD_BUFFER_GUARD bytes past
+           the data, including what it takes for the next frame's header.
+           Those bytes are stale buffer contents, so hand libmad a copy of
+           the tail followed by zeros instead. */
+        if (p && *realsize <= INPUT_CHUNK_SIZE &&
+            ci->curpos + (off_t)*realsize >= stream_end)
+        {
+            memcpy(stream_buffer, p, *realsize);
+            memset(stream_buffer + *realsize, 0, MAD_BUFFER_GUARD);
+            p = stream_buffer;
+        }
+        return p;
+    }
     else if (datasize < INPUT_CHUNK_SIZE / 2)
     {
         if (stream_data_start < stream_data_end && stream_data_start > stream_buffer)
@@ -450,7 +465,8 @@ enum codec_status codec_run(void)
     if (!ci->id3->is_asf_stream)
     {
         // End of file might contain ID3v1 or APE tags. Strip them from decoding
-        ci->strip_filesize(ci->id3->first_frame_offset + ci->id3->filesize);
+        stream_end = ci->id3->first_frame_offset + ci->id3->filesize;
+        ci->strip_filesize(stream_end);
     }
 
      if (ci->id3->offset) {
