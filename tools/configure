@@ -4618,12 +4618,16 @@ fi
 # The iriver E150 core reaches its small data relative to $gp (crt0.S sets
 # it, app.lds places _gp). Codecs, plugins and the libraries they share with
 # the core are linked on their own, outside the core's $gp window: they keep
-# -G0 through MODULE_CFLAGS. Not for the bootloader, which BREC calls with
-# its own $gp.
-if [ "$modelname" = "irivere150" -a "$bootloader" != "1" ]; then
+# -G0 through MODULE_CFLAGS. Its 4KEc gets its own tuning: GCC's default for
+# mips32r2 schedules for another core. Only with the target's compiler
+# (-G 0): not for tools such as checkwps, nor for the simulator, which gets
+# the host's compiler further down. Not for the bootloader either, which
+# BREC calls with its own $gp and which is left as it was tested.
+if [ "$modelname" = "irivere150" -a "$bootloader" != "1" -a "$simulator" != "yes" ]; then
   case "$GCCOPTS" in
     *"-G 0"*)
       GCCOPTS=`echo "$GCCOPTS" | sed -e 's/-G 0/-G64/'`
+      GCCOPTS="$GCCOPTS -mtune=4kec"
       MODULE_CFLAGS="-G0"
       ;;
   esac
@@ -4645,12 +4649,6 @@ fi
 if [ "yes" = "$application" ]; then
   echo Building Rockbox as an Application
   extradefines="$extradefines -DAPPLICATION"
-fi
-
-# the iriver E150 has a 4KEc, GCC's default for mips32r2 schedules for another
-# core. The bootloader is left as it was tested.
-if [ "$modelname" = "irivere150" -a "$bootloader" != "1" ]; then
-  GCCOPTS="$GCCOPTS -mtune=4kec"
 fi
 
 echo "Using source code root directory: $rootdir"
