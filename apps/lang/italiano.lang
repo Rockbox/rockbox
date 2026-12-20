@@ -17243,3 +17243,20 @@
     *: "Ottimizzatore dell'equalizzatore"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_H264_HARDWARE_VIDEO_SIDE
+  desc: in the h264_player menu
+  user: core
+  <source>
+    *: none
+    ipod6g,ipodnano4g: "Click wheel side"
+  </source>
+  <dest>
+    *: none
+    ipod6g,ipodnano4g: "Lato della ghiera"
+  </dest>
+  <voice>
+    *: none
+    ipod6g,ipodnano4g: "Lato della ghiera"
+  </voice>
+</phrase>
