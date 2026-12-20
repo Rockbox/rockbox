@@ -4647,6 +4647,12 @@ if [ "yes" = "$application" ]; then
   extradefines="$extradefines -DAPPLICATION"
 fi
 
+# the iriver E150 has a 4KEc, GCC's default for mips32r2 schedules for another
+# core. The bootloader is left as it was tested.
+if [ "$modelname" = "irivere150" -a "$bootloader" != "1" ]; then
+  GCCOPTS="$GCCOPTS -mtune=4kec"
+fi
+
 echo "Using source code root directory: $rootdir"
 
 uname=`uname`
