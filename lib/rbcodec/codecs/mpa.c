@@ -54,7 +54,17 @@ static mad_fixed_t sbsample[2][36][32] IBSS_ATTR;
 static unsigned char mad_main_data[MAD_BUFFER_MDLEN] IBSS_ATTR;
 /* TODO: what latency does layer 1 have? */
 static int mpeg_latency[3] = { 0, 481, 529 };
-static int mpeg_framesize[3] = {384, 1152, 1152};
+
+/* Samples per frame: layer I 384, layer II 1152, layer III 1152 (MPEG-1)
+   or 576 (MPEG-2/2.5, i.e. sample rates below 32 kHz). */
+static int mpeg_framesize(const struct mp3entry *id3)
+{
+    if (id3->layer == 0)
+        return 384;
+    if (id3->layer == 2 && id3->frequency < 32000)
+        return 576;
+    return 1152;
+}
 
 static unsigned char stream_buffer[INPUT_CHUNK_SIZE + MAD_BUFFER_GUARD] IBSS_ATTR;
 static off_t stream_end; /* end of the mpeg data in the file (non-ASF) */
@@ -513,9 +523,9 @@ enum codec_status codec_run(void)
        if we are to skip it entirely and then cut the appropriate samples from
        final frame that we did decode. Note, if all tags (ID3, APE) are not
        properly stripped from the end of the file, this trick will not work. */
-    if (stop_skip >= mpeg_framesize[ci->id3->layer]) {
+    if (stop_skip >= mpeg_framesize(ci->id3)) {
         padding = 0;
-        stop_skip -= mpeg_framesize[ci->id3->layer];
+        stop_skip -= mpeg_framesize(ci->id3);
     } else {
         padding = MAD_BUFFER_GUARD;
     }
