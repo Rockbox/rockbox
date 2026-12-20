@@ -21,9 +21,6 @@
 #ifndef _GUI_ICON_H_
 #define _GUI_ICON_H_
 #include "screen_access.h"
-/* Defines a type for the icons since it's not the same thing on
- * char-based displays and bitmap displays */
-typedef const unsigned char * ICON;
 
 /* Don't #ifdef icon values, or we wont be able to use the same
    bmp for every target. */

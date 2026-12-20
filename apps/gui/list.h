@@ -53,9 +53,7 @@ enum synclist_cursor
  *  - selected_item : an integer that tells the number of the item to display
  *  - data : a void pointer to the data you gave to the list when you
  *           initialized it
- *  Returns a pointer to the icon, the value inside it is used to display the
- *          icon after the function returns.
- * Note : we use the ICON type because the real type depends of the plateform
+ *  Returns icon enum value used to display the icon after the function returns.
  */
 typedef enum themable_icons list_get_icon(int selected_item, void * data);
 /*
