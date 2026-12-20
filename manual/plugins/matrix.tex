@@ -2,3 +2,19 @@
 
 This plugin is a visual demo resembling the scrolling code from ``The Matrix''
 (\url{https://en.wikipedia.org/wiki/The_Matrix}).
+
+\begin{btnmap}
+    \PluginSelect
+      \opt{HAVEREMOTEKEYMAP}{& \PluginRCSelect}
+    & Pause display\\
+
+    \PluginUp{} / \PluginDown
+      \opt{HAVEREMOTEKEYMAP}{& \PluginRCUp{} / \PluginRCDown}
+    & Change Speed\\
+
+    \nopt{IPOD_4G_PAD,IPOD_3G_PAD}{\PluginCancel}%
+    \opt{IPOD_4G_PAD,IPOD_3G_PAD}{\ButtonMenu}
+    or \PluginExit
+      \opt{HAVEREMOTEKEYMAP}{& \PluginRCCancel}
+    & Exit Plugin\\
+\end{btnmap}

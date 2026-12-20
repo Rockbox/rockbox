@@ -36,11 +36,11 @@ the game.
         ,SANSA_FUZE_PAD,SANSA_FUZEPLUS_PAD}
         {\ButtonSelect}
     \opt{IRIVER_H10_PAD}{\ButtonRew}
-    \opt{COWON_D2_PAD}{\TouchCenter}
     \opt{PBELL_VIBE500_PAD}{\ButtonOK}
     \opt{MPIO_HD300_PAD}{\ButtonEnter}
     \opt{XDUOO_X3_PAD}{\ButtonPlay}
     \opt{RG_NANO_PAD}{\ButtonA}
+    \opt{touchscreen}{\TouchCenter}
        \opt{HAVEREMOTEKEYMAP}{& }
     & Pick up / Drop piece\\
     \opt{IRIVER_H100_PAD,IRIVER_H300_PAD}{\ButtonMode}
@@ -58,6 +58,7 @@ the game.
     \opt{SAMSUNG_YH92X_PAD,SAMSUNG_YH820_PAD}{\ButtonFF}
     \opt{XDUOO_X3_PAD}{\ButtonVolDown}
     \opt{RG_NANO_PAD}{\ButtonY}
+    \opt{touchscreen}{\nopt{COWON_D2_PAD}{\TouchTopLeft}}
        \opt{HAVEREMOTEKEYMAP}{& }
     & Change level\\
     \opt{IRIVER_H100_PAD,IRIVER_H300_PAD}{\ButtonOn}
@@ -73,8 +74,25 @@ the game.
     \opt{SAMSUNG_YH820_PAD}{\ButtonRec}
     \opt{XDUOO_X3_PAD}{\ButtonVolUp}
     \opt{RG_NANO_PAD}{\ButtonX}
+    \opt{touchscreen}{\nopt{COWON_D2_PAD}{Long \TouchCenter}}
        \opt{HAVEREMOTEKEYMAP}{& }
     & Force play\\
+    \nopt{AGPTEK_ROCKER_PAD,EROSQ_PAD,FIIO_M3K_PAD,GIGABEAT_PAD,GIGABEAT_S_PAD%
+         ,MPIO_HD200_PAD,MPIO_HD300_PAD,MROBE100_PAD,PBELL_VIBE500_PAD%
+         ,SAMSUNG_YH820_PAD,SAMSUNG_YH92X_PAD,SANSA_C200_PAD,SANSA_CLIP_PAD%
+         ,SONY_NWZ_PAD,XDUOO_X3_PAD}{
+      \opt{COWON_D2_PAD}{\ButtonMinus}
+      \opt{IPOD_4G_PAD,IPOD_3G_PAD}{\ButtonSelect+\ButtonLeft}
+      \opt{IAUDIO_X5_PAD}{\ButtonSelect+\ButtonPlay}
+      \opt{IRIVER_H100_PAD,IRIVER_H300_PAD}{\ButtonRec}
+      \opt{IRIVER_H10_PAD}{\ButtonRew+\ButtonPlay}
+      \opt{RG_NANO_PAD}{\ButtonR}
+      \opt{SANSA_E200_PAD,SANSA_FUZE_PAD}{Long \ButtonSelect}
+      \opt{SANSA_FUZEPLUS_PAD}{Long \ButtonBack}
+      \opt{touchscreen}{\nopt{COWON_D2_PAD}{\TouchTopRight}}
+         \opt{HAVEREMOTEKEYMAP}{& }
+      & Restart game\\%
+    }%
     \opt{IRIVER_H100_PAD,IRIVER_H300_PAD}{\ButtonOff}
     \opt{IPOD_4G_PAD,IPOD_3G_PAD}{Long \ButtonSelect}
     \opt{IAUDIO_X5_PAD,IRIVER_H10_PAD,SANSA_E200_PAD,SANSA_C200_PAD,SANSA_CLIP_PAD,GIGABEAT_PAD,GIGABEAT_S_PAD%
@@ -84,6 +102,7 @@ the game.
     \opt{SAMSUNG_YH92X_PAD,SAMSUNG_YH820_PAD}{\ButtonRew}
     \opt{XDUOO_X3_PAD}{\ButtonPower}
     \opt{RG_NANO_PAD}{\ButtonB}
+    \opt{touchscreen}{\nopt{COWON_D2_PAD}{\TouchBottomLeft}}
        \opt{HAVEREMOTEKEYMAP}{& }
     & Show the menu\\
     \end{btnmap}

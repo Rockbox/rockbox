@@ -1,3 +1,30 @@
 \subsection{FFT}
 This plugin is a basic frequency analyzer with 3 different frequency-amplitude
 plots (lines, bars, and spectrogram).
+
+\begin{btnmap}
+    \PluginLeft{} / \PluginRight
+       \opt{HAVEREMOTEKEYMAP}{& \PluginRCLeft{} / \PluginRCRight}
+    & Cycle drawmode (lines, bars, spectrogram)\\
+
+    \PluginCancel
+       \opt{HAVEREMOTEKEYMAP}{& \PluginRCCancel}
+    & Toggle vertical/horizontal orientation\\
+
+    \PluginSelect
+       \opt{HAVEREMOTEKEYMAP}{& \PluginRCSelect}
+    & Toggle Hann/Hamming Window\\
+
+    Long \PluginSelect
+       \opt{HAVEREMOTEKEYMAP}{& Long \PluginRCSelect}
+    & Toggle linear/logarithmic amplitude scale\\
+
+    \PluginDown
+       \opt{HAVEREMOTEKEYMAP}{& \PluginRCDown}
+    & Toggle linear/logarithmic frequency scale\\
+
+    \nopt{IPOD_4G_PAD,IPOD_3G_PAD}{\PluginExit}
+    \opt{IPOD_4G_PAD,IPOD_3G_PAD}{\ButtonMenu}
+       \opt{HAVEREMOTEKEYMAP}{& \PluginRCExit}
+    & Quit\\
+\end{btnmap}
