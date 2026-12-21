@@ -620,6 +620,9 @@ enum pf_states {
 
 static int pf_state;
 
+/* progress update tick */
+static long next_progress_tick;
+
 #if PF_PLAYBACK_CAPABLE
 static bool insert_whole_album;
 static bool old_shuffle = false;
@@ -2238,6 +2241,14 @@ static void draw_splashscreen(unsigned char * buf_tmp, size_t buf_tmp_size)
  */
 static void draw_progressbar(int step, int count, char *msg)
 {
+    /* do not yield or update the progress bar if we did so too recently */
+    long now = *rb->current_tick;
+    if(!msg && !TIME_AFTER(now, next_progress_tick))
+        return;
+
+    /* limit to 20fps */
+    next_progress_tick = now + HZ/20;
+
     static int txt_w, txt_h;
     const int bar_height = 22;
     const int w = LCD_WIDTH - 20;
