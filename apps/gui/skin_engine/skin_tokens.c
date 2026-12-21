@@ -505,7 +505,7 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                 {
                     if (limit == TOKEN_VALUE_ONLY)
                         limit = 100; /* make it a percentage */
-                    *intval = limit * elapsed / length + 1;
+                    *intval = (uint64_t)limit * elapsed / length + 1;
                 }
                 snprintf(buf, buf_size, "%lu", 100 * elapsed / length);
                 return buf;
