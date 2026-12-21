@@ -197,7 +197,7 @@ static INLINE void ComplexMult(real_t *y1, real_t *y2,
     *y2 = yt2 << (FRAC_SIZE-FRAC_BITS);
 }
 
-#if ARM_ARCH < 5
+#if defined(ARM_ARCH) && (ARM_ARCH < 5)
 /* MUL_x_RS: MUL_x with B as the multiplier's Rs operand.  ARM7TDMI's
  * multiply finishes early when Rs is small, so B should be the operand
  * that is usually the narrower; which one that is has to be measured, as
