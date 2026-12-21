@@ -122,7 +122,7 @@ enum plugin_status plugin_start(const void* file)
 
             case TV_SCROLL_DOWN:
             case TV_SCROLL_DOWN | BUTTON_REPEAT:
-#ifdef TV_PAGE_DOWN2
+#ifdef TV_SCROLL_DOWN2
             case TV_SCROLL_DOWN2:
             case TV_SCROLL_DOWN2 | BUTTON_REPEAT:
 #endif
