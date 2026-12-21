@@ -3449,7 +3449,7 @@ fi
     target_id=121
     application="yes"
     modelname="rgnano"
-    app_type="sdl-app"
+    app_type="sdl-app-tgt"
     target="RG_NANO"
     memory=32
     uname=`uname`
