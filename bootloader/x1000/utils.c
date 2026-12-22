@@ -322,19 +322,19 @@ int dump_flash_file(const char* file, uint32_t addr, uint32_t length)
     return 0;
 }
 
+#ifdef OF_PLAYER_ADDR
 void dump_of_player(void)
 {
-#ifdef OF_PLAYER_ADDR
     dump_flash_file("/of_player.img", OF_PLAYER_ADDR, OF_PLAYER_LENGTH);
-#endif
 }
+#endif
 
+#ifdef OF_RECOVERY_ADDR
 void dump_of_recovery(void)
 {
-#ifdef OF_RECOVERY_ADDR
     dump_flash_file("/of_recovery.img", OF_RECOVERY_ADDR, OF_RECOVERY_LENGTH);
-#endif
 }
+#endif
 
 void dump_entire_flash(void)
 {
@@ -342,6 +342,8 @@ void dump_entire_flash(void)
     defined(AGPTEK_ROCKER_NATIVE)
     /* TODO: this should read the real chip size instead of hardcoding it */
     dump_flash_file("/flash.img", 0, 2048 * 64 * 1024);
+#else
+    splashf(5*HZ, "Not supported\n";
 #endif
 }
 

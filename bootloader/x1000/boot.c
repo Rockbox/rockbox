@@ -181,7 +181,7 @@ static void patch_stub_call(void* patch_addr)
 }
 #endif
 
-static __attribute__((unused))
+#if defined(OF_PLAYER_ADDR) || defined(OF_RECOVERY_ADDR)
 void boot_of_helper(uint32_t addr, uint32_t flash_size, const char* args)
 {
     struct uimage_header uh;
@@ -232,6 +232,7 @@ void boot_of_helper(uint32_t addr, uint32_t flash_size, const char* args)
                      (void*)uimage_get_load(&uh),
                      (void*)uimage_get_ep(&uh), args);
 }
+#endif
 
 void boot_of_player(void)
 {
