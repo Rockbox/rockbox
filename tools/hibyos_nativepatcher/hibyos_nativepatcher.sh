@@ -4,16 +4,21 @@
 # NOTE: THIS SCRIPT IS NOT TOLERANT OF WHITESPACE IN FILENAMES OR PATHS
 
 usage="hibyos_nativepatcher.sh
-    
-    USAGE: 
-    
+
+    USAGE:
+
     hibyos_nativepatcher.sh <mkrbinstall/mkstockuboot> [arguments depend on mode, see below]
 
-    hibyos_nativepatcher.sh mkrbinstall <OFVERNAME (erosq or eros_h2)>
+    hibyos_nativepatcher.sh mkrbinstall <OFVERNAME (erosq, eros_h2)>
         <path/to/output> <path/to/bootloader.erosq> <HWVER (hw1hw2, hw3, hw4)>
 
         Output file will be path/to/output/erosqnative_RBVER-HWVER-OFVERNAME.upt.
         Only the Hifiwalker H2 v1.3 uses "eros_h2", everything else uses "erosq".
+
+    hibyos_nativepatcher.sh mkrbinstall rockern>
+        <path/to/output> <path/to/bootloader.rockern>
+
+        Output file will be path/to/output/rockern_RBVER.upt.
 
     hibyos_nativepatcher.sh mkstockuboot <path/to/OFupdatefile.upt>
 
@@ -50,8 +55,18 @@ fi
 if [[ "$1" == "mkrbinstall" ]]; then
     echo "Creating installation image from bootloader file..."
 
+    if [[ "$2" == "rockern" ]]; then
+	arg="$4"
+	spl=spl.rockern
+	tgt=k1
+    else
+	arg="$5"
+	spl=spl.erosq
+	tgt=$2
+    fi
+
     # make sure all arguments are accounted for...
-    if [[ -z "$5" ]]; then
+    if [[ -z "$arg" ]]; then
         echo "not all parameters included, please see usage:"
         echo "$usage"
         exit 1
@@ -90,8 +105,8 @@ if [[ "$1" == "mkrbinstall" ]]; then
         echo "can't find bootloader.ucl! help!"
         rm -rf "$workingdir"
         exit 1
-    elif !(ls "$workingdir"/bootloader/spl.erosq >& /dev/null); then
-        echo "can't find spl.erosq! help!"
+    elif !(ls "$workingdir"/bootloader/"$spl" >& /dev/null); then
+        echo "can't find $spl! help!"
         rm -rf "$workingdir"
         exit 1
     fi
@@ -114,7 +129,7 @@ if [[ "$1" == "mkrbinstall" ]]; then
     mkdir "$workingdir"/image_contents/
     touch "$workingdir"/image_contents/uboot.bin
     echo "PATCHING!"
-    dd if="$workingdir"/bootloader/spl.erosq of="$workingdir"/image_contents/uboot.bin obs=1 seek=0 conv=notrunc
+    dd if="$workingdir"/bootloader/"$spl" of="$workingdir"/image_contents/uboot.bin obs=1 seek=0 conv=notrunc
     dd if="$workingdir"/bootloader/bootloader.ucl of="$workingdir"/image_contents/uboot.bin obs=1 seek=26624 conv=notrunc
 
     # create update.txt
@@ -130,11 +145,15 @@ if [[ "$1" == "mkrbinstall" ]]; then
 
     # create version.txt
     echo "version={
-        name=$2
+        name=$tgt
         ver=2024-09-10T14:42:18+08:00
 }" > "$workingdir"/image_contents/version.txt
 
-    outputfilename="erosqnative_$bootver-$5-$2"
+    if [[ "$2" == "rockern" ]]; then
+	outputfilename="rockern_$bootver"
+    else
+	outputfilename="erosqnative_$bootver-$5-$2"
+    fi
 
 
 ###########################################################################
