@@ -384,8 +384,23 @@ static int info_action_callback(int action, struct gui_synclist *lists)
     else
 #endif /* CONFIG_CHARGING = */
     if (battery_level() >= 0)
-        simplelist_addline(str(LANG_BATTERY_TIME),
-        battery_level(), battery_time() / 60, battery_time() % 60);
+    {
+        int time_left = battery_time();
+        if (time_left >= 0)
+            simplelist_addline(str(LANG_BATTERY_TIME),
+                               battery_level(), time_left / 60,
+                               time_left % 60);
+        else
+        {   /* no estimate: show only the level, cutting the string after
+               its "%d%%" (the time follows it in every language) */
+            char fmt[64];
+            strlcpy(fmt, str(LANG_BATTERY_TIME), sizeof(fmt));
+            char *pct = strstr(fmt, "%d%%");
+            if (pct)
+                pct[4] = '\0';
+            simplelist_addline(fmt, battery_level());
+        }
+    }
     else
         simplelist_setline("Battery n/a"); /* translating worth it? */
 
