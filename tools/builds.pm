@@ -439,12 +439,13 @@ $releasenotes="/wiki/ReleaseNotes400";
     },
     'agptekrocker' => {
         name => 'Agptek Rocker (Hosted)',
-        status => 3,
+        release => '4.0',
+        status => 0,
     },
     'agptekrockernative' => {
         name => 'Agptek Rocker (native)',
         status => 2,
-        manualok => 1,
+        manualok => 1, # Remove when promoted to stable
     },
     'xduoox3' => {
         name => 'xDuoo X3',
@@ -466,8 +467,7 @@ $releasenotes="/wiki/ReleaseNotes400";
     },
     'aigoerosq' => {
         name => 'AIGO EROS Q / K (Hosted)',
-        status => 2,  # Do we promote this to stable?
-        # manual => "erosqnative",
+        status => 1,
     },
     'erosqnative' => {
         name => 'AIGO EROS Q / K (Native)',
