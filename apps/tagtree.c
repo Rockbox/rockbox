@@ -2013,7 +2013,7 @@ entry_skip_formatter:
 
     if (strip)
     {
-        dptr = get_entries(c);
+        dptr = get_entries(c) + c->special_entry_count;
         for (i = c->special_entry_count; i < current_entry_count; i++, dptr++)
         {
             int len = strlen(dptr->name);
