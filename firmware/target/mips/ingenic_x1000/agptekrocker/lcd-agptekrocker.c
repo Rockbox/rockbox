@@ -20,6 +20,7 @@
 
 #include "lcd.h"
 #include "system.h"
+#include "tick.h"
 #include "lcd-x1000.h"
 #include "gpio-ingenic.h"
 
@@ -170,6 +171,20 @@ const struct lcd_tgt_config lcd_tgt_config = {
     .dma_wr_cmd_size = sizeof(rocker_lcd_dma_wr_cmd),
 };
 
+#ifdef BOOTLOADER
+static const uint32_t rocker_lcd_of_compat_cmd[] = {
+    /* Pixel Format Set */
+    LCD_INSTR_CMD,      0x3a,
+    LCD_INSTR_DAT,      0x66, /* 18 bpp */
+    /* Exit Sleep */
+    LCD_INSTR_CMD,      0x11,
+    LCD_INSTR_SLEEP,    MS_TO_TICKS(120),
+    /* Display On */
+    LCD_INSTR_CMD,      0x29,
+    LCD_INSTR_END,
+};
+#endif
+
 void lcd_tgt_enable(bool enable)
 {
     if(enable) {
@@ -195,6 +210,17 @@ void lcd_tgt_enable(bool enable)
         gpio_set_level(GPIO_LCD_PWR, 0);
     }
 }
+
+#ifdef BOOTLOADER
+void lcd_tgt_enable_of(bool enable)
+{
+    /* silence the unused parameter warning */
+    if (enable)
+    {}
+
+    lcd_exec_commands(&rocker_lcd_of_compat_cmd[0]);
+}
+#endif
 
 void lcd_tgt_sleep(bool sleep)
 {
