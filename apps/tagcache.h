@@ -205,7 +205,6 @@ bool tagcache_is_in_ram(void);
 #ifdef HAVE_DIRCACHE
 bool tagcache_fill_tags(struct mp3entry *id3, const char *filename);
 #endif
-void tagcache_unload_ramcache(void);
 #endif
 void tagcache_commit_finalize(void);
 void tagcache_init(void) INIT_ATTR;

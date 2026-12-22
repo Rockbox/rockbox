@@ -383,6 +383,9 @@ static inline void tcrc_buffer_unlock(void)
     core_unpin(tcramcache.handle);
 }
 
+/* define early */
+static void free_ramcache(void);
+
 #else /* ndef HAVE_TC_RAMCACHE */
 
 #define IF_TCRCDC(...)
@@ -3631,7 +3634,7 @@ static bool commit(void)
 
     /* At first be sure to unload the ramcache! */
 #ifdef HAVE_TC_RAMCACHE
-    tagcache_unload_ramcache();
+    free_ramcache();
 #endif
 
     /* Beyond here, jump to commit_error to undo locks and restore dircache */
@@ -4612,6 +4615,7 @@ static bool allocate_ramcache(void)
 
 static void free_ramcache(void)
 {
+    mutex_lock(&tcrc_mutex);
     if (tcramcache.handle > 0)
     {
         core_free(tcramcache.handle);
@@ -4624,6 +4628,7 @@ static void free_ramcache(void)
 
         logf("tagcache ram freed");
     }
+    mutex_unlock(&tcrc_mutex);
 }
 
 #ifdef HAVE_EEPROM_SETTINGS
@@ -5544,15 +5549,6 @@ static void load_ramcache(void)
     cpu_boost(false);
     mutex_unlock(&tcrc_mutex);
 }
-
-void tagcache_unload_ramcache(void)
-{
-    /* Waits for a load in progress: it stops at the event that made
-     * the caller unload (shutdown, USB) and frees its buffer itself. */
-    mutex_lock(&tcrc_mutex);
-    free_ramcache();
-    mutex_unlock(&tcrc_mutex);
-}
 #endif /* HAVE_TC_RAMCACHE */
 
 #ifndef __PCTOOL__
@@ -5727,9 +5723,12 @@ void tagcache_shutdown(void)
     /* Flush the command queue. */
     run_command_queue(true);
 
-#if defined(HAVE_EEPROM_SETTINGS) && defined(HAVE_TC_RAMCACHE)
+#if defined(HAVE_TC_RAMCACHE)
+#if defined(HAVE_EEPROM_SETTINGS)
     if (tc_stat.ramcache)
         tagcache_dumpsave();
+#endif
+    free_ramcache();
 #endif
 }
 
