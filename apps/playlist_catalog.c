@@ -419,7 +419,13 @@ bool catalog_pick_new_playlist_name(char *pl_name, size_t buf_size,
     while (!do_save && !remove_extension(pl_name) &&
            !kbd_input(pl_name, buf_size - 7, NULL))
     {
-        if (*pl_name == PATH_SEPCH) /* Require absolute filenames */
+        /* Require absolute filenames; hosted builds may start them with
+           HOME_DIR, like the default "<HOME>/Playlists/..." */
+        if (*pl_name == PATH_SEPCH
+#ifdef HAVE_SPECIAL_DIRS
+            || !strncmp(pl_name, HOME_DIR "/", sizeof(HOME_DIR))
+#endif
+           )
         {
             p = strrchr(pl_name, PATH_SEPCH);
             do_save = *(p + 1);   /* Disallow empty filename */
