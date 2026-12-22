@@ -132,7 +132,7 @@ follow the instructions at
 \end{description}
 }
 
-\opt{fiiom3k,shanlingq1,agptekrocker,xduoox3ii,xduoox20,aigoerosq,erosqnative}{
+\opt{fiiom3k,shanlingq1,agptekrocker,agptekrockernative,xduoox3ii,xduoox20,aigoerosq,erosqnative}{
 Although Rockbox is considered fully functional on the \playername{}, there are
 a few limitations compared to the original firmware which you should be aware
 of before installing.
@@ -151,7 +151,7 @@ of before installing.
     }
   \item[USB DAC.] This feature is not supported by Rockbox, but you can
     dual-boot the original firmware if you want to use it.
-  \opt{shanlingq1,agptekrocker,xduoox3ii,xduoox20,aigoerosq,erosqnative}{\item[Wireless.] There is no support for Bluetooth\opt{shanlingq1}{ or WiFi}.
+  \opt{shanlingq1,agptekrocker,agptekrockernative,xduoox3ii,xduoox20,aigoerosq,erosqnative}{\item[Wireless.] There is no support for Bluetooth\opt{shanlingq1}{ or WiFi}.
     You can dual-boot the original firmware to use wireless functionality.}
   \item[Hotswapping SD cards.] Rockbox runs from the SD card, not the internal
     flash memory. Hotswapping is technically possible, but you need to install
@@ -439,14 +439,20 @@ in installing.
 \item[Themes.] The appearance of Rockbox can be customised by themes. Depending
     on your taste you might want to install additional themes to change
     the look of Rockbox.
+
+\item[Speech files.] Please see \reference{sec:enabling_speech_support} below.
+
+\item[Plugin Data.] Several plugins require additional data files that must be
+    downloaded separately.
+
 \end{description}
 
 \subsection{Automated Installation}
 
-\opt{gigabeats,ondavx777,fiiom3k,shanlingq1,erosqnative,creativezen,irivere150}{
+\opt{gigabeats,ondavx777,fiiom3k,shanlingq1,erosqnative,agptekrockernative,creativezen,irivere150}{
 \note{Rockbox Utility does not currently support the \playertype{} and you will
 therefore need to follow the manual install instructions.}}
-\nopt{erosqnative}{
+\nopt{erosqnative,agptekrockernative}{
 To automatically install Rockbox, download the official installer and
 housekeeping tool \caps{Rockbox Utility}. It allows you to:
 \begin{itemize}
@@ -565,10 +571,10 @@ select either ``Minimal Installation'' or ``Complete Installation'' from the
 release version of Rockbox. Using the ``Installation'' tab will allow you
 to select which version you wish to install.
 
-\opt{erosqnative}{
+\opt{erosqnative,agptekrockernative}{
 \note{\textbf{There are two different versions of Rockbox for the \playertype{}. This manual only
 refers to the \playertype{} Native version, and thus when downloading Rockbox, ensure
-that the download name includes ``erosqnative''!}}
+that the download name includes ``native''!}}
 }
 
 \begin{description}
@@ -600,16 +606,16 @@ Please now go to \reference{ref:finish_install} to complete the installation pro
 
 \subsection{Manual Installation}
 
-\nopt{erosqnative}{
+\nopt{erosqnative,agptekrockernative}{
 The manual installation method is still available to you, should you need or desire it
 by following the instructions below. If you have used Rockbox Utility
 to install Rockbox, then you do not need to follow the next section and can skip
 straight to \reference{ref:finish_install}.
 }
 
-\opt{gigabeats,erosqnative}{\subsubsection{Installing the bootloader}
+\opt{gigabeats,erosqnative,agptekrockernative}{\subsubsection{Installing the bootloader}
     \opt{gigabeats}{\input{getting_started/gigabeats_install.tex}}
-    \opt{erosqnative}{\input{getting_started/hibyos_nativeinstall.tex}}
+    \opt{erosqnative,agptekrockernative}{\input{getting_started/hibyos_nativeinstall.tex}}
 }
 
 \nopt{rgnano}{\subsubsection{Installing the firmware}\label{sec:installing_firmware}}
@@ -621,7 +627,7 @@ partition (containing at least a file called \fname{nk.bin}) and
 the main data partition. Rockbox \emph{must} be installed onto the main
 data partition.}}
 
-\opt{erosqnative}{
+\opt{erosqnative,agptekrockernative}{
   Rockbox itself is installed to the SD card, and unlike the Bootloader,
   the installation of it does not modify the device \textit{at all}.
   Please follow the instructions below to install it to your SD card.
@@ -633,10 +639,10 @@ data partition.}}
 \item Download your chosen version of Rockbox from the links in the
   previous section.
 
-  \opt{erosqnative}{
+  \opt{erosqnative,agptekrockernative}{
     \note{\textbf{There are two different versions of Rockbox for the \playertype{}. This manual only
       refers to the \playertype{} Native version, and thus when downloading Rockbox, ensure
-      that the download name includes ``erosqnative''!}}
+      that the download name includes ``native''!}}
 
     \item Ensure that your SD card is formatted as FAT32, \textit{not exFAT!} Reformat
       the SD card with the original firmware's formatting tool by doing the following:
@@ -644,7 +650,7 @@ data partition.}}
       \begin{enumerate}
         \item Insert the SD card into the \dap{}.
         \item With the player OFF, boot the \dap{} into the original firmware by
-          holding \ButtonPlay{} and \ButtonPower{}.
+          holding \ActionBootOFPlayer{} and \ButtonPower{}.
         \item Ensure that any files on the card you want to save are backed up,
           as this operation will wipe the drive entirely.
         \item Go to \fname{System Settings --> Reset --> Format TF Card} in the stock
@@ -653,7 +659,7 @@ data partition.}}
   }
 
 \item Connect your \dap{} to the computer via USB%
-  \nopt{erosqnative}{
+  \nopt{erosqnative,agptekrockernative}{
     \opt{sansa,sansaAMS,iriverh10,iriverh10_5gb,vibe500,fuzeplus,samsungyh}%
     {in MSC mode }%
     \opt{ipod3g,ipod4g,ipodmini,ipodcolor}{ or Firewire }%
@@ -697,15 +703,12 @@ files! The \fname{.zip} file already contains the internal
 structure that Rockbox needs.}
 
 \nopt{rgnano}{
-% This has nothing to do with swcodec, just that these players need our own
-% bootloader so we can decide where we want the main binary.
 If the contents of the \fname{.zip} file are extracted correctly, you will
 have a directory called \fname{.rockbox}, which contains all the files needed
 by Rockbox, in the main directory of your \daps{} drive.
 }
 
-\opt{swcodec}{%
-    \nopt{gigabeats,erosqnative,rgnano}{%
+    \nopt{gigabeats,erosqnative,agptekrockernative,rgnano}{%
     \subsubsection{Installing the bootloader}
         \opt{iriverh100,iriverh300}{\input{getting_started/iriver_install.tex}}
         \opt{mpiohd200,mpiohd300}{\input{getting_started/mpio_install.tex}}
@@ -733,7 +736,6 @@ by Rockbox, in the main directory of your \daps{} drive.
         \opt{creativezen}{\input{getting_started/creativezen_install.tex}}
         \opt{irivere150}{\input{getting_started/irivere150_install.tex}}
     }
-}
 
 \subsection{Finishing the install}\label{ref:finish_install}
 
@@ -828,7 +830,7 @@ by Rockbox, in the main directory of your \daps{} drive.
 }
 \opt{e200}{Your e200 will automatically reboot and Rockbox should load.}
 
-\opt{fiiom3k,shanlingq1,erosqnative}{
+\opt{fiiom3k,shanlingq1,erosqnative,agptekrockernative}{
   Safely eject / unmount your \dap{} and reboot it.
 }
 
@@ -897,10 +899,10 @@ you turn the unit on, Rockbox should load.}
 
 \section{Updating Rockbox}
 
-\nopt{erosqnative}{
+\nopt{erosqnative,agptekrockernative}{
 Rockbox can be easily updated with Rockbox Utility. You can also update Rockbox
 }
-\opt{erosqnative}{
+\opt{erosqnative,agptekrockernative}{
 The Native Port to \playername{} is not supported by Rockbox Utility yet, so Rockbox Utility cannot update it.
 Rockbox is easily updated
 }
@@ -918,12 +920,12 @@ The new build will be installed over your current build.\\
   data partition.\\}
 }
 
-\nopt{erosqnative,rgnano}{
+\nopt{erosqnative,agptekrockernative,rgnano}{
 The bootloader only changes rarely, and should not normally
 need to be updated.\\
 }
 
-\nopt{erosqnative}{
+\nopt{erosqnative,agptekrockernative}{
 \note{If you use Rockbox Utility be aware that it cannot detect manually
         installed components.\\}
 }
@@ -936,15 +938,15 @@ need to be updated.\\
 \section{Uninstalling Rockbox}\index{Installation!uninstall}
 
 \nopt{gigabeatf,iaudiom3,iaudiom5,iaudiox5,mrobe100,gigabeats,fuzeplus,
-      erosqnative,rgnano,creativezen}{
+      erosqnative,agptekrockernative,rgnano,creativezen}{
   \note{The Rockbox bootloader allows you to choose between Rockbox and
   the original firmware. (See \reference{ref:Dualboot} for more information.)}
 }
 
 \subsection{Automatic Uninstallation}
-\opt{gigabeats,erosqnative,rgnano,creativezen,irivere150}{\note{Rockbox can only be uninstalled manually from the \playername{} for now.}}
+\opt{gigabeats,erosqnative,agptekrockernative,rgnano,creativezen,irivere150}{\note{Rockbox can only be uninstalled manually from the \playername{} for now.}}
 
-\nopt{erosqnative,rgnano,irivere150}{
+\nopt{erosqnative,agptekrockernative,rgnano,irivere150}{
   You can uninstall Rockbox automatically by using Rockbox Utility. If you
   installed Rockbox manually you can still use Rockbox Utility for uninstallation
   but will not be able to do this selectively.
@@ -1039,8 +1041,8 @@ completely follow the manual uninstallation instructions below.}}
 \opt{fiiom3k,shanlingq1}{
     If you want to remove the Rockbox bootloader, copy an original firmware
     update to your microSD card and run the \playerman{} update by
-    \opt{erosqnative}{running it from the Original Firmware's System Settings menu.}
-    \nopt{erosqnative}{holding \ActionBootOFRecovery{} while powering on the \dap{}.}
+    \opt{erosqnative,agptekrockernative}{running it from the Original Firmware's System Settings menu.}
+    \nopt{erosqnative,agptekrockernative}{holding \ActionBootOFRecovery{} while powering on the \dap{}.}
 
     Alternatively, if you took a backup of the original \playerman{} bootloader
     you can copy the backup file, \bootbackupfilename{}, to your SD card and
@@ -1050,7 +1052,7 @@ completely follow the manual uninstallation instructions below.}}
     and enter the recovery menu -- see \reference{ref:jztool_load_bootloader}.
 }
 
-\opt{erosqnative}{
+\opt{erosqnative,agptekrockernative}{
     If you want to remove the Rockbox bootloader, you will need to acquire the correct
     update file for your brand player and original firmware version number. The
     uninstallation procedure can then be done as follows:
@@ -1058,7 +1060,7 @@ completely follow the manual uninstallation instructions below.}}
     \begin{enumerate}
       \item If the update file is unmodified, use \fname{tools/hibyos\_nativepatcher/hibyos\_nativepatcher.sh} to mark the original bootloader for updating
       \item Place the update file on the SD card and ensure it is named \emph{exactly} \fname{update.upt}
-      \item Boot into the Rockbox bootloader menu: With the player off, hold \ButtonVolUp{} + \ButtonPower{}
+      \item Boot into the Rockbox bootloader menu: With the player off, hold \ActionBootOFRecovery{} + \ButtonPower{}
       \item Select ``Aigo Recovery''
     \end{enumerate}
 }
@@ -1171,12 +1173,12 @@ completely follow the manual uninstallation instructions below.}}
     installed with Rockbox Utility.}\opt{erosqnative}{. It could also be due to the SD card
     not being formatted correctly to FAT32.}
 
-    \nopt{erosqnative}{
+    \nopt{erosqnative,agptekrockernative}{
     To fix this, either install Rockbox with the Rockbox Utility which will take care
     of this for you, or recheck the Manual Install section to see where the files
     need to be located.
     }
-    \opt{erosqnative}{
+    \opt{erosqnative,agptekrockernative}{
       To fix this, ensure that the SD card is formatted to FAT32 (the original firmware
       can be used to do this easily), re-copy the entirety of the \fname{.zip} file's
       contents to the root of the SD card and reboot the device.

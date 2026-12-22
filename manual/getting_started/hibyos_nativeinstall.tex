@@ -19,7 +19,11 @@ mode. Please follow the instructions detailed below.
 
 % \textbf{These steps, in detail, are:}
 
+
 \begin{enumerate}
+
+\opt{erosqnative}{
+
 \item \textbf{Determine hardware version}
 
 Determine what hardware version your player is. Go to \fname{System Settings --> About The Player --> Version} and reference
@@ -58,14 +62,23 @@ may not be the most up to date, please see the wiki page at
 \item[hw4 players]
 \hfill{}
   \begin{itemize}
-    \item Aigo Eros Q V2.2
-    \item Hifiwalker H2 V1.9 - V2.3
-    \item Surfans F20 V3.4
+    \item Aigo Eros Q V2.2 - V2.3
+    \item Hifiwalker H2 V1.9 - V2.4
+    \item Surfans F20 V3.4 - V3.6
   \end{itemize}
   These players use \fname{erosqnative-hw4-erosq\_2024.upt} as the update file.
 \end{description}
 
 Download the \fname{.upt} file for these players from \download{bootloader/aigo/native/}.
+
+} % erosqnative
+\opt{agptekrockernative}{
+
+\item \textbf{Download bootloader}
+
+Download the \fname{.upt} file for this player from \download{bootloader/agptek/native}.
+
+}
 
 % \subsubsection{Format the SD card with the stock firmware}\label{ref:format_sd_card}
 % This is a convenient time to format the SD card. We need to ensure the SD card is formatted

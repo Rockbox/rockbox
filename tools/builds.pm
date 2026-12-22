@@ -444,8 +444,7 @@ $releasenotes="/wiki/ReleaseNotes400";
     'agptekrockernative' => {
         name => 'Agptek Rocker (native)',
         status => 2,
-#        manual => "agptekrocker",
-#        manualok => 1,
+        manualok => 1,
     },
     'xduoox3' => {
         name => 'xDuoo X3',
