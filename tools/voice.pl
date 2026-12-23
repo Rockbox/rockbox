@@ -200,20 +200,49 @@ sub init_tts {
     my %ret = ("name" => $tts_engine);
     $ret{"format"} = 'wav';
     $ret{"ttsoptions"} = "";
+    $ret{"language"} = $language;
+    $ret{"started"} = 0;
+    $ret{"needstart"} = 0;
 
-    # Don't use given/when here - it's not compatible with old perl versions
     if ($tts_engine eq 'festival') {
+	$ret{"needstart"} = 1;
+    } elsif ($tts_engine eq 'piper') {
+	$ret{"needstart"} = 1;
+    } elsif ($tts_engine eq 'sapi') {
+	$ret{"needstart"} = 1;
+    } elsif ($tts_engine eq 'gtts') {
+        $ret{"format"} = 'mp3';
+        if (defined($gtts_lang_map{$language}) && $tts_engine_opts !~ /-l/) {
+            $ret{"ttsoptions"} = " $gtts_lang_map{$language} ";
+        }
+    } elsif ($tts_engine eq 'espeak' || $tts_engine eq 'espeak-ng') {
+        if (defined($espeak_lang_map{$language}) && $tts_engine_opts !~ /-v/) {
+            $ret{"ttsoptions"} = " $espeak_lang_map{$language} ";
+        }
+    }
+
+    return \%ret;
+}
+
+# Start the TTS engine's backend worker, if necessary
+sub start_tts {
+    our $verbose;
+
+    my ($tts_object, $tts_engine_opts) = @_;
+    my $language = $$tts_object{"language"};
+
+    if ($$tts_object{"name"} eq 'festival') {
         print("> festival $tts_engine_opts --server\n") if $verbose;
         # Open command, and filehandles for STDIN, STDOUT, STDERR
         my $pid = open(FESTIVAL_SERVER, "| festival $tts_engine_opts --server > /dev/null 2>&1");
         my $dummy = *FESTIVAL_SERVER; #suppress warning
         $SIG{INT} = sub { kill TERM => $pid; print("foo"); panic_cleanup(); };
         $SIG{KILL} = sub { kill TERM => $pid; print("boo"); panic_cleanup(); };
-        $ret{"pid"} = $pid;
+        $$tts_object{"pid"} = $pid;
         if (defined($festival_lang_map{$language}) && $tts_engine_opts !~ /--language/) {
-            $ret{"ttsoptions"} = "--language $festival_lang_map{$language} ";
+            $$tts_object{"ttsoptions"} = "--language $festival_lang_map{$language} ";
         }
-    } elsif ($tts_engine eq 'piper') {
+    } elsif ($$tts_object{"name"} eq 'piper') {
 	my $piper_ver = `python3 -m piper_tts -V 2>/dev/null` || "piper unknown";
 	$piper_ver =~ s/piper (.*)/$1/;
 	die ("Requires Piper >= 1.9.0\n") if ($piper_ver eq "unknown");
@@ -221,7 +250,7 @@ sub init_tts {
 	die("Need PIPER_MODEL_DIR\n") if (!defined($ENV{'PIPER_MODEL_DIR'}));
 	if (defined($piper_lang_map{$language}) && $tts_engine_opts !~ /-m /) {
 	    $tts_engine_opts = "-m $piper_lang_map{$language}";
-            $ret{"ttsoptions"} = $tts_engine_opts;
+            $$tts_object{"ttsoptions"} = $tts_engine_opts;
 	}
 	# Fetch voice file if needed
 	my $voice = $tts_engine_opts;
@@ -239,7 +268,7 @@ sub init_tts {
         my $pid = open3(*CMD_IN, *CMD_OUT, *CMD_ERR, $cmd);
         $SIG{INT} = sub { kill TERM => $pid; print("foo"); panic_cleanup(); };
         $SIG{KILL} = sub { kill TERM => $pid; print("boo"); panic_cleanup(); };
-        $ret{"pid"} = $pid;
+        $$tts_object{"pid"} = $pid;
         binmode(*CMD_IN, ':encoding(utf8)');
         binmode(*CMD_OUT, ':encoding(utf8)');
         binmode(*CMD_ERR, ':encoding(utf8)');
@@ -250,7 +279,7 @@ sub init_tts {
         close(*CMD_IN);
         close(*CMD_OUT);
         close(*CMD_ERR);
-    } elsif ($tts_engine eq 'sapi') {
+    } elsif ($$tts_object{"name"} eq 'sapi') {
         my $toolsdir = dirname($0);
         my $path = `cygpath $toolsdir -a -w`;
         chomp($path);
@@ -266,27 +295,19 @@ sub init_tts {
         print(CMD_IN "QUERY\tVENDOR\r\n");
         my $vendor = readline(*CMD_OUT);
         $vendor =~ s/\r\n//;
-        %ret = (%ret,
-                "stdin" => *CMD_IN,
-                "stdout" => *CMD_OUT,
-                "vendor" => $vendor);
-    } elsif ($tts_engine eq 'gtts') {
-        $ret{"format"} = 'mp3';
-        if (defined($gtts_lang_map{$language}) && $tts_engine_opts !~ /-l/) {
-            $ret{"ttsoptions"} = " $gtts_lang_map{$language} ";
-        }
-    } elsif ($tts_engine eq 'espeak' || $tts_engine eq 'espeak-ng') {
-        if (defined($espeak_lang_map{$language}) && $tts_engine_opts !~ /-v/) {
-            $ret{"ttsoptions"} = " $espeak_lang_map{$language} ";
-        }
+        $$tts_object{"stdin"} = *CMD_IN;
+        $$tts_object{"stdout"} = *CMD_OUT;
+        $$tts_object{"vendor"} = $vendor;
     }
-
-    return \%ret;
+    $$tts_object{"started"} = 1;
 }
 
 # Shutdown TTS engine if necessary.
 sub shutdown_tts {
     my ($tts_object) = @_;
+
+    return if (!$$tts_object{"started"});
+
     if ($$tts_object{'name'} eq 'festival') {
         # Send SIGTERM to festival server
         kill TERM => $$tts_object{"pid"};
@@ -304,7 +325,7 @@ sub shutdown_tts {
 # Apply corrections to a voice-string to make it sound better
 sub correct_string {
     our $verbose;
-    my ($string, $language, $tts_object) = @_;
+    my ($string, $tts_object) = @_;
     my $orig = $string;
     my $corrections = $tts_object->{"corrections"};
 
@@ -326,12 +347,17 @@ sub voicestring {
     my $cmd;
     my $name = $$tts_object{'name'};
 
+    if ($$tts_object{"needstart"} && !$$tts_object{"started"}) {
+	start_tts($tts_object, $tts_engine_opts);
+    }
+
     $tts_engine_opts .= $$tts_object{"ttsoptions"};
 
     # Normalize Unicode
     $string = NFC($string);
 
     printf("Generate \"%s\" with %s in file %s\n", $string, $name, $output) if $verbose;
+
     if ($name eq 'festival') {
         # festival_client lies to us, so we have to do awful soul-eating
         # work with IPC::open3()
@@ -451,7 +477,8 @@ sub synchronize {
 
 # Parse the voice corrections file
 sub loadvoicecorrect {
-    my ($tts_object, $correctionsfile, $language) = @_;
+    my ($tts_object, $correctionsfile) = @_;
+    my $language = $$tts_object{"language"};
     my @corrects = ();
     open(VOICEREGEXP, "<$correctionsfile") or die "Can't open corrections file!\n";
     while(<VOICEREGEXP>) {
@@ -487,7 +514,8 @@ sub loadvoicecorrect {
 # Generate a single voice entry
 sub onevoiceentry {
     our $verbose;
-    my ($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $language, $id, $voice) = @_;
+    my ($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $id, $voice) = @_;
+    my $language = $$tts_object{"language"};
 
     my $i = 0;
     my $pool_file;
@@ -497,7 +525,7 @@ sub onevoiceentry {
     my $format = $tts_object->{'format'};
 
     # Apply corrections to the string
-    $voice = correct_string($voice, $language, $tts_object);
+    $voice = correct_string($voice, $tts_object);
 
     # If we have a pool of snippets, see if the string exists there first
     if (defined($ENV{'POOL'})) {
@@ -547,7 +575,8 @@ sub onevoiceentry {
 # Run genlang and create voice clips for each string
 sub generaterawclips {
     our $verbose;
-    my ($language, $target, $encoder, $encoder_opts, $tts_object, $tts_engine_opts, $existingids) = @_;
+    my ($target, $encoder, $encoder_opts, $tts_object, $tts_engine_opts, $existingids) = @_;
+    my $language = $$tts_object{"language"};
     my $english = dirname($0) . '/../apps/lang/english.lang';
     my $langfile = dirname($0) . '/../apps/lang/' . $language . '.lang';
     my $correctionsfile = dirname($0) . '/voice-corrections.txt';
@@ -559,7 +588,7 @@ sub generaterawclips {
     local $| = 1; # make progress indicator work reliably
 
     # load then add string corrections to tts_object.
-    my @corrects = loadvoicecorrect($tts_object, $correctionsfile, $language);
+    my @corrects = loadvoicecorrect($tts_object, $correctionsfile);
     $tts_object->{corrections} = [@corrects];
 
     # First run the language through an update pass so any missing strings
@@ -591,7 +620,7 @@ sub generaterawclips {
                     print(".");
                 }
 
-		my $enc = onevoiceentry($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $language, $id, $voice);
+		my $enc = onevoiceentry($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $id, $voice);
 
 		# Special cases
 		if ($id eq "VOICE_INVALID_VOICE_FILE") {
@@ -616,7 +645,8 @@ sub generaterawclips {
 # Create voice clips for each string in a vstring file
 sub generatevstringclips {
     our $verbose;
-    my ($language, $target, $encoder, $encoder_opts, $tts_object, $tts_engine_opts, $binzip) = @_;
+    my ($target, $encoder, $encoder_opts, $tts_object, $tts_engine_opts, $binzip) = @_;
+    my $language = $$tts_object{"language"};
     my $correctionsfile = 'voice-corrections.txt';
     my $idfile = "$language.vid";
     my $langfile = "$language.vstrings";
@@ -629,7 +659,7 @@ sub generatevstringclips {
     unzip $binzip => $langenumfile, Name => "apps/lang/lang-enum.txt" or undef($langenumfile);
 
     # load then add string corrections to tts_object.
-    my @corrects = loadvoicecorrect($tts_object, $correctionsfile, $language);
+    my @corrects = loadvoicecorrect($tts_object, $correctionsfile);
     $tts_object->{corrections} = [@corrects];
     unlink $correctionsfile;
 
@@ -713,7 +743,7 @@ sub generatevstringclips {
 	# No point in generating a clip for an empty string
 	# as long as it remains in the enumeration
 	if ($voice ne "") {
-	    my $enc = onevoiceentry($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $language, $ttsid, $voice);
+	    my $enc = onevoiceentry($tts_object, $tts_engine_opts, $encoder_opts, $encoder, $ttsid, $voice);
 
 	    if (defined($langenumfile)) {
 		# Special cases.
@@ -776,13 +806,13 @@ sub panic_cleanup {
 
 sub gensingleclip {
     our $verbose;
-    my ($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts) = @_;
+    my ($enc, $voice, $tts_object, $encoder, $encoder_opts, $tts_engine_opts) = @_;
 
     my $format = $tts_object->{'format'};
     my $wav = sprintf("%s.wav", $enc);
 
     #Apply corrections
-    $voice = correct_string($voice, $language, $tts_object);
+    $voice = correct_string($voice, $tts_object);
 
     printf("Talkclip %s: %s\n", $enc, $voice) if $verbose;
     # Don't generate encoded file if it already exists
@@ -808,7 +838,7 @@ sub gensingleclip {
 # Generate .talk clips
 sub gentalkclips {
     our $verbose;
-    my ($dir, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts, $i) = @_;
+    my ($dir, $tts_object, $encoder, $encoder_opts, $tts_engine_opts, $i) = @_;
     my $d = new DirHandle $dir;
 
     while (my $file = $d->read) {
@@ -836,14 +866,14 @@ sub gentalkclips {
         if ( -d $path) { # Element is a dir
 	    $enc = sprintf("%s/_dirname.talk", $path);
             if (! -e "$path/talkclips.ignore") { # Skip directories containing "talkclips.ignore"
-                gentalkclips($path, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts, $i);
+                gentalkclips($path, $tts_object, $encoder, $encoder_opts, $tts_engine_opts, $i);
             }
-	    gensingleclip($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts);
+	    gensingleclip($enc, $voice, $tts_object, $encoder, $encoder_opts, $tts_engine_opts);
 	} elsif ($path =~ /\.cue$/i) {
 	    # Cuesheet.  Generate a clip for the cuesheet itself...
             $enc = sprintf("%s.talk", $path);
             $voice =~ s/\.[^\.]*$//; # Trim extension
-	    gensingleclip($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts);
+	    gensingleclip($enc, $voice, $tts_object, $encoder, $encoder_opts, $tts_engine_opts);
 
 	    # Parse the cuesheet
 	    open(CUE, "<$path");
@@ -855,7 +885,7 @@ sub gentalkclips {
 		    $voice = $2;
 		    $enc = dirname($path) . "/$voice.talk";
 		    #print ("\V: ``$voice''\n -> $enc\n");
-		    gensingleclip($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts);
+		    gensingleclip($enc, $voice, $tts_object, $encoder, $encoder_opts, $tts_engine_opts);
 		}
 	    }
 
@@ -863,7 +893,7 @@ sub gentalkclips {
         } else { # Element is a file
             $enc = sprintf("%s.talk", $path);
             $voice =~ s/\.[^\.]*$//; # Trim extension
-	    gensingleclip($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts);
+	    gensingleclip($enc, $voice, $tts_object, $encoder, $encoder_opts, $tts_engine_opts);
         }
     }
 }
@@ -916,7 +946,7 @@ if (defined($B) && $B) {
     printf("Generating voice\n  Target: %s\n  Language: %s\n  Encoder (options): %s (%s)\n  TTS Engine (options): %s (%s)\n  Pool directory: %s\n",
            defined($t) ? $t : "unknown",
            $l, $e, $E, $s, "$S $tts_object->{ttsoptions}", defined($ENV{'POOL'}) ? $ENV{'POOL'} : "<none>");
-    $i = generatevstringclips($l, $t, $e, $E, $tts_object, $S, $B);
+    $i = generatevstringclips($t, $e, $E, $tts_object, $S, $B);
     shutdown_tts($tts_object);
     createvoice($l, $i, $f);
     deleteencs();
@@ -928,13 +958,13 @@ if (defined($B) && $B) {
     printf("Generating voice\n  Target: %s\n  Language: %s\n  Encoder (options): %s (%s)\n  TTS Engine (options): %s (%s)\n  Pool directory: %s\n",
            defined($t) ? $t : "unknown",
            $l, $e, $E, $s, "$S $tts_object->{ttsoptions}", defined($ENV{'POOL'}) ? $ENV{'POOL'} : "<none>");
-    generaterawclips($l, $t, $e, $E, $tts_object, $S, $f);
+    generaterawclips($t, $e, $E, $tts_object, $S, $f);
     shutdown_tts($tts_object);
     createvoice($l, $i, $f);
     deleteencs();
 } elsif ($C) {
     printf("Generating .talk clips\n  Path: %s\n  Language: %s\n  Encoder (options): %s (%s)\n  TTS Engine (options): %s (%s)\n", $ARGV[0], $l, $e, $E, $s, $S);
-    gentalkclips($ARGV[0], $tts_object, $l, $e, $E, $S, 0);
+    gentalkclips($ARGV[0], $tts_object, $e, $E, $S, 0);
     shutdown_tts($tts_object);
 } else {
     printusage();
