@@ -1363,17 +1363,17 @@
   </source>
   <dest>
     *: none
-    rtc: "OFF = anulare"
-    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "ÎNAPOI = Anulează"
-    gigabeatfx,mrobe500: "POWER = Anulează"
-    gogearsa9200: "STÂNGA = Anulează"
-    iaudiom5,iaudiox5: "REC = Anulează"
-    ipod*,mpiohd300,sansac200*: "MENIU = Anulează"
-    iriverh10,iriverh10_5gb,sansae200*,sansafuze*: "PREV = Anulează"
-    iriverh100,iriverh120,iriverh300: "STOP = Anulează"
-    mrobe100: "DISPLAY = Anulează"
-    samsungyh*: "REW = Anulează"
-    vibe500: "C = Anulează"
+    rtc: "OFF = Restaurare"
+    aigoerosq,erosqnative,gigabeats,sansafuzeplus,xduoox3*,zenvisionm*: "ÎNAPOI = Anulare"
+    gigabeatfx,mrobe500: "POWER = Anulare"
+    gogearsa9200: "STÂNGA = Anulare"
+    iaudiom5,iaudiox5: "REC = Anulare"
+    ipod*,mpiohd300,sansac200*: "MENIU = Anulare"
+    iriverh10,iriverh10_5gb,sansae200*,sansafuze*: "PREV = Anulare"
+    iriverh100,iriverh120,iriverh300: "STOP = Anulare"
+    mrobe100: "DISPLAY = Anulare"
+    samsungyh*: "REW = Anulare"
+    vibe500: "C = Anulare"
   </dest>
   <voice>
     *: none
@@ -3008,10 +3008,10 @@
     *: "Queue Shuffled"
   </source>
   <dest>
-    *: "Adaugă aleator"
+    *: "Pune în coadă aleator"
   </dest>
   <voice>
-    *: "Adaugă aleator"
+    *: "Pune în coadă aleator"
   </voice>
 </phrase>
 <phrase>
@@ -3370,11 +3370,11 @@
   </source>
   <dest>
     *: none
-    recording: "Setări decodor"
+    recording: "Setări codor"
   </dest>
   <voice>
     *: none
-    recording: "Setări decodor"
+    recording: "Setări codor"
   </voice>
 </phrase>
 <phrase>
@@ -3610,7 +3610,7 @@
     *: "Coreeană (KSX1001)"
   </dest>
   <voice>
-    *: "lipsește"
+    *: "Coreeană"
   </voice>
 </phrase>
 <phrase>
@@ -9769,10 +9769,10 @@
     *: "Search Results"
   </source>
   <dest>
-    *: "Rezultate cautăre"
+    *: "Rezultate căutare"
   </dest>
   <voice>
-    *: "Rezultate cautăre"
+    *: "Rezultate căutare"
   </voice>
 </phrase>
 <phrase>
@@ -9850,11 +9850,11 @@
   </source>
   <dest>
     *: none
-    gigabeats,samsungypr1: "Lăgime"
+    gigabeats,samsungypr1: "Larg"
   </dest>
   <voice>
     *: none
-    gigabeats,samsungypr1: "Lărgime"
+    gigabeats,samsungypr1: "Larg"
   </voice>
 </phrase>
 <phrase>
@@ -9901,11 +9901,11 @@
   </source>
   <dest>
     *: none
-    gigabeats,samsungypr1: "Îngustime"
+    gigabeats,samsungypr1: "Îngust"
   </dest>
   <voice>
     *: none
-    gigabeats,samsungypr1: "Îngustime"
+    gigabeats,samsungypr1: "Îngust"
   </voice>
 </phrase>
 <phrase>
@@ -10598,10 +10598,10 @@
     *: "Knee"
   </source>
   <dest>
-    *: "Limita"
+    *: "Genunchi"
   </dest>
   <voice>
-    *: "Limita"
+    *: "Genunchi"
   </voice>
 </phrase>
 <phrase>
@@ -15082,7 +15082,7 @@
     *: "Nume"
   </dest>
   <voice>
-    *: "Adaugă"
+    *: "Nume"
   </voice>
 </phrase>
 <phrase>
@@ -16864,11 +16864,11 @@
   </source>
   <dest>
     *: none
-    usbdac: "Când este în modul de încrăcare USB"
+    usbdac: "Când este în modul de încărcare USB"
   </dest>
   <voice>
     *: none
-    usbdac: "Când este în modul de încrăcare u se be"
+    usbdac: "Când este în modul de încărcare u se be"
   </voice>
 </phrase>
 <phrase>
@@ -17000,7 +17000,7 @@
     *: "Swap Left & Right"
   </source>
   <dest>
-    *: "SETEAZĂ TEMPORIZATOR"
+    *: "Interschimbă stânga cu dreapta"
   </dest>
   <voice>
     *: "Interschimbă stânga cu dreapta"
