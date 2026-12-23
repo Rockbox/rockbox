@@ -63,9 +63,10 @@ with logging
       of time for disk activity to wind down after booting, depending on your library size
       and player.
 
-      This can be mitigated by choosing the \setting{Quick} option instead, which causes
-      the database to ignore cached file references. In that case, you should expect brief
-      moments of disk activity whenever the path for a database entry has to be retrieved.
+      This can be mitigated by choosing the \setting{Quick} option instead, which skips
+      building a table of file references when loading the database into ram.
+      If set to \setting{Quick}, bootup and disk spindown at bootup will be faster at the expense
+      of accessing the disk whenever the path for a database entry must be retrieved.
 
       Setting this to \setting{On} may be preferable for reducing disk accesses if you plan to
       take advantage of \setting{Auto Update}, have enabled \setting{Gather Runtime Data}

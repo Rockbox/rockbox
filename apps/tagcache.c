@@ -4657,6 +4657,23 @@ static bool do_load_ramcache(void)
                     logf("read error #12");
                     goto failure;
                 }
+
+            #ifdef HAVE_DIRCACHE
+                /* "Quick option" improves bootup time at the expense of not having a dcfref table.
+                 *
+                 * NOTE: we wait for dircache build to complete in load_ramcache(), so it should
+                 * be guaranteed good to go.
+                 */
+                if (global_settings.dircache && global_settings.tagcache_ram != TAGCACHE_RAM_QUICK)
+                {
+                    /* Build dcfref table for quick loading */
+                    int rc_cache = dircache_search(DCS_CACHED_PATH | DCS_UPDATE_FILEREF,
+                        &tcrc_dcfrefs[idx_id], filename);
+                    if (rc_cache > 0)
+                        idx->flag |= FLAG_DIRCACHE;
+                }
+            #endif
+
                 continue;
             }
 
