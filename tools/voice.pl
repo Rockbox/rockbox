@@ -214,6 +214,10 @@ sub init_tts {
             $ret{"ttsoptions"} = "--language $festival_lang_map{$language} ";
         }
     } elsif ($tts_engine eq 'piper') {
+	my $piper_ver = `python3 -m piper_tts -V 2>/dev/null` || "piper unknown";
+	$piper_ver =~ s/piper (.*)/$1/;
+	die ("Requires Piper >= 1.9.0\n") if ($piper_ver eq "unknown");
+
 	die("Need PIPER_MODEL_DIR\n") if (!defined($ENV{'PIPER_MODEL_DIR'}));
 	if (defined($piper_lang_map{$language}) && $tts_engine_opts !~ /-m /) {
 	    $tts_engine_opts = "-m $piper_lang_map{$language}";
@@ -224,13 +228,13 @@ sub init_tts {
 	$voice =~ s/-m\s+(.*)(\.onnx)?/$1/;
 
 	if (! (-f "$ENV{PIPER_MODEL_DIR}/$voice.onnx")) {
-	    my $cmd = "python3 -m piper.download_voices --download-dir $ENV{PIPER_MODEL_DIR} $voice > /dev/null";
+	    my $cmd = "python3 -m piper_tts.download_voices --download-dir $ENV{PIPER_MODEL_DIR} $voice > /dev/null";
 	    print("> $cmd\n") if $verbose;
 	    system($cmd) && die("Unable to download voice");
 	}
 	$tts_engine_opts = " --data-dir $ENV{PIPER_MODEL_DIR} $tts_engine_opts";
-	my $cmd = "python3 -m piper.http_server --host 127.0.0.1 --port 40404 $tts_engine_opts";
-        print(">> $cmd\n") if $verbose;
+	my $cmd = "python3 -m piper_tts.http_server --host 127.0.0.1 --port 40404 $tts_engine_opts";
+	print(">> $cmd\n") if $verbose;
 
         my $pid = open3(*CMD_IN, *CMD_OUT, *CMD_ERR, $cmd);
         $SIG{INT} = sub { kill TERM => $pid; print("foo"); panic_cleanup(); };
@@ -349,7 +353,8 @@ sub voicestring {
         close(CMD_ERR);
     }
     elsif ($name eq 'piper') {
-	$cmd = "curl -s -X POST -H \"Content-Type: application/json\" -d \"{ \\\"text\\\": \\\"$string\\\" }\" -o \"$output\" http://127.0.0.1:40404/synthesize";
+	$cmd = "curl -s -X POST -H \"Content-Type: application/json\" -d \"{ \\\"text\\\": \\\"$string\\\" }\" -o \"$output\" http://127.0.0.1:40404/synthesize";  # XXX piper 1.2->1.4.x used / instead of /synthesize
+
         print(">> $cmd\n") if $verbose;
 	system($cmd) && die ("voice generation failed: $?");
     }
@@ -774,7 +779,7 @@ sub gensingleclip {
     my ($enc, $voice, $tts_object, $language, $encoder, $encoder_opts, $tts_engine_opts) = @_;
 
     my $format = $tts_object->{'format'};
-    my $wav = sprintf("%s.talk.wav", $enc);
+    my $wav = sprintf("%s.wav", $enc);
 
     #Apply corrections
     $voice = correct_string($voice, $language, $tts_object);
