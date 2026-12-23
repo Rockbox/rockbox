@@ -58,9 +58,8 @@ DEFINE_GPIO(USB_DRVVBUS,        GPIO_PB(25),    GPIOF_OUTPUT(0))
 // GPIO 62 --> PORT B, PIN 30
 DEFINE_GPIO(TCS1421_CFG1,       GPIO_PB(30),    GPIOF_OUTPUT(0))
 
-/* BL POWER */
+/* BACKLIGHT POWER */
 // gpio 89 --> port c, pin 25
-// oh, this is probably backlight power, isn't it?
 DEFINE_GPIO(BL_PWR,             GPIO_PC(25),    GPIOF_OUTPUT(0))
 
 /************/
@@ -120,6 +119,7 @@ DEFINE_GPIO(BT_HCI_RTS,         GPIO_PC(13),    GPIOF_DEVICE(0))
 /****************************** */
 /* HW1/2/3-ONLY STUFF           */
 /****************************** */
+DEFINE_GPIO(BLUELIGHT_HW1,      GPIO_PC(4),     GPIOF_INPUT)    // actual: output, active high
 
 /************/
 /* BUTTONS  */

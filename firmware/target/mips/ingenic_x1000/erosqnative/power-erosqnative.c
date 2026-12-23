@@ -151,6 +151,7 @@ static void power_init_axp192(void)
 
 static void gpio_init_hw1_to_hw3(void)
 {
+    gpio_set_function(GPIO_BLUELIGHT_HW1, GPIOF_OUTPUT(1));
     gpio_set_function(GPIO_LCD_PWR_HW1, GPIOF_OUTPUT(0));
 }
 
