@@ -629,7 +629,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vzh',
 	    'gtts' => '-l zh',
-	    'piper' => 'zh_CN-huayan-medium',
+	    'piper' => 'zh_CN-huayan-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -641,7 +641,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vcs',
 	    'gtts' => '-l cs',
-	    'piper' => 'cs_CZ-kasandra-medium',
+	    'piper' => 'cs_CZ-kasandra-medium', # Noncommercial
 	},
         'enabled' => 0,
     },
@@ -653,7 +653,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vda',
 	    'gtts' => '-l da',
-            'piper' => 'da_DK-talesyntese-medium',
+            'piper' => 'da_DK-talesyntese-medium', # Noncommercial
 	},
         'enabled' => 0,
     },
@@ -665,7 +665,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vde',
 	    'gtts' => '-l de',
-            'piper' => 'de_DE-thorsten-high',
+            'piper' => 'de_DE-thorsten-high', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -690,7 +690,7 @@ sub simbuilds {
 	    'festival' => '--language english',
 	    'espeak' => '-ven-us -k 5',
 	    'gtts' => '-l en -t us',
-            'piper' => 'en_US-lessac-high',
+            'piper' => 'en_US-lessac-high', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -715,7 +715,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-ves -k 6',
             'gtts' => '-l es -t mx',
-            'piper' => 'es_MX-claude-high',
+            'piper' => 'es_MX-claude-high', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -739,7 +739,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vel',
 	    'gtts' => '-l el',
-            'piper' => 'el_GR-joy-medium',
+            'piper' => 'el_GR-joy-medium', # Noncommercial
 	},
         'enabled' => 0,
     },
@@ -763,7 +763,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vja',
 	    'gtts' => '-l ja',
-	    'piper' => 'ja_JP-hi_fi_captain-medium'
+	    'piper' => 'ja_JP-hi_fi_captain-medium' # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -775,7 +775,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vko',
 	    'gtts' => '-l ko',
-            'piper' => 'ko_KR-kss-medium',
+            'piper' => 'ko_KR-kss-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -787,7 +787,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vlv',
 	    'gtts' => '-l lv',
-            'piper' => 'lv_LV-aivars-medium',
+            'piper' => 'lv_LV-aivars-medium', # Noncommercial
 	},
 	'enabled' => 1,
     },
@@ -871,7 +871,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vpt-br',
 	    'gtts' => '-l pt -t br',
-            'piper' => 'pt_BR-faber-medium',
+            'piper' => 'pt_BR-faber-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -895,7 +895,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vru',
 	    'gtts' => '-l ru',
-            'piper' => 'ru_RU-irina-medium',
+            'piper' => 'ru_RU-irina-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -919,7 +919,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vsr',
 	    'gtts' => '-l sr',
-            'piper' => 'sr_RS-serbski_institut-medium',
+            'piper' => 'sr_RS-serbski_institut-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
@@ -943,7 +943,7 @@ sub simbuilds {
 	'engines' => {
 	    'espeak' => '-vtr',
 	    'gtts' => '-l tr',
-            'piper' => 'tr_TR-dfki-medium',
+            'piper' => 'tr_TR-dfki-medium', # Noncommercial
 	},
         'enabled' => 1,
     },
