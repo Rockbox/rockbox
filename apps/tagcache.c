@@ -409,6 +409,14 @@ static long commit_entry_count;
 static long lookup_buffer_depth;
 static struct tempbuf_searchidx **lookup;
 
+/* Hash table over the strings in the commit buffer, so that tempbuf_insert()
+ * finds a duplicate without comparing against every string inserted so far.
+ * Chains run through tempbuf_hash_next[], indexed like the search index. A
+ * mask of 0 means the table didn't fit and the search is linear. */
+static int32_t *tempbuf_hash_heads;
+static int32_t *tempbuf_hash_next;
+static unsigned long tempbuf_hash_mask;
+
 /* Used when building the temporary file. */
 static int cachefd = -1, filenametag_fd;
 static int total_entry_count = 0;
@@ -2459,38 +2467,53 @@ static bool tempbuf_insert(char *str, int id, int idx_id, bool unique)
     int len = strlen(str)+1;
     int i;
     unsigned *crcbuf = (unsigned *)&tempbuf[tempbuf_size-4];
-    unsigned crc32 = 0xffffffff;
-    char chr_lower;
-    for (i = 0; str[i] != '\0' && i < len -1; i++)
-    {
-        chr_lower = tolower(str[i]);
-        crc32 = crc_32(&chr_lower, 1, crc32);
-    }
+    /* FNV-1a over the string folded to lower case, as strcasecmp() compares */
+    unsigned hash = 2166136261u;
+    for (i = 0; i < len - 1; i++)
+        hash = (hash ^ (unsigned char)tolower(str[i])) * 16777619u;
 
     if (unique)
     {
-        /* Check if the crc does not exist -> entry does not exist for sure. */
-        for (i = 0; i < tempbufidx; i++)
+        /* A different hash means a different string. On several matches
+         * take the oldest, as a linear search from the start would. */
+        long found = -1;
+
+        if (tempbuf_hash_mask)
         {
-            if (crcbuf[-i] != crc32)
-                continue;
-
-            if (!strcasecmp(str, index[i].str))
+            for (i = tempbuf_hash_heads[hash & tempbuf_hash_mask]; i >= 0;
+                 i = tempbuf_hash_next[i])
             {
-                if (id < 0 || id >= lookup_buffer_depth)
-                {
-                    logf("lookup buf overf.: %d", id);
-                    return false;
-                }
-
-                lookup[id] = &index[i];
-                return true;
+                if (crcbuf[-i] == hash && !strcasecmp(str, index[i].str))
+                    found = i;
             }
+        }
+        else
+        {
+            for (i = 0; i < tempbufidx; i++)
+            {
+                if (crcbuf[-i] == hash && !strcasecmp(str, index[i].str))
+                {
+                    found = i;
+                    break;
+                }
+            }
+        }
+
+        if (found >= 0)
+        {
+            if (id < 0 || id >= lookup_buffer_depth)
+            {
+                logf("lookup buf overf.: %d", id);
+                return false;
+            }
+
+            lookup[id] = &index[found];
+            return true;
         }
     }
 
-    /* Insert to CRC buffer. */
-    crcbuf[-tempbufidx] = crc32;
+    /* Insert to the hash buffer. */
+    crcbuf[-tempbufidx] = hash;
     tempbuf_left -= 4;
 
     /* Insert it to the buffer. */
@@ -2521,6 +2544,14 @@ static bool tempbuf_insert(char *str, int id, int idx_id, bool unique)
     index[tempbufidx].str = &tempbuf[tempbuf_pos];
     memcpy(index[tempbufidx].str, str, len);
     tempbuf_pos += len;
+
+    if (tempbuf_hash_mask)
+    {
+        unsigned long bucket = hash & tempbuf_hash_mask;
+        tempbuf_hash_next[tempbufidx] = tempbuf_hash_heads[bucket];
+        tempbuf_hash_heads[bucket] = tempbufidx;
+    }
+
     tempbufidx++;
 
     return true;
@@ -2979,6 +3010,28 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     lookup = (struct tempbuf_searchidx **)&tempbuf[tempbuf_pos];
     tempbuf_pos += lookup_buffer_depth * sizeof(void **);
     memset(lookup, 0, lookup_buffer_depth * sizeof(void **));
+
+    /* Hash table for finding duplicates of unique tags, if it fits beside
+     * the tag data: a bucket for every two entries, a link for each. */
+    tempbuf_hash_mask = 0;
+    if (TAGCACHE_IS_UNIQUE(index_type))
+    {
+        unsigned long buckets = 64;
+        while (buckets * 2 < (unsigned long)commit_entry_count)
+            buckets <<= 1;
+
+        long bytes = (buckets + commit_entry_count) * sizeof(int32_t);
+        if (tempbuf_pos + bytes + 8
+            + TAGFILE_ENTRY_AVG_LENGTH * commit_entry_count
+            <= (long)tempbuf_size)
+        {
+            tempbuf_hash_heads = (int32_t *)&tempbuf[tempbuf_pos];
+            tempbuf_hash_next = tempbuf_hash_heads + buckets;
+            memset(tempbuf_hash_heads, 0xff, buckets * sizeof(int32_t));
+            tempbuf_pos += bytes;
+            tempbuf_hash_mask = buckets - 1;
+        }
+    }
 
     /* And calculate the remaining data space used mainly for storing
      * tag data (strings). */
