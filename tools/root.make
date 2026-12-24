@@ -262,7 +262,7 @@ clean::
 		firmware tools comsim sim lang lib manual \
 		*.pdf *.a credits.raw rockbox.ipod bitmaps \
 		pluginbitmaps UI256.bmp rockbox-full.zip html txt \
-		*.d \
+		*.d *.enc *.lang *.vid \
 		rockbox-manual*.zip sysfont.h rockbox-info.txt voicefontids \
 		*.wav *.mp3 *.voice *.talk $(CLEANOBJS) \
 		$(LINKRAM) $(LINKROM) rockbox.elf rockbox.map rockbox.bin \
