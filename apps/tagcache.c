@@ -3442,15 +3442,24 @@ static bool commit(void)
         return false;
     }
 
-    if (tch.entry_count == 0)
-        logf("nothing to commit");
-
     /* Fully initialize existing headers (if any) before going further. */
-    check_all_headers();
+    bool headers_ok = check_all_headers();
 
 #ifdef HAVE_EEPROM_SETTINGS
     remove_db_file(TAGCACHE_STATEFILE);
 #endif
+
+    if (tch.entry_count == 0 && headers_ok)
+    {
+        /* Nothing new and the database is complete and clean: its indices
+         * are already up to date (deletions are written in place), so don't
+         * rebuild and rewrite every index file. */
+        logf("nothing to commit");
+        close(tmpfd);
+        remove_db_file(TAGCACHE_FILE_TEMP);
+        tagcache_commit_finalize();
+        return true;
+    }
 
     /* At first be sure to unload the ramcache! */
 #ifdef HAVE_TC_RAMCACHE
