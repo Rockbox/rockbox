@@ -122,6 +122,10 @@ struct fat_direntry;
 int dircache_readdir_internal(struct filestr_base *stream,
                               struct file_base_info *infop,
                               struct fat_direntry *fatent);
+int dircache_find_internal(struct filestr_base *stream,
+                           struct file_base_info *infop,
+                           struct fat_direntry *fatent,
+                           const char *name, size_t namelen, bool decode);
 void dircache_rewinddir_internal(struct file_base_info *info);
 #endif /* DIRCACHE_NATIVE */
 

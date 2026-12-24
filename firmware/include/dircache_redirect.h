@@ -310,6 +310,23 @@ static inline int readdir_internal(struct filestr_base *stream,
 #endif
 }
 
+/* find 'name' in the directory open on 'stream' without a scan if the
+   cache can tell; < 0 if it can't, else as readdir_internal() would end */
+static inline int find_internal(struct filestr_base *stream,
+                                struct file_base_info *infop,
+                                struct fat_direntry *fatent,
+                                const char *name, size_t namelen, bool decode)
+{
+#ifdef HAVE_DIRCACHE
+    return dircache_find_internal(stream, infop, fatent, name, namelen,
+                                  decode);
+#else
+    (void)stream; (void)infop; (void)fatent; (void)name; (void)namelen;
+    (void)decode;
+    return -1;
+#endif
+}
+
 static inline void rewinddir_internal(struct file_base_info *infop)
 {
 #ifdef HAVE_DIRCACHE

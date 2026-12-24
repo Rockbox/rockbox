@@ -24,6 +24,7 @@
 #include "string-extra.h"
 #include <stdbool.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include "debug.h"
 #include "system.h"
 #include "logf.h"
@@ -1640,6 +1641,125 @@ read_eod:
     fat_empty_fat_direntry(fatent);
     infop->fatfile.e.entries = 0;
     return 0;    
+}
+
+/**
+ * look for the entry named 'name' (of 'namelen' bytes) in the directory open on
+ * 'stream', comparing case-insensitively as strcasecmp() does, after decoding
+ * short names from the OEM codepage if 'decode' is set; this is a fast
+ * equivalent of calling dircache_readdir_internal() until the name matches,
+ * and leaves 'infop' and 'fatent' as that would
+ *
+ * returns: > 0 - found (the value dircache_readdir_internal() returned for it)
+ *            0 - not in the directory
+ *          < 0 - the cache can't tell: scan with dircache_readdir_internal()
+ */
+int dircache_find_internal(struct filestr_base *stream,
+                           struct file_base_info *infop,
+                           struct fat_direntry *fatent,
+                           const char *name, size_t namelen, bool decode)
+{
+    /* call with writer exclusion */
+    struct file_base_info *dirinfop = stream->infop;
+    struct dircache_volume *dcvolp = DCVOL(dirinfop);
+
+    if (!dirinfop->dcfile.serialnum)
+        return -1; /* parent isn't cached */
+
+    int diridx = dirinfop->dcfile.idx;
+    unsigned int frontier = diridx < 0 ?
+        dcvolp->frontier : get_entry(diridx)->frontier;
+
+    if (frontier != FRONTIER_SETTLED && !(stream->flags & FF_CACHEONLY))
+        return -1; /* incompletely cached: must read through */
+
+    if (infop->dcfile.idx != 0)
+        return -1; /* not at the start of the directory */
+
+    int idx = diridx <= 0 ? dcvolp->root_down : get_entry(diridx)->down;
+    struct dircache_entry *ce = get_entry(idx), *last = NULL;
+    int lastidx = 0;
+
+    for (; ce; last = ce, lastidx = idx, idx = ce->next, ce = get_entry(idx))
+    {
+        const unsigned char *cename;
+        size_t celen;
+
+        if (LIKELY(!ce->tinyname))
+        {
+            celen = CE_NAMESIZE(ce->namelen);
+            cename = get_name(ce->name);
+        }
+        else
+        {
+            cename = ce->namebuf;
+            celen = 0;
+            while (celen < MAX_TINYNAME && cename[celen])
+                celen++;
+        }
+
+        if (ce->direntries == 1 && decode)
+        {
+            /* a short name is decoded from the OEM codepage before it is
+               compared, which can change its length unless it's ASCII */
+            size_t i;
+            for (i = 0; i < celen && cename[i] < 0x80; i++);
+            if (i < celen)
+            {
+                entry_name_copy(fatent->name, ce);
+                iso_decode_d_name(fatent->name);
+                if (strcasecmp(name, fatent->name))
+                    continue;
+                goto found;
+            }
+        }
+
+        if (celen != namelen)
+            continue;
+
+        size_t i;
+        for (i = 0; i < celen; i++)
+        {
+            if (tolower(cename[i]) != tolower((unsigned char)name[i]))
+                break;
+        }
+
+        if (i < celen)
+            continue;
+
+    found:
+        /* fill in what dircache_readdir_internal() does for an entry */
+        entry_name_copy(fatent->name, ce);
+        fatent->shortname[0]     = '\0';
+        fatent->attr             = ce->attr;
+        fatent->filesize         = (ce->attr & ATTR_DIRECTORY) ? 0 : ce->filesize;
+        fatent->firstcluster     = ce->firstcluster;
+        infop->fatfile.e.entry   = ce->direntry;
+        infop->fatfile.e.entries = ce->direntries;
+        infop->dcfile.idx        = idx;
+        infop->dcfile.serialnum  = ce->serialnum;
+
+        if (ce->direntries == 1)
+        {
+            if (decode)
+                iso_decode_d_name(fatent->name);
+            return 2;
+        }
+
+        return 1;
+    }
+
+    /* not found: leave things as a scan to the end would */
+    if (last)
+    {
+        infop->fatfile.e.entry = last->direntry;
+        infop->dcfile.idx      = lastidx;
+    }
+
+    infop->dcfile.serialnum  = 0;
+    fat_empty_fat_direntry(fatent);
+    infop->fatfile.e.entries = 0;
+    return 0;
 }
 
 /**
