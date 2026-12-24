@@ -155,17 +155,96 @@ ssize_t ogg_file_read(struct ogg_file* file, void* buffer, size_t buffer_size)
 }
 
 
+/* The comment packet is read through a small buffer: reading it a byte at a
+ * time through the file API costs over a thousand instructions a byte. The
+ * buffer is filled only from the current Ogg page, so the bytes not yet taken
+ * from it are the ones just before the file position. */
+struct vorbis_reader
+{
+    struct ogg_file *file;
+    int pos;
+    int len;
+    unsigned char buf[256];
+};
+
+static bool vr_fill(struct vorbis_reader *r)
+{
+    /* At the end of a page read one byte, so that ogg_file_read() moves on
+       to the next page first. */
+    size_t want = r->file->packet_remaining > 0 ?
+                  MIN(sizeof(r->buf), (size_t) r->file->packet_remaining) : 1;
+    ssize_t n = ogg_file_read(r->file, r->buf, want);
+
+    r->pos = 0;
+    r->len = n > 0 ? n : 0;
+    return n > 0;
+}
+
+/* The next byte, or -1 at the end of the packet or on a read error. */
+static int vr_getc(struct vorbis_reader *r)
+{
+    if (r->pos >= r->len && !vr_fill(r))
+    {
+        return -1;
+    }
+
+    return r->buf[r->pos++];
+}
+
+/* Skip size bytes, as ogg_file_read(file, NULL, size) would. Returns < 0 if
+ * a read error occurred. */
+static int vr_skip(struct vorbis_reader *r, int32_t size)
+{
+    if (size < 0)
+    {
+        /* as a huge size_t: everything to the end of the packet */
+        r->pos = r->len;
+        return ogg_file_read(r->file, NULL, (size_t) size) < 0 ? -1 : 0;
+    }
+
+    int32_t n = MIN(size, r->len - r->pos);
+    r->pos += n;
+    size -= n;
+
+    if (size > 0 && ogg_file_read(r->file, NULL, size) < 0)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+/* The file position of the next byte. */
+static off_t vr_tell(struct vorbis_reader *r)
+{
+    return lseek(r->file->fd, 0, SEEK_CUR) - (r->len - r->pos);
+}
+
+/* The bytes left of the packet on the current page. */
+static long vr_remaining(struct vorbis_reader *r)
+{
+    return r->file->packet_remaining + (r->len - r->pos);
+}
+
 /* Read an int32 from file. Returns false if a read error occurred.
  */
-static bool file_read_int32(struct ogg_file* file, int32_t* value)
+static bool file_read_int32(struct vorbis_reader* r, int32_t* value)
 {
-    char buf[sizeof(int32_t)];
+    unsigned char buf[sizeof(int32_t)];
+    unsigned int i;
 
-    if (ogg_file_read(file, buf, sizeof(buf)) < (ssize_t) sizeof(buf))
+    for (i = 0; i < sizeof(buf); i++)
     {
-        return false;
+        int c = vr_getc(r);
+
+        if (c < 0)
+        {
+            return false;
+        }
+
+        buf[i] = c;
     }
-    
+
     *value = get_long_le(buf);
     return true;
 }
@@ -180,16 +259,17 @@ static bool file_read_int32(struct ogg_file* file, int32_t* value)
  * Unfortunately this is a slightly modified copy of read_string() in
  * metadata_common.c...
  */
-static long file_read_string(struct ogg_file* file, char* buffer,
+static long file_read_string(struct vorbis_reader* r, char* buffer,
     long buffer_size, int eos, long size)
 {
     long read_bytes = 0;
     
     while (size > 0)
     {
-        char c;
+        int ch = vr_getc(r);
+        char c = ch;
 
-        if (ogg_file_read(file, &c, 1) != 1)
+        if (ch < 0)
         {
             read_bytes = -1;
             break;
@@ -211,7 +291,7 @@ static long file_read_string(struct ogg_file* file, char* buffer,
         else if (eos == -1)
         {
             /* No point in reading any more, skip remaining data */
-            if (ogg_file_read(file, NULL, size) < 0)
+            if (vr_skip(r, size) < 0)
             {
                 read_bytes = -1;
             }
@@ -365,6 +445,7 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
     long tag_remaining)
 {
     struct ogg_file file;
+    struct vorbis_reader r;
     char *buf = id3->id3v2buf;
     int32_t comment_count;
     int32_t len;
@@ -376,33 +457,36 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
     {
         return 0;
     }
+
+    r.file = &file;
+    r.pos = r.len = 0;
     
     /* Skip vendor string */
 
-    if (!file_read_int32(&file, &len) || (ogg_file_read(&file, NULL, len) < 0))
+    if (!file_read_int32(&r, &len) || (vr_skip(&r, len) < 0))
     {
         return 0;
     }
 
-    if (!file_read_int32(&file, &comment_count))
+    if (!file_read_int32(&r, &comment_count))
     {
         return 0;
     }
     
     comment_size += 4 + len + 4;
 
-    for (i = 0; i < comment_count && file.packet_remaining > 0; i++)
+    for (i = 0; i < comment_count && vr_remaining(&r) > 0; i++)
     {
         char name[TAG_NAME_LENGTH];
         int32_t read_len;
 
-        if (!file_read_int32(&file, &len))
+        if (!file_read_int32(&r, &len))
         {
             return 0;
         }
         
         comment_size += 4 + len;
-        read_len = file_read_string(&file, name, sizeof(name), '=', len);
+        read_len = file_read_string(&r, name, sizeof(name), '=', len);
         
         if (read_len < 0)
         {
@@ -411,9 +495,9 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
 
         len -= read_len;
 #ifdef HAVE_ALBUMART
-        int before_block_pos = lseek(fd, 0, SEEK_CUR);
+        int before_block_pos = vr_tell(&r);
 #endif
-        read_len = file_read_string(&file, id3->path, sizeof(id3->path), -1, len);
+        read_len = file_read_string(&r, id3->path, sizeof(id3->path), -1, len);
 
         if (read_len < 0)
         {
@@ -425,7 +509,7 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
         if (!id3->has_embedded_albumart /* only use the first PICTURE */
             && !strcasecmp(name, "METADATA_BLOCK_PICTURE"))
         {
-            int after_block_pos = lseek(fd, 0, SEEK_CUR);
+            int after_block_pos = vr_tell(&r);
 
             char* buf = id3->path;
             size_t outlen = base64_decode(buf, MIN(read_len, (int32_t) sizeof(id3->path) - 1), buf);
@@ -454,7 +538,7 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
         if (!strcasecmp(name, "CUESHEET"))
         {
             id3->has_embedded_cuesheet = true;
-            id3->embedded_cuesheet.pos = lseek(file.fd, 0, SEEK_CUR) - read_len;
+            id3->embedded_cuesheet.pos = vr_tell(&r) - read_len;
             id3->embedded_cuesheet.size = len;
             id3->embedded_cuesheet.encoding = CHAR_ENC_UTF_8;
             continue;
@@ -466,7 +550,9 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
         buf_remaining -= len;
     }
 
-    /* Skip to the end of the block (needed by FLAC) */
+    /* Skip to the end of the block (needed by FLAC); what is left in the
+       buffer is already read from the file */
+    r.pos = r.len;
     if (file.packet_remaining)
     {
         if (ogg_file_read(&file, NULL, file.packet_remaining) < 0)
