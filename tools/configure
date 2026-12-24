@@ -1283,7 +1283,7 @@ voiceconfig () {
         DEFAULT_TTS_OPTS=$GTTS_OPTS
         DEFAULT_CHOICE="g"
     fi
-    if python3 -m piper_tts -V > /dev/null ; then
+    if python3 -m piper_tts -V > /dev/null 2>&1 ; then
         PIPER="(p)iper "
         PIPER_OPTS=""
         DEFAULT_TTS="piper"
