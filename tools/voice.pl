@@ -208,6 +208,11 @@ sub init_tts {
 	$ret{"needstart"} = 1;
     } elsif ($tts_engine eq 'piper') {
 	$ret{"needstart"} = 1;
+	if (defined($ENV{'PIPER_HTTP_PORT'})) {
+	    $ret{"port"} = $ENV{'PIPER_HTTP_PORT'};
+	} else {
+	    $ret{"port"} = 40400;
+	}
     } elsif ($tts_engine eq 'sapi') {
 	$ret{"needstart"} = 1;
     } elsif ($tts_engine eq 'gtts') {
@@ -245,7 +250,7 @@ sub start_tts {
     } elsif ($$tts_object{"name"} eq 'piper') {
 	my $piper_ver = `python3 -m piper_tts -V 2>/dev/null` || "piper unknown";
 	$piper_ver =~ s/piper (.*)/$1/;
-	die ("Requires Piper >= 1.9.0\n") if ($piper_ver eq "unknown");
+	die ("Requires Piper >= 1.9.0)\n") if ($piper_ver eq "unknown");
 
 	die("Need PIPER_MODEL_DIR\n") if (!defined($ENV{'PIPER_MODEL_DIR'}));
 	if (defined($piper_lang_map{$language}) && $tts_engine_opts !~ /-m /) {
@@ -262,7 +267,7 @@ sub start_tts {
 	    system($cmd) && die("Unable to download voice");
 	}
 	$tts_engine_opts = " --data-dir $ENV{PIPER_MODEL_DIR} $tts_engine_opts";
-	my $cmd = "python3 -m piper_tts.http_server --host 127.0.0.1 --port 40404 $tts_engine_opts";
+	my $cmd = "python3 -m piper_tts.http_server --host 127.0.0.1 --port $$tts_object{port} $tts_engine_opts";
 	print(">> $cmd\n") if $verbose;
 
         my $pid = open3(*CMD_IN, *CMD_OUT, *CMD_ERR, $cmd);
@@ -379,7 +384,7 @@ sub voicestring {
         close(CMD_ERR);
     }
     elsif ($name eq 'piper') {
-	$cmd = "curl -s -X POST -H \"Content-Type: application/json\" -d \"{ \\\"text\\\": \\\"$string\\\" }\" -o \"$output\" http://127.0.0.1:40404/synthesize";  # XXX piper 1.2->1.4.x used / instead of /synthesize
+	$cmd = "curl -s -X POST -H \"Content-Type: application/json\" -d \"{ \\\"text\\\": \\\"$string\\\" }\" -o \"$output\" http://127.0.0.1:$$tts_object{port}/synthesize";  # XXX piper 1.2->1.4.x used / instead of /synthesize
 
         print(">> $cmd\n") if $verbose;
 	system($cmd) && die ("voice generation failed: $?");
