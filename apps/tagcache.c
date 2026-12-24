@@ -878,6 +878,105 @@ static long find_entry_ram(const char *filename)
 }
 #endif /* defined (HAVE_TC_RAMCACHE) && defined (HAVE_DIRCACHE) */
 
+/* CRCs of the filenames in the database, sorted. The scan looks up every
+ * file it finds, and a file that isn't in the database used to cost a read
+ * of the whole filename tag file. The table is made the first time that
+ * happens; a file whose CRC is not in it is new. */
+static uint32_t *filename_crcs;
+static long filename_crcs_count;
+static bool filename_crcs_tried;
+#ifndef __PCTOOL__
+static int filename_crcs_handle;
+#endif
+
+static int cmp_uint32(const void *p1, const void *p2)
+{
+    uint32_t a = *(const uint32_t *)p1, b = *(const uint32_t *)p2;
+    return a < b ? -1 : a > b;
+}
+
+static void free_filename_crcs(void)
+{
+#ifdef __PCTOOL__
+    free(filename_crcs);
+#else
+    if (filename_crcs_handle > 0)
+        filename_crcs_handle = core_free(filename_crcs_handle);
+#endif
+    filename_crcs = NULL;
+    filename_crcs_count = 0;
+    filename_crcs_tried = false;
+}
+
+static void load_filename_crcs(void)
+{
+    struct tagcache_header tch;
+    struct tagfile_entry tfe;
+    long i;
+
+    filename_crcs_tried = true;
+
+    int fd = open_tag_fd(&tch, tag_filename, false);
+    if (fd < 0)
+        return;
+
+    size_t size = MAX(tch.entry_count, 1) * sizeof(uint32_t);
+#ifdef __PCTOOL__
+    filename_crcs = malloc(size);
+#else
+    filename_crcs_handle = core_alloc_ex(size, &buflib_ops_locked);
+    if (filename_crcs_handle > 0)
+        filename_crcs = core_get_data(filename_crcs_handle);
+#endif
+    if (!filename_crcs)
+    {
+        close(fd);
+        return;
+    }
+
+    for (i = 0; i < tch.entry_count; i++)
+    {
+        int rc = read_tagfile_entry_and_tag(fd, &tfe, build_idx_buf,
+                                            build_idx_bufsz);
+        if (rc == e_SUCCESS_LEN_ZERO)
+            continue;
+        if (rc != e_SUCCESS)
+            break;
+        filename_crcs[filename_crcs_count++] =
+            crc_32(build_idx_buf, strlen(build_idx_buf), 0xffffffff);
+    }
+    close(fd);
+
+    if (i < tch.entry_count)
+    {
+        logf("filename crcs: read error");
+        free_filename_crcs();
+        filename_crcs_tried = true;
+        return;
+    }
+
+    qsort(filename_crcs, filename_crcs_count, sizeof(uint32_t), cmp_uint32);
+}
+
+/* false: the file is certainly not in the database */
+static bool filename_maybe_in_db(const char *filename)
+{
+    if (!filename_crcs)
+        return true;
+
+    uint32_t crc = crc_32(filename, strlen(filename), 0xffffffff);
+    long lo = 0, hi = filename_crcs_count;
+    while (lo < hi)
+    {
+        long mid = lo + (hi - lo) / 2;
+        if (filename_crcs[mid] < crc)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < filename_crcs_count && filename_crcs[lo] == crc;
+}
+
 static long find_entry_disk(const char *filename_raw, bool localfd)
 {
     struct tagfile_entry tfe;
@@ -903,6 +1002,9 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
     if (realpath(filename, pathbuf) == pathbuf)
         filename = pathbuf;
 #endif /* APPLICATION */
+
+    if (!localfd && !filename_maybe_in_db(filename))
+        return -4;
 
     if (tc_stat.ready_state < TC_READYSTATE_BUILDING)
         return -2;
@@ -978,6 +1080,11 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
             logf("seek again");
             goto check_again;
         }
+
+        /* The whole file was read for a new file: make the filename CRCs,
+         * so that the next new file costs no read. */
+        if (!localfd && !filename_crcs_tried)
+            load_filename_crcs();
 
         idx = -4;
     }
@@ -5336,6 +5443,7 @@ commit:
         close(filenametag_fd);
         filenametag_fd = -1;
     }
+    free_filename_crcs();
 
     if (!ret)
     {
