@@ -2984,6 +2984,65 @@ void fat_seek_to_stream(struct fat_filestr *filestr,
     filestr->eof         = filestr_seek_to->eof;
 }
 
+/* follow the cluster chain 'count' links on from 'cluster'
+ *
+ * returns: > 0 the cluster reached
+ *            0 if the chain ends first
+ *          < 0 on an I/O error */
+static long follow_cluster_chain(struct bpb *fat_bpb, long cluster,
+                                 long count)
+{
+#ifdef HAVE_FAT16SUPPORT
+    if (fat_bpb->is_fat16)
+    {
+        for (; count > 0 && cluster > 0; count--)
+            cluster = get_next_cluster(fat_bpb, cluster);
+
+        return cluster;
+    }
+#endif /* HAVE_FAT16SUPPORT */
+
+    /* as get_next_cluster32() does for each link, but a cluster's link is
+       read straight from the FAT sector already at hand while the chain
+       stays in it, as it does for a file that isn't fragmented */
+    const unsigned long perfatsec = CLUSTERS_PER_FAT_SECTOR;
+
+    while (count > 0)
+    {
+        unsigned long sector = (unsigned long)cluster / perfatsec;
+
+        dc_lock_cache();
+
+        uint32_t *sec = cache_sector(fat_bpb, sector + fat_bpb->fatrgnstart);
+        if (!sec)
+        {
+            dc_unlock_cache();
+            DEBUGF("%s: Could not cache sector %lu\n", __func__, sector);
+            return -1;
+        }
+
+        do
+        {
+            long next = letoh32(sec[(unsigned long)cluster % perfatsec])
+                            & 0x0fffffff;
+
+            /* is this last cluster in chain? */
+            if (next == 0 || next >= FAT_EOF_MARK)
+            {
+                dc_unlock_cache();
+                return 0;
+            }
+
+            cluster = next;
+        }
+        while (--count > 0 && (unsigned long)cluster / perfatsec == sector);
+
+        dc_unlock_cache();
+    }
+
+    return cluster;
+}
+
 int fat_seek(struct fat_filestr *filestr, unsigned long seeksector)
 {
     const struct fat_file * const file = filestr->fatfilep;
@@ -3028,14 +3087,15 @@ int fat_seek(struct fat_filestr *filestr, unsigned long seeksector)
             numclusters -= filestr->clusternum;
         }
 
-        for (long i = 0; i < numclusters; i++)
+        if (numclusters > 0)
         {
-            cluster = get_next_cluster(fat_bpb, cluster);
+            cluster = follow_cluster_chain(fat_bpb, cluster, numclusters);
 
-            if (!cluster)
+            if (cluster <= 0)
             {
                 DEBUGF("Seeking beyond the end of the file! "
-                       "(sector %lu, cluster %ld)\n", seeksector, i);
+                       "(sector %lu, %ld clusters on)\n", seeksector,
+                       numclusters);
                 FAT_ERROR(FAT_SEEK_EOF);
             }
         }
