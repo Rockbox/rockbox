@@ -428,6 +428,7 @@ static volatile int write_lock;
 static volatile int read_lock;
 
 static bool delete_entry(long idx_id);
+static bool flush_deleted_tags(void);
 
 static inline void str_setlen(char *buf, size_t len)
 {
@@ -4166,14 +4167,146 @@ bool tagcache_create_changelog(struct tagcache_search *tcs)
     return true;
 }
 
+/* Tags of deleted entries that may no longer be used by any entry. Finding
+ * out takes a pass over the whole master index, so it is done for a batch of
+ * deletions at once by flush_deleted_tags(), rather than once for each. */
+#define DELETED_TAGS_BATCH 64 /* at most 64: a bit each in flush_deleted_tags() */
+static int32_t deleted_tag_seeks[TAG_COUNT][DELETED_TAGS_BATCH];
+static int deleted_tags_count;
+
+static int cmp_int32(const void *p1, const void *p2)
+{
+    int32_t a = *(const int32_t *)p1, b = *(const int32_t *)p2;
+    return a < b ? -1 : a > b;
+}
+
+/* Blank the strings of the batch's deleted entries that no entry still uses,
+ * by writing '\0' over their first byte. */
+static bool flush_deleted_tags(void)
+{
+    struct master_header myhdr;
+    struct index_entry idxbuf[16];
+    uint64_t in_use[TAG_COUNT]; /* a bit for each distinct seek */
+    uint64_t all_used[TAG_COUNT];
+    int distinct[TAG_COUNT];
+    int n = deleted_tags_count;
+    int masterfd, fd, tag, i, j, count;
+    int unused = 0;
+    bool ret = true;
+
+    if (n == 0)
+        return true;
+    deleted_tags_count = 0;
+
+    /* Sort each tag's seeks and drop repeats: deleted entries often share
+     * strings, such as an album or <Untagged>. */
+    for (tag = 0; tag < TAG_COUNT; tag++)
+    {
+        int32_t *seeks = deleted_tag_seeks[tag];
+        int m = 0;
+
+        if (TAGCACHE_IS_NUMERIC(tag))
+            continue;
+
+        qsort(seeks, n, sizeof(int32_t), cmp_int32);
+        for (i = 0; i < n; i++)
+        {
+            if (m == 0 || seeks[i] != seeks[m - 1])
+                seeks[m++] = seeks[i];
+        }
+        distinct[tag] = m;
+        in_use[tag] = 0;
+        all_used[tag] = (m == 64) ? ~0ULL : (1ULL << m) - 1;
+        unused += m;
+    }
+
+    if ( (masterfd = open_master_fd(&myhdr, false)) < 0)
+        return false;
+
+    /* Find which strings an entry still uses, until all of them are. */
+    for (i = 0; i < myhdr.tch.entry_count && unused > 0; i += count)
+    {
+        count = MIN(myhdr.tch.entry_count - i, (int)ARRAYLEN(idxbuf));
+
+        if (read_index_entries(masterfd, idxbuf, count) !=
+            (ssize_t)sizeof(struct index_entry) * count)
+        {
+            logf("flush_deleted_tags(): read error");
+            close(masterfd);
+            return false;
+        }
+
+        for (j = 0; j < count; j++)
+        {
+            if (idxbuf[j].flag & FLAG_DELETED)
+                continue;
+
+            for (tag = 0; tag < TAG_COUNT; tag++)
+            {
+                if (TAGCACHE_IS_NUMERIC(tag) || in_use[tag] == all_used[tag])
+                    continue;
+
+                int32_t *seeks = deleted_tag_seeks[tag];
+                int32_t seek = idxbuf[j].tag_seek[tag];
+                int lo = 0, hi = distinct[tag];
+                while (lo < hi)
+                {
+                    int mid = (lo + hi) / 2;
+                    if (seeks[mid] < seek)
+                        lo = mid + 1;
+                    else
+                        hi = mid;
+                }
+
+                if (lo < distinct[tag] && seeks[lo] == seek
+                    && !(in_use[tag] & (1ULL << lo)))
+                {
+                    in_use[tag] |= 1ULL << lo;
+                    unused--;
+                }
+            }
+        }
+        do_timed_yield();
+    }
+    close(masterfd);
+
+    /* Blank the rest. */
+    for (tag = 0; tag < TAG_COUNT && unused > 0; tag++)
+    {
+        struct tagcache_header tch;
+        int32_t *seeks = deleted_tag_seeks[tag];
+
+        if (TAGCACHE_IS_NUMERIC(tag) || in_use[tag] == all_used[tag])
+            continue;
+
+        if ((fd = open_tag_fd(&tch, tag, true)) < 0)
+        {
+            ret = false;
+            continue;
+        }
+
+        for (i = 0; i < distinct[tag]; i++)
+        {
+            if (in_use[tag] & (1ULL << i))
+                continue;
+
+            /* Write first data byte in tag as \0 */
+            lseek(fd, seeks[i] + sizeof(struct tagfile_entry), SEEK_SET);
+            write(fd, "", 1);
+        }
+        close(fd);
+    }
+
+    return ret;
+}
+
 static bool delete_entry(long idx_id)
 {
     int fd = -1;
     int masterfd = -1;
-    int tag, i;
-    struct index_entry idx, myidx;
+    int tag;
+    struct index_entry myidx;
     struct master_header myhdr;
-    int in_use[TAG_COUNT];
 
     logf("delete_entry(): %ld", idx_id);
 
@@ -4201,43 +4334,15 @@ static bool delete_entry(long idx_id)
         goto cleanup;
     }
 
-    /* Now check which tags are no longer in use (if any) */
-    for (tag = 0; tag < TAG_COUNT; tag++)
-        in_use[tag] = 0;
-
-    lseek(masterfd, sizeof(struct master_header), SEEK_SET);
-    for (i = 0; i < myhdr.tch.entry_count; i++)
-    {
-        struct index_entry *idxp;
-
-        if (read_index_entries(masterfd, &idx, 1) != sizeof(struct index_entry))
-        {
-            logf("delete_entry(): read error #2");
-            goto cleanup;
-        }
-        idxp = &idx;
-
-        if (idxp->flag & FLAG_DELETED)
-            continue;
-
-        for (tag = 0; tag < TAG_COUNT; tag++)
-        {
-            if (TAGCACHE_IS_NUMERIC(tag))
-                continue;
-
-            if (idxp->tag_seek[tag] == myidx.tag_seek[tag])
-                in_use[tag]++;
-        }
-    }
-
-    /* Now delete all tags no longer in use. */
+    /* Batch up the tags, to blank the ones no longer in use later. */
     for (tag = 0; tag < TAG_COUNT; tag++)
     {
         struct tagcache_header tch;
-        int oldseek = myidx.tag_seek[tag];
 
         if (TAGCACHE_IS_NUMERIC(tag))
             continue;
+
+        deleted_tag_seeks[tag][deleted_tags_count] = myidx.tag_seek[tag];
 
         /**
          * Replace tag seek with a hash value of the field string data.
@@ -4247,10 +4352,9 @@ static bool delete_entry(long idx_id)
         struct tagfile_entry tfe;
 
         /* Open the index file, which contains the tag names. */
-        if ((fd = open_tag_fd(&tch, tag, true)) < 0)
+        if ((fd = open_tag_fd(&tch, tag, false)) < 0)
             goto cleanup;
 
-        /* Skip the header block */
         lseek(fd, myidx.tag_seek[tag], SEEK_SET);
 
         switch (read_tagfile_entry_and_tag(fd, &tfe,
@@ -4272,45 +4376,13 @@ static bool delete_entry(long idx_id)
                 goto cleanup;
         }
 
+        close(fd);
+        fd = -1;
+
         /* Set tag_seek to a CRC tombstone. Note that FLAG_DELETED will need
             * to be checked anywhere tag_seek is used! */
         myidx.tag_seek[tag] = crc_32(build_idx_buf,
                                         strlen(build_idx_buf), 0xffffffff);
-
-        if (in_use[tag])
-        {
-            logf("in use: %d/%d", tag, in_use[tag]);
-            if (fd >= 0)
-            {
-                close(fd);
-                fd = -1;
-            }
-            continue;
-        }
-
-        /* Open the index file, which contains the tag names. */
-        if (fd < 0)
-        {
-            if ((fd = open_tag_fd(&tch, tag, true)) < 0)
-                goto cleanup;
-        }
-
-        /* Skip the header block */
-        lseek(fd, oldseek + sizeof(struct tagfile_entry), SEEK_SET);
-
-        /* Debug, print 10 first characters of the tag
-        read(fd, buf, 10);
-        buf[10]='\0';
-        logf("TAG:%s", buf);
-        lseek(fd, -10, SEEK_CUR);
-        */
-
-        /* Write first data byte in tag as \0 */
-        write(fd, "", 1);
-
-        /* Now tag data has been removed */
-        close(fd);
-        fd = -1;
     }
 
     /* Write index entry back into master index. */
@@ -4323,6 +4395,9 @@ static bool delete_entry(long idx_id)
     }
 
     close(masterfd);
+
+    if (++deleted_tags_count == DELETED_TAGS_BATCH)
+        return flush_deleted_tags();
 
     return true;
 
@@ -4856,6 +4931,8 @@ static bool check_deleted_file_refs(void)
 wend_finished:
 
     close(fd);
+    if (!flush_deleted_tags())
+        ret = false;
     logf("done");
 
     return ret;
@@ -5243,6 +5320,9 @@ void do_tagcache_build(const char *path[])
     free_search_roots(&roots_ll[0]);
 
 commit:
+    /* Entries of changed files were deleted while scanning. */
+    flush_deleted_tags();
+
     /* Write the header. */
     header.magic = TAGCACHE_MAGIC;
     header.datasize = data_size;
