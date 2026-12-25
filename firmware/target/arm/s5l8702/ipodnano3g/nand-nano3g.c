@@ -113,6 +113,7 @@ static const struct nand_chip_info nand_chip_table[] =
     { 0xA555D5AD, 4,  8, 8192, 128, 2048, 7744, true  },
     /* Micronas */
     { 0xB614D5EC, 2,  8, 4096, 128, 4096, 3872, true  },
+    { 0xB614D5EC, 4,  1, 4096, 128, 4096, 3872, true  },
     /* Toshiba */
     { 0xBA94D598, 2, 12, 4096, 128, 4096, 3872, true  },
     /* Intel */
@@ -132,7 +133,6 @@ static const struct nand_chip_info nand_chip_table[] =
     { 0xB614D5AD, 4,  1, 4096, 128, 4096, 3872, false },
     /* Micronas */
     { 0x2555D5EC, 4,  9, 8192, 128, 2048, 7744, false },
-    { 0xB614D5EC, 4,  1, 4096, 128, 4096, 3872, false },
     /* Toshiba */
     { 0xA585D598, 2, 13, 8320, 128, 2048, 7744, false },
     { 0xA585D598, 4, 13, 8320, 128, 2048, 7744, false },
