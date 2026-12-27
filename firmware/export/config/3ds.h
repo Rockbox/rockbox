@@ -122,7 +122,7 @@
 #define DEFAULT_BRIGHTNESS_SETTING  28
 #define CONFIG_BACKLIGHT_FADING     BACKLIGHT_FADING_SW_SETTING
 
-#define CONFIG_LCD LCD_COWOND2
+#define CONFIG_LCD LCD_DEVKIT
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY

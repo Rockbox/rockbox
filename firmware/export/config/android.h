@@ -86,7 +86,7 @@
 #define CPU_FREQ 48000000
 */
 
-#define CONFIG_LCD LCD_COWOND2
+#define CONFIG_LCD LCD_ANDROID
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY

@@ -124,7 +124,7 @@
 /* define this if the hardware can be powered off while charging */
 #define HAVE_POWEROFF_WHILE_CHARGING
 
-#define CONFIG_LCD LCD_COWOND2
+#define CONFIG_LCD LCD_SDL
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY
