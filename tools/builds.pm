@@ -490,7 +490,11 @@ $releasenotes="/wiki/ReleaseNotes400";
         status => 3,
     },
     'hibyr1' => {
-        name => 'Hiby R1',
+        name => 'Hiby R1 (Hosted)',
+        status => 1,
+    },
+    'hibyr1native' => {
+        name => 'Hiby R1 (native)',
         status => 2,
     },
     'hibyr3proii' => {
@@ -500,10 +504,6 @@ $releasenotes="/wiki/ReleaseNotes400";
     'hidizsap80max' => {
         name => 'Hidizs AP80 Pro Max',
         status => 2,
-    },
-    'hibyr1native' => {
-        name => 'Hiby R1 (native)',
-        status => 1,
     },
 );
 
