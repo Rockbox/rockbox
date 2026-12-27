@@ -391,6 +391,11 @@ bool string_to_cfg(const char *name, char* value, bool *theme_changed)
         /* An unparsed value leaves the setting alone, and temp unset. */
         if (!cfg_string_to_int(setting, &temp, value))
             return false;
+
+        if ((setting->flags & F_CB_ONLY_IF_CHANGED == F_CB_ONLY_IF_CHANGED) &&
+            !!temp == *(bool*)setting->setting)
+            break;
+
         *(bool*)setting->setting = !!temp;
         logf("Val: %s\r\n", value);
         if (setting->bool_setting->option_callback)
