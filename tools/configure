@@ -1789,25 +1789,19 @@ cat <<EOF
  227) NW-A20 series        239) Rocker (native)  245) Eros Q / K (hosted)
  228) NWZ-A860 series      240) Rocker (hosted)  247) Eros Q / K (native)
  229) NWZ-S750 series
- 303) PSP (WIP)            ==iBasso==
-                           250) DX50
+ 303) PSP (WIP)            ==iBasso==            ==Echo project==
+                           250) DX50             270) Echo R1 (WIP)
  ==FiiO==                  251) DX90
- 246) M3K
-
- ==QEMU==
- 305) RBVP MIPS
- 306) RBVP ARM
- 307) RBVP ColdFire
-                           ==xDuoo==
- ==Shanling==              241) X3               ==HiBy==
- 260) Q1                   242) X3II             300) R3 Pro II
-                           243) X20              301) R1
- ==Echo project==                                304) R1 baremetal (WIP)
- 270) Echo R1 (WIP)        ==Surfans==           ==Hidizs==
-                           280) F28 (WIP)        302) AP80 Pro Max (WIP)
-
-                           ==Nintendo==
-                           290) 3DS (WIP)
+ 246) M3K                                        ==HiBy==
+                           ==xDuoo==             300) R3 Pro II
+ ==QEMU==                  241) X3               301) R1 (hosted)
+ 305) RBVP MIPS            242) X3II             304) R1 (native)
+ 306) RBVP ARM             243) X20
+ 307) RBVP ColdFire                              ==Hidizs==
+                           ==Surfans==           302) AP80 Pro Max (WIP)
+ ==Shanling==              280) F28 (WIP)
+ 260) Q1                                         ==Nintendo==
+                                                 290) 3DS (WIP)
 EOF
 
   buildfor=`input`;
@@ -4425,7 +4419,6 @@ fi
     t_soc="ingenic"
     t_model="hibyr1"
     ;;
-
 
    *)
     echo "Please select a supported target platform!"
