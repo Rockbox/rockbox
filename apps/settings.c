@@ -392,7 +392,7 @@ bool string_to_cfg(const char *name, char* value, bool *theme_changed)
         if (!cfg_string_to_int(setting, &temp, value))
             return false;
 
-        if ((setting->flags & F_CB_ONLY_IF_CHANGED == F_CB_ONLY_IF_CHANGED) &&
+        if (((setting->flags & F_CB_ONLY_IF_CHANGED) == F_CB_ONLY_IF_CHANGED) &&
             !!temp == *(bool*)setting->setting)
             break;
 
