@@ -533,6 +533,16 @@ sub usablebuilds {
     return @list;
 }
 
+sub unusablebuilds {
+    my @list;
+
+    for my $b (sort byname keys %builds) {
+        push @list, $b if ($builds{$b}{status} >= 1);
+    }
+
+    return @list;
+}
+
 sub manualbuilds {
     my @list;
 
