@@ -40,6 +40,7 @@ enum {
     RA_INSTALL = 0,
     RA_BACKUP,
     RA_RESTORE,
+    RA_FLASHINFO,
     RA_EXIT,
     RA_COUNT,
 };
@@ -48,12 +49,13 @@ static const char* const recovery_items[RA_COUNT] = {
     "Install bootloader",
     "Backup bootloader",
     "Restore bootloader",
+    "Dump Flash Info",
     "Exit",
 };
 
 static void run_action(int which)
 {
-    int rc;
+    int rc=0;
 
     wait_btn_release();
     if(!card_available())
@@ -77,6 +79,9 @@ static void run_action(int which)
         if(!card_available())
             return;
         rc = restore_bootloader(BOOTBACKUP_FILE);
+        break;
+    case RA_FLASHINFO:
+        dump_flash_info();
         break;
     default:
         return;

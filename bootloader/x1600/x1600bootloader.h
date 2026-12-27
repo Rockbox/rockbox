@@ -59,6 +59,7 @@ void wait_btn_release(void);
 int  wait_btn_press(void);
 bool confirm(const char* what, const char* consequence);
 bool card_available(void);
+void dump_flash_info(void);
 
 int  load_rockbox(const char* filename, size_t* sizep);
 
