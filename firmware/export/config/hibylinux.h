@@ -45,7 +45,7 @@
 #define PLUGIN_BUFFER_SIZE 0x80000  /* 512 KiB */
 #endif
 
-#define CONFIG_LCD LCD_INGENIC_LINUX
+#define CONFIG_LCD LCD_LINUXFB
 
 #ifndef LCD_DEPTH
 #define LCD_DEPTH  32

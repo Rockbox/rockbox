@@ -267,7 +267,7 @@
 #define CURRENT_MEASURE     8 /* Target can report battery charge and/or
                                * discharge current */
 /* CONFIG_LCD */
-#define LCD_LINUXFB   0 /* anything using a linux fbdev */
+
 #define LCD_SSD1815   1 /* as used by Sansa M200 and others */
 #define LCD_SDL       2 /* anything using SDL */
 #define LCD_S1D15E06  3 /* as used by iRiver H100 series */
@@ -285,6 +285,7 @@
 #define LCD_H10_20GB 13 /* as used by iriver H10 20Gb */
 #define LCD_H10_5GB  14 /* as used by iriver H10 5Gb */
 #define LCD_ANDROID  15 /* Android framebuffer relay */
+#define LCD_LINUXFB  16 /* anything using a linux fbdev */
 #define LCD_C200     17 /* as used by Sandisk Sansa c200 */
 #define LCD_MROBE500 18 /* as used by Olympus M:Robe 500i */
 #define LCD_MROBE100 19 /* as used by Olympus M:Robe 100 */
