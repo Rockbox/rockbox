@@ -353,6 +353,7 @@ static const uint32_t erosqnative_lcd_of_compat_cmd[] = {
     LCD_INSTR_SLEEP,    MS_TO_TICKS(120),
     /* Display On */
     LCD_INSTR_CMD,      0x29,
+    LCD_INSTR_SLEEP,    MS_TO_TICKS(20),
     LCD_INSTR_END,
 };
 #endif
@@ -373,6 +374,7 @@ static const uint32_t erosqnative_lcd_cmd_wake[] = {
     LCD_INSTR_SLEEP,    MS_TO_TICKS(5),
     /* Display ON */
     LCD_INSTR_CMD,      0x29,
+    LCD_INSTR_SLEEP,    MS_TO_TICKS(20),
     LCD_INSTR_END,
 };
 
