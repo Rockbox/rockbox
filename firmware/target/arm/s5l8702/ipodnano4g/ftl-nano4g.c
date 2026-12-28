@@ -3052,28 +3052,6 @@ int ftl_sync(void)
     return ret;
 }
 
-#ifndef BOOTLOADER
-/* Store the context with the open logs recorded, without folding them, as
- * Apple's FTL_Flush(0) does, so that a reset after a quiet spell finds a
- * clean volume rather than one to rebuild. Nothing is written when nothing
- * has been since the last commit. */
-int ftl_commit_idle(void)
-{
-    int ret = 0;
-
-    if (!ftl_mounted || !ftl_writable)
-        return -1;
-    mutex_lock(&ftl_mtx);
-    if (!ftl_cxt.cleanflag && ftl_commit())
-    {
-        ftl_writable = false;
-        ret = -4;
-    }
-    mutex_unlock(&ftl_mtx);
-    return ret;
-}
-#endif
-
 int ftl_read(uint32_t sector, uint32_t count, void *buffer)
 {
     uint8_t *buf = buffer;
@@ -3528,6 +3506,12 @@ int ftl_init(void)
         logf("ftl: %s failed (%d)", restored ? "restore" : "load", rc);
         return -20 + rc;
     }
+    /* A clean load leaves the context on flash the last thing written,
+     * whatever its clean word says, so that the first write marks it no
+     * longer valid (0x4f) and a reset before the next commit rebuilds
+     * instead of mounting the old map */
+    if (!restored)
+        ftl_cxt.cleanflag = 1;
     ftl_read_dbg.writecheck = ftl_open_write_state(!restored);
     ftl_read_dbg.restored = restored;
     ftl_read_dbg.nlogs = ftl_nlogs;
