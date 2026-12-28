@@ -59,7 +59,7 @@ int get_recovery_button(int timeout)
 
     /* USB remounts before broadcasting disconnect. Rescan here as well in
      * case disconnect beat our ACK and hotplug events were suppressed. */
-    disk_mount_all();
+    mounted = disk_mount_all();
     return SYS_USB_DISCONNECTED;
 }
 
@@ -106,8 +106,8 @@ bool confirm(const char* what, const char* consequence)
 /* Check for a card before starting a file operation. */
 bool card_available(void)
 {
-    if(storage_present(IF_MD(0)))
-        return true;
+    if(storage_present(IF_MD(0)) && mounted)
+       return true;
 
     init_lcd();
     do {
@@ -116,7 +116,8 @@ bool card_available(void)
         lcd_putsf(0, 0, "No SD card detected.");
         lcd_putsf(0, 2, "Recovery reads and writes");
         lcd_putsf(0, 3, "files on the card.");
-        lcd_putsf(0, 5, "%s to continue", BL_QUIT_NAME);
+        lcd_putsf(0, 4, "Insert card and select remount.");
+        lcd_putsf(0, 6, "%s to continue", BL_QUIT_NAME);
         lcd_update();
     } while(wait_btn_press() != BL_QUIT);
     return false;

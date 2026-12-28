@@ -37,6 +37,8 @@
 #include "i2c-ingenic.h"
 #include "rbpaths.h"
 
+int mounted = 0;
+
 void main(void)
 {
     system_init();
@@ -68,11 +70,12 @@ void main(void)
     }
     filesystem_init();
     usb_init();
-    usb_start_monitoring();
+    if (!get_boot_flag(BOOT_FLAG_USB_BOOT))
+        usb_start_monitoring();
 
     /* An unmounted card is handled by the recovery menu. */
 
-    disk_mount_all();
+    mounted = disk_mount_all();
 
     int btn = read_btn();
     btn &= ~BUTTON_POWER;   /* ignore power, it is held during a cold start */
@@ -87,7 +90,7 @@ void main(void)
      * BL_RECOVERY is BUTTON_NEXT, which is also the BootROM's USB boot strap.
      * They do not collide: holding NEXT with USB attached never reaches this
      * code, because the BootROM claims the boot first. */
-    if(btn == BL_RECOVERY || get_boot_flag(BOOT_FLAG_USB_BOOT)) {
+    if(btn == BL_RECOVERY || get_boot_flag(BOOT_FLAG_USB_BOOT) || !mounted) {
         clr_boot_flag(BOOT_FLAG_USB_BOOT);   /* one-shot; do not stick */
         recovery_menu();    /* returns when the user picks Exit */
     }

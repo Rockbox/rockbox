@@ -338,6 +338,7 @@ const char* installer_strerror(int rc)
     case IERR_NAND_READ:        return "NAND read error";
     case IERR_NAND_WRITE:       return "NAND write error";
     case IERR_CORRUPTED_BACKUP: return "Backup is corrupt";
+    case IERR_NOT_MOUNTED:      return "No filesystem";
     default:                    return "Unknown error!?";
     }
 }

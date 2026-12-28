@@ -63,6 +63,8 @@ void dump_flash_info(void);
 
 int  load_rockbox(const char* filename, size_t* sizep);
 
+extern int mounted; /* nonzero if the SD card is present and mounted */
+
 /* Optional host-preloaded image at 32 MiB, with its header one page below.
  * Read through KSEG1 because the host writes directly to memory. */
 #define BL_PRELOAD_HDR    0xa1fff000u
