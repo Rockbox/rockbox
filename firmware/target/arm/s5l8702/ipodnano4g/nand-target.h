@@ -105,7 +105,13 @@ struct nand_read
 
 int nand_read_pages(struct nand_read *r, unsigned int n);
 
+/* nand_erase_block() and nand_write_pages(): the chip reported the
+ * operation failed, or the run failed (the chips have been reset). -1
+ * when the chips did not answer that reset, or the request was refused. */
 #define NAND_OP_FAILED      (-2)
+#define NAND_OP_FAULT       (-3)
+/* Reset the sequencer and every chip and check their IDs; 0 if all answer */
+int nand_reset_and_verify(void);
 int nand_erase_block(uint32_t bank, uint32_t block);
 int nand_write_page(uint32_t bank, uint32_t page, const void *databuf,
                     const uint32_t *meta);

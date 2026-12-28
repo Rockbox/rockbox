@@ -347,10 +347,29 @@ static bool ftl_copy_set_lost(const uint8_t *buf, bool lost)
     return true;
 }
 
+/* One page as VSVFL_Read reads it: after a failed run or an uncorrectable
+ * result the chips are reset and the page is read once more. A page that
+ * was uncorrectable the first time is reported for a refresh; one whose
+ * first read only failed to run is not. */
+static int ftl_vfl_read_page(uint32_t bank, uint32_t page, void *buf,
+                             uint32_t *meta)
+{
+    int first = nand_read_page(bank, page, buf, meta), rc;
+
+    if (first >= 0 && first != NAND_ECC_FAILED)
+        return first;
+    nand_reset_and_verify();
+    rc = nand_read_page(bank, page, buf, meta);
+    if (first == NAND_ECC_FAILED
+        && (rc == NAND_ECC_CLEAN || rc == NAND_ECC_CORRECTED))
+        return NAND_ECC_REFRESH;
+    return rc;
+}
+
 /* Read a page into ftl_buffer and ftl_meta. Returns its spare type, or -1 */
 static int ftl_raw_read(uint32_t bank, uint32_t page)
 {
-    int rc = nand_read_page(bank, page, ftl_buffer, ftl_meta);
+    int rc = ftl_vfl_read_page(bank, page, ftl_buffer, ftl_meta);
     if (rc < 0 || rc == NAND_ECC_FAILED)
         return -1;
     return meta_type(ftl_meta);
@@ -536,9 +555,11 @@ static bool type_is_ctrl(int type)
  * page must be a context. Returns 1 if it is - the context then describes
  * the medium exactly, open logs included - 0 if not, in which case the
  * medium has changed since that commit and ftl_restore() must rebuild it,
- * or a negative number if no context exists at all. Either way ftl_cxt
- * holds the newest context page found, so a commit of ours preserves the
- * fields we do not understand. */
+ * or a negative number if the control blocks hold no FTL page at all.
+ * ftl_cxt holds the newest context page found, so a commit of ours
+ * preserves the fields we do not understand. When no context page can be
+ * read, _FTLRestore still rebuilds the FTL, which needs none: ftl_cxt then
+ * starts from the fields _FTLRestore resets. */
 static int ftl_load_cxt(void)
 {
     const struct ftl_vfl_cxt *newest = &ftl_vfl_cxt[0];
@@ -586,7 +607,18 @@ static int ftl_load_cxt(void)
         cxtv = used[newblk] - 1;
     }
     if (ctrl == 3 || ftl_read_vpage(ftl_ctrl[ctrl], cxtv) != SPARE_FTL_CXT)
-        return -2;
+    {
+        if (newblk == 3)
+            return -2;
+        memset(&ftl_cxt, 0, sizeof(ftl_cxt));
+        memset(ftl_cxt.ecpages, 0xff, sizeof(ftl_cxt.ecpages));
+        memset(ftl_cxt.rcpages, 0xff, sizeof(ftl_cxt.rcpages));
+        memset(ftl_cxt.refresh, 0xff, sizeof(ftl_cxt.refresh));
+        ftl_cxt.statspage = 0xffffffff;
+        ftl_cxt.statsflag = 0xffffffff;
+        ftl_ctrl_good = newblk;
+        return 0;
+    }
     memcpy(&ftl_cxt, ftl_buffer, sizeof(ftl_cxt));
     ftl_cxt.usn = ftl_meta[0];
     ftl_ctrl_idx = ctrl;
@@ -1108,6 +1140,23 @@ static void ftl_set_page_counts(void)
                     / pagebytes;
 }
 
+/* The erase and read counters of a clean commit; -1 if a page of either
+ * cannot be read. Tables too large to hold are left to
+ * ftl_open_write_state(), which keeps such a mount read-only. */
+static int ftl_load_counters(void)
+{
+    ftl_set_page_counts();
+    if (ftl_necpages * pagebytes > FTL_SIDE_BYTES
+        || nsuperblocks > FTL_SIDE_ENTRIES)
+        return 0;
+    if (ftl_read_side(ftl_cxt.ecpages, ftl_necpages, SPARE_FTL_ERASECTR,
+                      ftl_erasectr, nsuperblocks)
+        || ftl_read_side(ftl_cxt.rcpages, ftl_nrcpages, SPARE_FTL_READCOUNT,
+                         ftl_readcount, nsuperblocks))
+        return -1;
+    return 0;
+}
+
 static uint32_t ftl_sb_used[FTL_SIDE_ENTRIES / 32 + 1];
 
 /* Mark a superblock in use. False if it is out of range or already is. */
@@ -1164,10 +1213,11 @@ static bool ftl_pool_consistent(void)
 }
 
 /* Load the rest of what a commit has to reproduce: the erase and read
- * counters and the stats page, and check that the context and the medium
- * agree. Returns 0 when writes may be enabled, or which check failed; a
- * failure is not fatal - the FTL stays mounted read-only. */
-static int ftl_open_write_state(void)
+ * counters (unless a clean load has read them) and the stats page, and
+ * check that the context and the medium agree. Returns 0 when writes may
+ * be enabled, or which check failed; a failure is not fatal - the FTL
+ * stays mounted read-only. */
+static int ftl_open_write_state(bool counters_loaded)
 {
     uint32_t vpn;
 
@@ -1202,15 +1252,18 @@ static int ftl_open_write_state(void)
         || nsuperblocks > FTL_SIDE_ENTRIES)
         return 2;
 
-    /* Lost counter tables read as zero, as _FTLRestore leaves them */
-    if (ftl_read_side(ftl_cxt.ecpages, ftl_necpages, SPARE_FTL_ERASECTR,
-                      ftl_erasectr, nsuperblocks))
+    /* After a restore, lost counter tables read as zero, as _FTLRestore
+     * leaves them */
+    if (!counters_loaded
+        && ftl_read_side(ftl_cxt.ecpages, ftl_necpages, SPARE_FTL_ERASECTR,
+                         ftl_erasectr, nsuperblocks))
     {
         logf("ftl: erase counters lost");
         memset(ftl_erasectr, 0, sizeof(ftl_erasectr));
     }
-    if (ftl_read_side(ftl_cxt.rcpages, ftl_nrcpages, SPARE_FTL_READCOUNT,
-                      ftl_readcount, nsuperblocks))
+    if (!counters_loaded
+        && ftl_read_side(ftl_cxt.rcpages, ftl_nrcpages, SPARE_FTL_READCOUNT,
+                         ftl_readcount, nsuperblocks))
     {
         logf("ftl: read counters lost");
         memset(ftl_readcount, 0, sizeof(ftl_readcount));
@@ -1247,10 +1300,12 @@ static int ftl_open_write_state(void)
  *    on the replacement, three times in all.
  *  - every change is stored as a new VFL context of that chip enable.
  * A replacement takes the next free slot of the pool from the block's own
- * way, then from the other ways, least used first. Only a failure the chip
- * reports (NAND_OP_FAILED) is treated as a bad block; anything else from
- * the driver, an empty pool or a context that will not store ends writing
- * for this session (ftl_write_failed()). */
+ * way, then from the other ways, least used first. A failure the chip
+ * reports (NAND_OP_FAILED) or a failed run (NAND_OP_FAULT) of an erase is
+ * treated as a bad block, as VSVFL_Erase's loop does; a program run that
+ * failed marks nothing and the pages are written elsewhere. Anything else
+ * from the driver, an empty pool or a context that will not store ends
+ * writing for this session (ftl_write_failed()). */
 
 static void ftl_vfl_update_checksum(struct ftl_vfl_cxt *cxt)
 {
@@ -1465,7 +1520,8 @@ static int ftl_vfl_erase(uint32_t vb, uint32_t vblock)
         rc = nand_erase_block(bank, ftl_vfl_phys_block(vb, vblock));
         if (!rc)
             return 0;
-        if (rc != NAND_OP_FAILED)
+        /* VSVFL_Erase's loop replaces the block after a failed run too */
+        if (rc != NAND_OP_FAILED && rc != NAND_OP_FAULT)
             break;
         cxt->erasefail++;
         if (!ftl_vfl_replace(bank, way, block) || ftl_vfl_store_cxt(bank))
@@ -1632,6 +1688,10 @@ static int ftl_run_write(void)
     {
         if (rc == NAND_OP_FAILED && !ftl_vfl_mark_write_fail(bank, ftl_run_sb))
             return -1;
+        /* A failed run names no chip that refused a page: nothing is
+         * marked, as VSVFL_MarkWriteFailBlock skips an unknown chip */
+        if (rc == NAND_OP_FAULT)
+            return -1;
         for (plane = 0; plane + 1 < geo->planes; plane++)
             if (planes & (1 << plane))
                 break;
@@ -1790,7 +1850,7 @@ static int ftl_read_current(uint32_t lpn, uint8_t *dst)
         return 0;
     }
     ftl_vpage_phys(sb, v, &bank, &page);
-    rc = nand_read_page(bank, page, dst, meta);
+    rc = ftl_vfl_read_page(bank, page, dst, meta);
     if (rc < 0)
         return -1;
     ftl_count_reads(sb, 1);
@@ -1840,7 +1900,7 @@ static int ftl_read_prepared(uint32_t first, uint32_t n,
         {
             if (!failed)
                 ftl_read_dbg.ecc_fail++;
-            r->ecc = nand_read_page(r->bank, r->page, r->buf, meta);
+            r->ecc = ftl_vfl_read_page(r->bank, r->page, r->buf, meta);
             if (r->ecc == NAND_ECC_FAILED || r->ecc == NAND_ECC_REFRESH)
                 ftl_refresh_add(lpns[i] / sbpages, ftl_read_sb[i]);
             if (r->ecc < 0 || r->ecc == NAND_ECC_FAILED)
@@ -2325,7 +2385,10 @@ static void ftl_log_append(struct ftl_log *log, uint32_t idx,
         ftl_queued_current = log->pagescurrent;
         ftl_queued_sequential = log->issequential;
     }
-    if (v == sbpages - 1 && ftl_queued_sequential)
+    /* The last page of a data block: offset sbpages - 1 at its own place in
+     * a log that is sequential so far, as FTL_Write types it. A rewrite of
+     * an earlier offset that lands there stays a log page. */
+    if (v == sbpages - 1 && idx == sbpages - 1 && ftl_queued_sequential)
         type = SPARE_DATA_LAST;
     ftl_run_add(log->sb, v, data, lpn, ftl_data_usn(v), type);
     ftl_queued_idx[ftl_queued_n++] = idx;
@@ -3451,12 +3514,21 @@ int ftl_init(void)
     }
     restored = !rc;
     rc = restored ? ftl_restore() : ftl_load_clean();
+    /* As _LoadFTLCxt: a clean commit whose tables, counters included,
+     * cannot all be read does not describe the medium, and FTL_Open
+     * rebuilds it with _FTLRestore */
+    if (!restored && (rc || ftl_load_counters()))
+    {
+        logf("ftl: clean load failed (%d), restoring", rc);
+        restored = true;
+        rc = ftl_restore();
+    }
     if (rc)
     {
         logf("ftl: %s failed (%d)", restored ? "restore" : "load", rc);
         return -20 + rc;
     }
-    ftl_read_dbg.writecheck = ftl_open_write_state();
+    ftl_read_dbg.writecheck = ftl_open_write_state(!restored);
     ftl_read_dbg.restored = restored;
     ftl_read_dbg.nlogs = ftl_nlogs;
     ftl_read_dbg.nholes = ftl_nholes;

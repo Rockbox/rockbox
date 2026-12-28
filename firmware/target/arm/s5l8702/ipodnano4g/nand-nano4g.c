@@ -660,6 +660,41 @@ static int nand_fmiss_run(const void *program, size_t len)
     return 0;
 }
 
+/* As the original firmware's m2fmssResetAndVerifyIds, which each of its
+ * reads, programs and erases runs after a run that failed: reset the
+ * sequencer and the controller, then every chip, and check that each still
+ * answers with its ID */
+int nand_reset_and_verify(void)
+{
+    uint32_t bank, id;
+    int rc = nand_fmiss_reset();
+
+    for (bank = 0; bank < nand_banks; bank++)
+        if (nand_reset(bank) || nand_identify(&id) || id != nand_id)
+            rc = -1;
+    nand_fmiss_cleanup();
+    logf("nand: chips reset after a failed run (%d)", rc);
+    return rc;
+}
+
+/* A failed run after which a chip did not answer the reset with its ID */
+#define NAND_FMISS_CHIPS_LOST   (-11)
+
+/* The end of every run: one that timed out, faulted or found the sequencer
+ * stuck resets everything; otherwise the controller is left idle. Returns
+ * rc, or NAND_FMISS_CHIPS_LOST when the chips fail the check after the
+ * reset: the original firmware stops there, so the failure must not be
+ * taken for a bad block. */
+static int nand_fmiss_end(int rc)
+{
+    if (!rc || rc == -10)
+    {
+        nand_fmiss_cleanup();
+        return rc;
+    }
+    return nand_reset_and_verify() ? NAND_FMISS_CHIPS_LOST : rc;
+}
+
 static bool nand_fmiss_target_ok(uint32_t bank, uint32_t block)
 {
     return nand_ready && nand_chip && bank < nand_banks
@@ -686,8 +721,7 @@ static int nand_fmiss_erase(uint32_t bank, uint32_t block)
         rc = -4;
     else if (!rc && (r6 & FMISS_R6_FAILED))
         rc = -10;
-    if (rc >= -1 || rc == -4 || rc == -10)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     return rc;
 }
 
@@ -760,8 +794,7 @@ static int nand_fmiss_program_run(const struct nand_write *w, unsigned int n,
         rc = -4;
     else if (!rc && (r6 & FMISS_R6_FAILMASK))
         rc = -10;
-    if (rc >= -1 || rc == -4 || rc == -10)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     if (rc && failbank)
     {
         *failbank = w[0].bank;
@@ -883,8 +916,7 @@ static int nand_read_page_fmt(uint32_t bank, uint32_t page, void *databuf,
     r6 = FMISS_REG(0x0c30);
     if (!rc && (r6 & FMISS_R6_ABORTED))
         rc = -4;
-    if (rc >= -1 || rc == -4)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     nand_touch();
     if (rc)
         return rc;
@@ -957,8 +989,7 @@ int nand_read_boot_page(uint32_t bank, uint32_t page, void *databuf)
     rc = nand_fmiss_run(fmss_prog_boot_read, sizeof(fmss_prog_boot_read));
     if (!rc && (FMISS_REG(0x0c30) & FMISS_R6_ABORTED))
         rc = -4;
-    if (rc >= -1 || rc == -4)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     if (rc)
         return rc;
     discard_dcache_range(buf, FMISS_WRITE_BYTES);
@@ -1037,8 +1068,7 @@ int nand_boot_program_page(uint32_t bank, uint32_t page, const void *data)
         rc = -4;
     else if (!rc && (r6 & FMISS_R6_FAILED))
         rc = -10;
-    if (rc >= -1 || rc == -4 || rc == -10)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     return rc;
 }
 
@@ -1119,8 +1149,7 @@ static int nand_read_batch(struct nand_read *r, unsigned int n)
     r6 = FMISS_REG(0x0c30);
     if (!rc && (r6 & FMISS_R6_ABORTED))
         rc = -4;
-    if (rc >= -1 || rc == -4)
-        nand_fmiss_cleanup();
+    rc = nand_fmiss_end(rc);
     nand_touch();
     if (rc)
         return rc;
@@ -1304,7 +1333,8 @@ int nand_erase_block(uint32_t bank, uint32_t block)
     if (rc)
         logf("nand: erase bank %lu block %lu: %d", (unsigned long)bank,
              (unsigned long)block, rc);
-    return rc == -10 ? NAND_OP_FAILED : rc ? -1 : 0;
+    return rc == -10 ? NAND_OP_FAILED : rc == NAND_FMISS_CHIPS_LOST ? -1
+         : rc ? NAND_OP_FAULT : 0;
 }
 
 /* two_plane is accepted and ignored. Pages go to the chips in list order,
@@ -1345,7 +1375,8 @@ int nand_write_pages(const struct nand_write *w, unsigned int n,
                 i = done;
             logf("nand: program bank %lu page %lu: %d",
                  (unsigned long)failed_bank, (unsigned long)w[i].page, rc);
-            return rc == -10 ? NAND_OP_FAILED : -1;
+            return rc == -10 ? NAND_OP_FAILED
+                 : rc == NAND_FMISS_CHIPS_LOST ? -1 : NAND_OP_FAULT;
         }
         done += count;
     }
