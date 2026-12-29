@@ -495,6 +495,7 @@ $releasenotes="/wiki/ReleaseNotes400";
     },
     'hibyr1native' => {
         name => 'Hiby R1 (native)',
+        manualok => 1, # Remove when promoted to stable
         status => 2,
     },
     'hibyr3proii' => {
