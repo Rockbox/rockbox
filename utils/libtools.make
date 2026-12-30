@@ -35,8 +35,8 @@ APPVERSION ?= $(shell $(TOP)/../tools/version.sh $(TOP)/..)
 GCCFLAGS += -DVERSION=\"$(APPVERSION)\"
 TARGET_DIR ?= $(abspath .)/
 
-CC := gcc
-CXX := g++
+CC ?= gcc
+CXX ?= g++
 # use either CC or CXX to link: this makes sure the compiler knows about its
 # internal dependencies. Use CXX if we have at least one c++ file, since we
 # then need to link the c++ standard library (which CXX does for us).
