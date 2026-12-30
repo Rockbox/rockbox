@@ -37,6 +37,20 @@ extern "C" {
 drc_info *drc_init(real_t cut, real_t boost);
 void drc_decode(drc_info *drc, real_t *spec);
 
+#ifdef SBR_DEC
+/* With SBR the gain is applied to the QMF subbands instead of the spectrum:
+ * SBR sets the level of the bands it generates from the stream, so a gain
+ * applied before it would be lost there. */
+
+/* Store the gains of a new frame for a channel.  To be called for each frame
+ * once the stream has DRC data. */
+void drc_sbr_new_frame(drc_info *drc, sbr_info *sbr, uint8_t ch, uint8_t excluded);
+/* Is there any gain to apply to this channel in this frame? */
+uint8_t drc_sbr_active(const sbr_info *sbr, uint8_t ch);
+/* Apply channel ch's gain to the subbands X, just before the synthesis */
+void drc_sbr_decode(const sbr_info *sbr, uint8_t ch, qmf_t X[MAX_NTSR][64]);
+#endif
+
 
 #ifdef __cplusplus
 }

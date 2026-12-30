@@ -674,6 +674,23 @@ static uint8_t allocate_channel_pair(NeAACDecHandle hDecoder,
     return 0;
 }
 
+static uint8_t drc_excluded(const drc_info *drc, uint8_t channel)
+{
+    return drc->excluded_chns_present && drc->exclude_mask[channel];
+}
+
+/* Will the current element go through SBR? */
+static uint8_t sbr_is_used(NeAACDecHandle hDecoder)
+{
+#ifdef SBR_DEC
+    return ((hDecoder->sbr_present_flag == 1) || (hDecoder->forceUpSampling == 1))
+        && hDecoder->sbr_alloced[hDecoder->fr_ch_ele];
+#else
+    (void)hDecoder;
+    return 0;
+#endif
+}
+
 uint8_t reconstruct_single_channel(NeAACDecHandle hDecoder, ic_stream *ics,
                                    element *sce, int16_t *spec_data)
 {
@@ -766,10 +783,10 @@ uint8_t reconstruct_single_channel(NeAACDecHandle hDecoder, ic_stream *ics,
     tns_decode_frame(ics, &(ics->tns), hDecoder->sf_index, hDecoder->object_type,
         spec_coef1, hDecoder->frameLength);
 
-    /* drc decoding */
-    if (hDecoder->drc->present)
+    /* drc decoding, left to SBR if it is used */
+    if (hDecoder->drc->present && !sbr_is_used(hDecoder))
     {
-        if (!hDecoder->drc->exclude_mask[sce->channel] || !hDecoder->drc->excluded_chns_present)
+        if (!drc_excluded(hDecoder->drc, sce->channel))
             drc_decode(hDecoder->drc, spec_coef1);
     }
 
@@ -829,6 +846,10 @@ uint8_t reconstruct_single_channel(NeAACDecHandle hDecoder, ic_stream *ics,
             hDecoder->sbr[ele]->maxAACLine = 8*sce->ics1.swb_offset[max(sce->ics1.max_sfb-1, 0)];
         else
             hDecoder->sbr[ele]->maxAACLine = sce->ics1.swb_offset[max(sce->ics1.max_sfb-1, 0)];
+
+        if (hDecoder->drc->present)
+            drc_sbr_new_frame(hDecoder->drc, hDecoder->sbr[ele], 0,
+                drc_excluded(hDecoder->drc, sce->channel));
 
         /* check if any of the PS tools is used */
 #if (defined(PS_DEC) || defined(DRM_PS))
@@ -1009,12 +1030,12 @@ uint8_t reconstruct_channel_pair(NeAACDecHandle hDecoder, ic_stream *ics1, ic_st
     tns_decode_frame(ics2, &(ics2->tns), hDecoder->sf_index, hDecoder->object_type,
         spec_coef2, hDecoder->frameLength);
 
-    /* drc decoding */
-    if (hDecoder->drc->present)
+    /* drc decoding, left to SBR if it is used */
+    if (hDecoder->drc->present && !sbr_is_used(hDecoder))
     {
-        if (!hDecoder->drc->exclude_mask[cpe->channel] || !hDecoder->drc->excluded_chns_present)
+        if (!drc_excluded(hDecoder->drc, cpe->channel))
             drc_decode(hDecoder->drc, spec_coef1);
-        if (!hDecoder->drc->exclude_mask[cpe->paired_channel] || !hDecoder->drc->excluded_chns_present)
+        if (!drc_excluded(hDecoder->drc, cpe->paired_channel))
             drc_decode(hDecoder->drc, spec_coef2);
     }
 
@@ -1086,6 +1107,14 @@ uint8_t reconstruct_channel_pair(NeAACDecHandle hDecoder, ic_stream *ics1, ic_st
             hDecoder->sbr[ele]->maxAACLine = 8*cpe->ics1.swb_offset[max(cpe->ics1.max_sfb-1, 0)];
         else
             hDecoder->sbr[ele]->maxAACLine = cpe->ics1.swb_offset[max(cpe->ics1.max_sfb-1, 0)];
+
+        if (hDecoder->drc->present)
+        {
+            drc_sbr_new_frame(hDecoder->drc, hDecoder->sbr[ele], 0,
+                drc_excluded(hDecoder->drc, cpe->channel));
+            drc_sbr_new_frame(hDecoder->drc, hDecoder->sbr[ele], 1,
+                drc_excluded(hDecoder->drc, cpe->paired_channel));
+        }
 
         retval = sbrDecodeCoupleFrame(hDecoder->sbr[ele],
             hDecoder->time_out[ch0], hDecoder->time_out[ch1],

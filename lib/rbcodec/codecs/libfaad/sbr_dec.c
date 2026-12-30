@@ -39,6 +39,7 @@
 #include "sbr_qmf.h"
 #include "sbr_hfgen.h"
 #include "sbr_hfadj.h"
+#include "drc.h"
 
 /* type definitons */
 typedef struct {
@@ -372,14 +373,17 @@ static void sbr_process_channel(sbr_info *sbr, real_t *channel_buf, qmf_t X[MAX_
 
 /* One channel's SBR, from analysis to synthesis.  The full-rate
  * synthesis reads the subbands from sbr->Xsbr itself; otherwise they are
- * copied to X first. */
+ * copied to X first.  DRC needs the copy, as the next frame's HF generation
+ * uses the last slots of sbr->Xsbr again, without the gain. */
 static void sbr_process_and_synthesise(sbr_info *sbr, real_t *channel_buf,
                                        qmf_t X[MAX_NTSR][64], uint8_t ch,
                                        uint8_t dont_process,
                                        const uint8_t downSampledSBR)
 {
+    uint8_t drc = drc_sbr_active(sbr, ch);
+
 #ifndef SBR_LOW_POWER
-    if (!downSampledSBR)
+    if (!downSampledSBR && !drc)
     {
         uint8_t nb[MAX_NTSR];
 
@@ -392,6 +396,9 @@ static void sbr_process_and_synthesise(sbr_info *sbr, real_t *channel_buf,
 #endif
     sbr_process_channel(sbr, channel_buf, X, NULL, ch, dont_process,
                         downSampledSBR);
+    if (drc)
+        drc_sbr_decode(sbr, ch, X);
+
     if (downSampledSBR)
         sbr_qmf_synthesis_32(sbr, &sbr->qmfs[ch], X, channel_buf);
     else
@@ -588,6 +595,13 @@ uint8_t sbrDecodeSingleFramePS(sbr_info *sbr, real_t *left_channel, real_t *righ
 #ifdef DRM_PS
     }
 #endif
+
+    /* both outputs come from the one core channel and have its gain */
+    if (drc_sbr_active(sbr, 0))
+    {
+        drc_sbr_decode(sbr, 0, p_XLR->X_L);
+        drc_sbr_decode(sbr, 0, p_XLR->X_R);
+    }
 
     /* subband synthesis */
     if (downSampledSBR)

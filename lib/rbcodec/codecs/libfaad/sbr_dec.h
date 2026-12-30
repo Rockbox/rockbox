@@ -180,6 +180,10 @@ typedef struct
 #endif
 #endif
 
+    /* DRC gain of each QMF band of the core's range, in 1/24 octave, for the
+     * current frame and the two before it */
+    int16_t drc_gain[2][3][32];
+
     uint8_t numTimeSlotsRate;
     uint8_t numTimeSlots;
     uint8_t tHFGen;

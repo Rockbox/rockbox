@@ -107,6 +107,15 @@ static real_t drc_pow2_table[] =
 };
 #endif
 
+/* DRC gain factor in steps of 1/24 octave (0.25 dB).  The sign applies to the
+ * dynamic range control only, not to the level. */
+static int32_t drc_band_gain(const drc_info *drc, uint16_t bd)
+{
+    int32_t gain = drc->dyn_rng_sgn[bd] ? -drc->dyn_rng_ctl[bd] : drc->dyn_rng_ctl[bd];
+
+    return gain - (DRC_REF_LEVEL - drc->prog_ref_level);
+}
+
 void drc_decode(drc_info *drc, real_t *spec)
 {
     uint16_t i, bd, top;
@@ -136,10 +145,8 @@ void drc_decode(drc_info *drc, real_t *spec)
         for (i = bottom; i < top; i++)
             spec[i] *= factor;
 #else
-        /* Decode DRC gain factor, in steps of 1/24 octave (0.25 dB).  The sign
-         * applies to the dynamic range control only, not to the level. */
-        gain = drc->dyn_rng_sgn[bd] ? -drc->dyn_rng_ctl[bd] : drc->dyn_rng_ctl[bd];
-        gain -= DRC_REF_LEVEL - drc->prog_ref_level;
+        /* Decode DRC gain factor */
+        gain = drc_band_gain(drc, bd);
         exp = gain / 24;
         frac = gain % 24;
 
@@ -165,3 +172,105 @@ void drc_decode(drc_info *drc, real_t *spec)
         bottom = top;
     }
 }
+
+#ifdef SBR_DEC
+/* The new frame's gain fades in over one frame, like the overlap of the
+ * core's windows, starting at this slot of the synthesis: 6 slots of buffered
+ * subbands and 4 of delay in the analysis filter. */
+#define DRC_SBR_DELAY 10
+
+void drc_sbr_new_frame(drc_info *drc, sbr_info *sbr, uint8_t ch, uint8_t excluded)
+{
+    int16_t (*gain)[32] = sbr->drc_gain[ch];
+    uint16_t lines = sbr->frame_len / 32; /* spectral lines per QMF band */
+    uint16_t bd, top, k = 0;
+
+    memmove(gain[1], gain[0], 2*sizeof(gain[0]));
+
+    if (excluded)
+    {
+        memset(gain[0], 0, sizeof(gain[0]));
+        return;
+    }
+
+    for (bd = 0; bd < drc->num_bands; bd++)
+    {
+        /* The last band also covers everything above it */
+        if (bd == drc->num_bands - 1)
+            top = 32;
+        else
+            top = min(4 * (drc->band_top[bd] + 1) / lines, 32);
+
+        for (; k < top; k++)
+            gain[0][k] = drc_band_gain(drc, bd);
+    }
+}
+
+uint8_t drc_sbr_active(const sbr_info *sbr, uint8_t ch)
+{
+    uint8_t i, k;
+
+    for (i = 0; i < 3; i++)
+    {
+        for (k = 0; k < 32; k++)
+        {
+            if (sbr->drc_gain[ch][i][k])
+                return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* Gain in 1/24 octave to a factor for MUL_Q2 */
+static real_t drc_factor(int32_t gain)
+{
+#ifndef FIXED_POINT
+    return (real_t)pow(2.0, gain/REAL_CONST(24.0));
+#else
+    int32_t shift = COEF_BITS - Q2_BITS - gain / 24;
+    real_t factor = drc_pow2_table[gain % 24 + 23];
+
+    return (shift >= 0) ? factor >> shift : factor << -shift;
+#endif
+}
+
+void drc_sbr_decode(const sbr_info *sbr, uint8_t ch, qmf_t X[MAX_NTSR][64])
+{
+    const int16_t (*gain)[32] = sbr->drc_gain[ch];
+    uint8_t slots = sbr->numTimeSlotsRate;
+    uint8_t k, l;
+
+    for (k = 0; k < 64; k++)
+    {
+        /* The bands above the core's range follow its highest one */
+        uint8_t b = min(k, 31);
+        real_t prev, factor, step;
+
+        if (!gain[0][b] && !gain[1][b] && !gain[2][b])
+            continue;
+
+        /* End of the fade to the previous frame's gain */
+        prev = drc_factor(gain[1][b]);
+        factor = drc_factor(gain[2][b]);
+        step = (prev - factor) / slots;
+        factor += step * (slots - DRC_SBR_DELAY);
+
+        for (l = 0; l < slots; l++)
+        {
+            if (l == DRC_SBR_DELAY)
+            {
+                /* Start of the fade to this frame's gain */
+                factor = prev;
+                step = (drc_factor(gain[0][b]) - prev) / slots;
+            }
+
+            QMF_RE(X[l][k]) = MUL_Q2(QMF_RE(X[l][k]), factor);
+#ifndef SBR_LOW_POWER
+            QMF_IM(X[l][k]) = MUL_Q2(QMF_IM(X[l][k]), factor);
+#endif
+            factor += step;
+        }
+    }
+}
+#endif
