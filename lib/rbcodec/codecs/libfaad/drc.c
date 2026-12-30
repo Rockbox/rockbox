@@ -48,6 +48,9 @@ drc_info *drc_init(real_t cut, real_t boost)
     drc->dyn_rng_sgn[0] = 1;
     drc->dyn_rng_ctl[0] = 0;
 
+    /* No level adjustment until the stream sends a program reference level */
+    drc->prog_ref_level = DRC_REF_LEVEL;
+
     return drc;
 }
 
@@ -108,7 +111,7 @@ void drc_decode(drc_info *drc, real_t *spec)
 {
     uint16_t i, bd, top;
 #ifdef FIXED_POINT
-    int32_t exp, frac;
+    int32_t gain, exp, frac;
 #else
     real_t factor, exp;
 #endif
@@ -124,24 +127,21 @@ void drc_decode(drc_info *drc, real_t *spec)
 #ifndef FIXED_POINT
         /* Decode DRC gain factor */
         if (drc->dyn_rng_sgn[bd])  /* compress */
-            exp = -drc->ctrl1 * (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level))/REAL_CONST(24.0);
+            exp = ((-drc->ctrl1 * drc->dyn_rng_ctl[bd]) - (DRC_REF_LEVEL - drc->prog_ref_level))/REAL_CONST(24.0);
         else /* boost */
-            exp = drc->ctrl2 * (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level))/REAL_CONST(24.0);
+            exp = ((drc->ctrl2 * drc->dyn_rng_ctl[bd]) - (DRC_REF_LEVEL - drc->prog_ref_level))/REAL_CONST(24.0);
         factor = (real_t)pow(2.0, exp);
 
         /* Apply gain factor */
         for (i = bottom; i < top; i++)
             spec[i] *= factor;
 #else
-        /* Decode DRC gain factor */
-        if (drc->dyn_rng_sgn[bd])  /* compress */
-        {
-            exp = -1 * (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level))/ 24;
-            frac = -1 * (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level)) % 24;
-        } else { /* boost */
-            exp = (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level))/ 24;
-            frac = (drc->dyn_rng_ctl[bd] - (DRC_REF_LEVEL - drc->prog_ref_level)) % 24;
-        }
+        /* Decode DRC gain factor, in steps of 1/24 octave (0.25 dB).  The sign
+         * applies to the dynamic range control only, not to the level. */
+        gain = drc->dyn_rng_sgn[bd] ? -drc->dyn_rng_ctl[bd] : drc->dyn_rng_ctl[bd];
+        gain -= DRC_REF_LEVEL - drc->prog_ref_level;
+        exp = gain / 24;
+        frac = gain % 24;
 
         /* Apply gain factor */
         if (exp < 0)
@@ -150,14 +150,14 @@ void drc_decode(drc_info *drc, real_t *spec)
             {
                 spec[i] >>= -exp;
                 if (frac)
-                    spec[i] = MUL_R(spec[i],drc_pow2_table[frac+23]);
+                    spec[i] = MUL_C(spec[i],drc_pow2_table[frac+23]);
             }
         } else {
             for (i = bottom; i < top; i++)
             {
                 spec[i] <<= exp;
                 if (frac)
-                    spec[i] = MUL_R(spec[i],drc_pow2_table[frac+23]);
+                    spec[i] = MUL_C(spec[i],drc_pow2_table[frac+23]);
             }
         }
 #endif
