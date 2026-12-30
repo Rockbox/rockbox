@@ -183,7 +183,7 @@ void dct32(mad_fixed_t const in[32], unsigned int slot,
 #define costab9   MAD_F(0x73b5ebd1) /* 0.903989293 */
 #define costab10  MAD_F(0x70e2cbc6) /* 0.881921264 */
 #define costab11  MAD_F(0x6dca0d14) /* 0.857728610 */
-#define costab12  MAD_F(0x6a5d98a4) /* 0.831469612 */
+#define costab12  MAD_F(0x6a6d98a4) /* 0.831469612 */
 #define costab13  MAD_F(0x66cf8120) /* 0.803207531 */
 #define costab14  MAD_F(0x62f201ac) /* 0.773010453 */
 #define costab15  MAD_F(0x5ed77c8a) /* 0.740951125 */
