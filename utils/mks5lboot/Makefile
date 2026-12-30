@@ -21,11 +21,9 @@ CPPDEFINES := $(shell echo foo | $(CROSS)$(CC) -dM -E -)
 ifeq ($(findstring __WIN32__,$(CPPDEFINES)),__WIN32__)
 LDOPTS += -lsetupapi
 # optional libusb support (needed for WinUSB and libusbK drivers)
-ifeq ($(findstring MINGW,$(CPPDEFINES)),MINGW)
 ifeq ($(USE_LIBUSBAPI),1)
 CFLAGS += -DUSE_LIBUSBAPI
 LDOPTS += -Wl,-Bstatic -lusb-1.0
-endif
 endif
 else
 ifeq ($(findstring APPLE,$(CPPDEFINES)),APPLE)

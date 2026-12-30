@@ -168,7 +168,7 @@ $(TARGET_DIR)lib$(OUTPUT).a: $(LIBOBJS) $(addprefix $(OBJDIR),$(EXTRALIBOBJS))
 
 clean:
 	$(call rm, $(OBJS) $(OUTPUT) $(TARGET_DIR)lib$(OUTPUT)*.a $(OUTPUT).dmg)
-	$(call rm, $(OUTPUT)-* i386 ppc $(OBJDIR))
+	$(call rm, $(OUTPUT)-* $(OBJDIR))
 
 # extra tools
 BIN2C = $(TOP)/tools/bin2c

@@ -61,9 +61,6 @@ mkspl-x1000: mkspl-x1000.c
 mkspl-x1600: mkspl-x1600.c
 	$(SILENT)$(CC) $(LDFLAGS) $+ -o $@
 
-mkzenboot.exe: mkzenboot.o hmac-sha1.o
-	$(SILENT)$(CC) $(LDFLAGS) -lz $+ C:\MingW\lib\libz.a -o $@
-
 lngdump: lngdump.c
 	$(SILENT)$(CC) $(CFLAGS) $+ -o $@
 
