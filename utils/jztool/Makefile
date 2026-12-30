@@ -11,7 +11,7 @@ OUTPUT = jztool
 ifdef RELEASE
 CFLAGS += -Os -DNDEBUG
 else
-CFLAGS += -O0 -ggdb
+CFLAGS += -Og -ggdb
 endif
 
 LIBSOURCES := src/boot_file.c src/buffer.c src/context.c src/device_info.c \

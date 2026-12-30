@@ -66,8 +66,8 @@ int mtar_open(mtar_t* tar, const char* filename, const char* mode)
 {
     /* Determine access mode */
     int access;
-    char* read = strchr(mode, 'r');
-    char* write = strchr(mode, 'w');
+    const char* read = strchr(mode, 'r');
+    const char* write = strchr(mode, 'w');
     if(read) {
         if(write)
             return MTAR_EAPI;
