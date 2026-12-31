@@ -409,118 +409,6 @@ static void change_dir(int direction)
     action_wait_for_release();
 }
 
-static void prev_track(unsigned long skip_thresh)
-{
-    struct wps_state *state = get_wps_state();
-    if (state->id3->elapsed < skip_thresh)
-    {
-        audio_prev();
-        return;
-    }
-    else
-    {
-        if (state->id3->cuesheet)
-        {
-            curr_cuesheet_skip(state->id3->cuesheet, -1, state->id3->elapsed);
-            return;
-        }
-
-        audio_pre_ff_rewind();
-        audio_ff_rewind(0);
-    }
-}
-
-static void next_track(void)
-{
-    struct wps_state *state = get_wps_state();
-    /* take care of if we're playing a cuesheet */
-    if (state->id3->cuesheet)
-    {
-        if (curr_cuesheet_skip(state->id3->cuesheet, 1, state->id3->elapsed))
-        {
-            /* if the result was false, then we really want
-               to skip to the next track */
-            return;
-        }
-    }
-
-    audio_next();
-}
-
-static void play_hop(int direction)
-{
-    struct wps_state *state = get_wps_state();
-    struct cuesheet *cue = state->id3->cuesheet;
-    long step = global_settings.skip_length*1000;
-    long elapsed = state->id3->elapsed;
-    long remaining = state->id3->length - elapsed;
-
-    /* if cuesheet is active, then we want the current tracks end instead of
-     * the total end */
-    if (cue && (cue->curr_track_idx+1 < cue->track_count))
-    {
-        int next = cue->curr_track_idx+1;
-        struct cue_track_info *t = &cue->tracks[next];
-        remaining = t->offset - elapsed;
-    }
-
-    if (step < 0)
-    {
-        if (direction < 0)
-        {
-            prev_track(DEFAULT_SKIP_THRESH);
-            return;
-        }
-        else if (remaining < DEFAULT_SKIP_THRESH*2)
-        {
-            next_track();
-            return;
-        }
-        else
-            elapsed += (remaining - DEFAULT_SKIP_THRESH*2);
-    }
-    else if (!global_settings.prevent_skip &&
-           (!step ||
-            (direction > 0 && step >= remaining) ||
-            (direction < 0 && elapsed < DEFAULT_SKIP_THRESH)))
-    {   /* Do normal track skipping */
-        if (direction > 0)
-            next_track();
-        else if (direction < 0)
-        {
-            if (step > 0 && global_settings.rewind_across_tracks && elapsed < DEFAULT_SKIP_THRESH && playlist_check(-1))
-            {
-                bool audio_paused = (audio_status() & AUDIO_STATUS_PAUSE)?true:false;
-                if (!audio_paused)
-                    audio_pause();
-                audio_prev();
-                audio_ff_rewind(-step);
-                if (!audio_paused)
-                    audio_resume();
-                return;
-            }
-
-            prev_track(DEFAULT_SKIP_THRESH);
-        }
-        return;
-    }
-    else if (direction == 1 && step >= remaining)
-    {
-        system_sound_play(SOUND_TRACK_NO_MORE);
-        return;
-    }
-    else if (direction == -1 && elapsed < step)
-    {
-        elapsed = 0;
-    }
-    else
-    {
-        elapsed += step * direction;
-    }
-    audio_pre_ff_rewind();
-    audio_ff_rewind(elapsed);
-}
-
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
 /*
  * If the user is unable to see the wps, because the display is deactivated,
@@ -937,36 +825,16 @@ long gui_wps_show(void)
                 /* prev / restart */
             case ACTION_WPS_SKIPPREV:
                 last_left = current_tick;
-
-                /* if we're in A/B repeat mode and the current position
-                   is past the A marker, jump back to the A marker... */
-                if ( ab_repeat_mode_enabled() && ab_after_A_marker(state->id3->elapsed) )
-                {
-                    ab_jump_to_A_marker();
-                    break;
-                }
-                else /* ...otherwise, do it normally */
-                    play_hop(-1);
+                play_hop(-1);
                 break;
 
                 /* next
                    OR if skip length set, hop by predetermined amount. */
             case ACTION_WPS_SKIPNEXT:
                 last_right = current_tick;
-
-                /* if we're in A/B repeat mode and the current position is
-                   before the A marker, jump to the A marker... */
-                if ( ab_repeat_mode_enabled() )
-                {
-                    if ( ab_before_A_marker(state->id3->elapsed) )
-                    {
-                        ab_jump_to_A_marker();
-                        break;
-                    }
-                }
-                else /* ...otherwise, do it normally */
-                    play_hop(1);
+                play_hop(1);
                 break;
+
                 /* next / prev directories */
                 /* and set A-B markers if in a-b mode */
             case ACTION_WPS_ABSETB_NEXTDIR:

@@ -50,7 +50,4 @@ void wps_do_action(enum wps_do_action_type, bool updatewps);
 
 struct wps_state *get_wps_state(void);
 
-/* in milliseconds */
-#define DEFAULT_SKIP_THRESH          3000l
-
 #endif /* _WPS_H_ */

@@ -4162,6 +4162,121 @@ void audio_flush_and_reload_tracks(void)
     audio_queue_post(Q_AUDIO_FLUSH, 0);
 }
 
+static void back_track(struct cuesheet *cue, long elapsed)
+{
+    if (elapsed < DEFAULT_SKIP_THRESH)
+    {
+        audio_prev();
+        return;
+    }
+
+    if (cue)
+    {
+        curr_cuesheet_skip(cue, -1, elapsed);
+        return;
+    }
+
+    audio_pre_ff_rewind();
+    audio_ff_rewind(0);
+}
+
+static void next_track(struct cuesheet *cue, long elapsed)
+{
+    /* Attempt to skip to next track in cuesheet */
+    if (cue && curr_cuesheet_skip(cue, 1, elapsed))
+        return;
+
+    audio_next();
+}
+
+void play_hop(int direction)
+{
+    if (play_status == PLAY_STOPPED)
+        return;
+
+    struct mp3entry *id3 = audio_current_track();
+    struct cuesheet *cue = id3->cuesheet;
+    long step = global_settings.skip_length*1000;
+    long elapsed = id3->elapsed;
+    long remaining = id3->length - elapsed;
+
+    if (ab_repeat_mode_enabled())
+    {
+        /* See if we can jump to an A marker in our direction */
+        if ((direction > 0 && ab_before_A_marker(elapsed)) ||
+            (direction < 0 && ab_after_A_marker(elapsed)))
+        {
+            ab_jump_to_A_marker();
+            return;
+        }
+    }
+
+    /* Update time remaining for the current cuesheet section */
+    if (cue)
+    {
+        int next = cue->curr_track_idx + 1;
+        if (next < cue->track_count)
+        {
+            struct cue_track_info *t = &cue->tracks[next];
+            remaining = t->offset - elapsed;
+        }
+    }
+
+    if (step < 0) /* "skip to outro" is enabled */
+    {
+        if (direction < 0)
+        {
+            back_track(cue, elapsed);
+            return;
+        }
+        /* direction > 0 */
+        if (remaining < DEFAULT_SKIP_THRESH*2)
+        {
+            next_track(cue, elapsed);
+            return;
+        }
+        elapsed += (remaining - DEFAULT_SKIP_THRESH*2);
+    }
+    else if (!global_settings.prevent_skip &&
+             (!step || (direction > 0 && step >= remaining) ||
+                       (direction < 0 && elapsed < DEFAULT_SKIP_THRESH)))
+    {
+        /* normal track skipping */
+        if (direction > 0)
+        {
+            next_track(cue, elapsed);
+            return;
+        }
+        if (!step || !global_settings.rewind_across_tracks ||
+            elapsed >= DEFAULT_SKIP_THRESH || !playlist_check(-1))
+        {
+            back_track(cue, elapsed);
+            return;
+        }
+        /* rewind to end of previous track */
+        bool audio_paused = audio_status() & AUDIO_STATUS_PAUSE;
+        if (!audio_paused)
+            audio_pause();
+        audio_prev();
+        audio_ff_rewind(-step);
+        if (!audio_paused)
+            audio_resume();
+        return;
+    }
+    else if (direction == 1 && step >= remaining)
+    {
+        system_sound_play(SOUND_TRACK_NO_MORE);
+        return;
+    }
+    else if (direction == -1 && elapsed < step)
+        elapsed = 0;
+    else
+        elapsed += step * direction;
+
+    audio_pre_ff_rewind();
+    audio_ff_rewind(elapsed);
+}
+
 /** --- Miscellaneous public interfaces --- **/
 
 #ifdef HAVE_ALBUMART

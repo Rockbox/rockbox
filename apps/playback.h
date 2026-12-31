@@ -25,6 +25,9 @@
 #include <stdlib.h>
 #include "config.h"
 
+/* in milliseconds */
+#define DEFAULT_SKIP_THRESH          3000l
+
 /* Including the code for fast previews is entirely optional since it
    does add two more mp3entry's - for certain targets it may be less
    beneficial such as flash-only storage */
@@ -76,6 +79,7 @@ unsigned int audio_track_count(void);
 long audio_filebufused(void);
 void audio_pre_ff_rewind(void);
 void audio_skip(int direction);
+void play_hop(int direction);
 
 #ifdef HAVE_CROSSFADE
 void audio_set_crossfade(int enable);

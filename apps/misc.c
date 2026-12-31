@@ -820,10 +820,10 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             return event;
         }
         case BUTTON_MULTIMEDIA_NEXT:
-            audio_next();
+            play_hop(1);
             return event;
         case BUTTON_MULTIMEDIA_PREV:
-            audio_prev();
+            play_hop(-1);
             return event;
         case BUTTON_MULTIMEDIA_STOP:
             list_stop_handler();
