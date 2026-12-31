@@ -81,7 +81,7 @@ void core_allocator_init(void)
  *
  * Note: Buffers allocated by this functions are movable.
  *       Don't pass them to functions that call yield()
- *       like disc input/output. */
+ *       like disk input/output. */
 int core_alloc(size_t size)
 {
     return buflib_alloc_ex(&core_ctx, size, NULL);

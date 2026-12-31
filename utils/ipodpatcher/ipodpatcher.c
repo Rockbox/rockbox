@@ -1746,7 +1746,7 @@ int getmodel(struct ipod_t* ipod, int ipod_version)
 }
 
 /* returns number of found ipods or -1 if no ipods found and permission
- * for raw disc access was denied. */
+ * for raw disk access was denied. */
 int ipod_scan(struct ipod_t* ipod)
 {
     int i;
@@ -1832,7 +1832,7 @@ int ipod_scan(struct ipod_t* ipod)
 #ifdef __WIN32__
         printf("[ERR]  You need to run this program with administrator priviledges!\n");
 #else
-        printf("[ERR]  You need permissions for raw disc access for this program to work!\n");
+        printf("[ERR]  You need permissions for raw disk access for this program to work!\n");
 #endif
     }
     return (n == 0 && denied) ? -1 : n;
