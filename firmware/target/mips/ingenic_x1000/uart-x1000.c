@@ -65,6 +65,8 @@ void uart_init(uart_port_t port, int baud) {
             panicf("invalid UART port %d", port);
     }
 
+    rx_available = 0;
+
     semaphore_init(&tx_done_sem, 1, 0);
     semaphore_init(&rx_done_sem, 1, 0);
 

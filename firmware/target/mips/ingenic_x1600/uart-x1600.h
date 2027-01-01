@@ -41,7 +41,14 @@ typedef enum {
 extern void uart_init(uart_port_t port, int baud);
 extern void uart_deinit(uart_port_t port);
 extern void uart_tx(uart_port_t port, const uint8_t *buf, size_t len);
+/* Returns false if the data couldn't be sent within 'timeout' ticks */
+extern bool uart_tx_timeout(uart_port_t port, const uint8_t *buf, size_t len,
+                            int timeout);
 extern size_t uart_rx(uart_port_t port, uint8_t *buf, size_t len);
+/* Like uart_rx(), but gives up after 'timeout' ticks. Returns the number
+ * of bytes received, which may be zero. */
+extern size_t uart_rx_timeout(uart_port_t port, uint8_t *buf, size_t len,
+                              int timeout);
 extern bool uart_pending_rx(uart_port_t port);
 
 /* Common handler for the UART0..3 interrupt vectors. */
@@ -54,5 +61,8 @@ extern void uart_soc_enable(uart_port_t port, bool on);
 /* Program the divider for `baud`; returns the rate actually achieved, or 0 for
  * an invalid port or unsupported rate. uart_init() panics on 0. */
 extern int uart_set_baud(uart_port_t port, int baud);
+
+/* RX overrun, framing, parity and break errors seen on each port */
+extern uint32_t uart_rx_errors[PORT_MAX];
 
 #endif /* __UART_X1600_H__ */
