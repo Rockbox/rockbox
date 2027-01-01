@@ -548,8 +548,8 @@ static bool seek(unsigned long pos)
    and updates the information about the current track. */
 int cue_find_current_track(struct cuesheet *cue, unsigned long curpos)
 {
-    int i=0;
-    while (i < cue->track_count-1 && cue->tracks[i+1].offset < curpos)
+    int i = 0;
+    while (i + 1 < cue->track_count && curpos >= cue->tracks[i + 1].offset)
         i++;
 
     cue->curr_track_idx = i;
