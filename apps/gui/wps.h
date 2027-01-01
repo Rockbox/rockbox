@@ -48,6 +48,7 @@ void wps_do_action(enum wps_do_action_type, bool updatewps);
 #define unpause_action(update) wps_do_action(WPS_PLAY, update)
 #define wps_do_playpause(update) wps_do_action(WPS_PLAYPAUSE, update)
 
+void wps_state_init(void) INIT_ATTR;
 struct wps_state *get_wps_state(void);
 
 #endif /* _WPS_H_ */

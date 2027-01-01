@@ -74,10 +74,6 @@
 
 static struct wps_state wps_state;
 
-/* initial setup of wps_data  */
-static void wps_state_init(void);
-static void track_info_callback(unsigned short id, void *param);
-
 #define WPS_DEFAULTCFG WPS_DIR "/rockbox_default.wps"
 #ifdef HAVE_REMOTE_LCD
 #define RWPS_DEFAULTCFG WPS_DIR "/rockbox_default.rwps"
@@ -123,11 +119,10 @@ void wps_do_action(enum wps_do_action_type action, bool updatewps)
 {
     if (action == WPS_PLAYPAUSE) /* toggle the status */
     {
-        struct wps_state *state = get_wps_state();
-        if (state->paused)
+        if (wps_state.paused)
             action = WPS_PLAY;
 
-        state->paused = !state->paused;
+        wps_state.paused = !wps_state.paused;
     }
 
     if (action == WPS_PLAY) /* unpause_action */
@@ -226,8 +221,7 @@ static bool ffwd_rew(int button, bool seek_from_end)
     bool usb = false;
     bool ff_rewind = false;
     const long ff_rw_accel = (global_settings.ff_rewind_accel + 3);
-    struct wps_state *gstate = get_wps_state();
-    struct mp3entry *old_id3 = gstate->id3;
+    struct mp3entry *old_id3 = wps_state.id3;
 
     if (button == ACTION_NONE)
     {
@@ -236,7 +230,7 @@ static bool ffwd_rew(int button, bool seek_from_end)
     }
     while (!exit)
     {
-        struct mp3entry *id3 = gstate->id3;
+        struct mp3entry *id3 = wps_state.id3;
         if (id3 != old_id3)
         {
             ff_rewind = false;
@@ -308,7 +302,7 @@ static bool ffwd_rew(int button, bool seek_from_end)
 
                 /* set the wps state ff_rewind_count so the progess info
                    displays corectly */
-                gstate->ff_rewind_count = ff_rewind_count;
+                wps_state.ff_rewind_count = ff_rewind_count;
 
                 FOR_NB_SCREENS(i)
                 {
@@ -322,7 +316,7 @@ static bool ffwd_rew(int button, bool seek_from_end)
             case ACTION_WPS_STOPSEEK:
                 id3->elapsed = id3->elapsed + ff_rewind_count;
                 audio_ff_rewind(id3->elapsed);
-                gstate->ff_rewind_count = 0;
+                wps_state.ff_rewind_count = 0;
                 ff_rewind = false;
                 status_set_ffmode(0);
                 exit = true;
@@ -352,47 +346,46 @@ static bool ffwd_rew(int button, bool seek_from_end)
     return usb;
 }
 
-static void gwps_caption_backlight(struct wps_state *state)
+static void caption_backlight(void)
 {
 #if defined(HAVE_BACKLIGHT) || defined(HAVE_REMOTE_LCD)
-    if (state->id3)
-    {
+    struct mp3entry *id3 = wps_state.id3;
+    if (!id3)
+        return;
+
 #ifdef HAVE_BACKLIGHT
-        if (global_settings.caption_backlight)
-        {
-            /* turn on backlight n seconds before track ends, and turn it off n
-               seconds into the new track. n == backlight_timeout, or 5s */
-            int n = global_settings.backlight_timeout * 1000;
+    if (global_settings.caption_backlight)
+    {
+        /* turn on backlight n seconds before track ends, and turn it off n
+           seconds into the new track. n == backlight_timeout, or 5s */
+        int n = global_settings.backlight_timeout*1000;
 
-            if ( n < 1000 )
-                n = 5000; /* use 5s if backlight is always on or off */
+        if (n < 1000)
+            n = 5000; /* use 5s if backlight is always on or off */
 
-            if (((state->id3->elapsed < 1000) ||
-                 ((state->id3->length - state->id3->elapsed) < (unsigned)n)) &&
-                (state->paused == false))
-                backlight_on();
-        }
+        if (((id3->elapsed < 1000) ||
+             ((id3->length - id3->elapsed) < (unsigned) n)) &&
+            !wps_state.paused)
+            backlight_on();
+    }
 #endif
 #ifdef HAVE_REMOTE_LCD
-        if (global_settings.remote_caption_backlight)
-        {
-            /* turn on remote backlight n seconds before track ends, and turn it
-               off n seconds into the new track. n == remote_backlight_timeout,
-               or 5s */
-            int n = global_settings.remote_backlight_timeout * 1000;
+    if (global_settings.remote_caption_backlight)
+    {
+        /* turn on remote backlight n seconds before track ends, and turn it
+           off n seconds into the new track. n == remote_backlight_timeout,
+           or 5s */
+        int n = global_settings.remote_backlight_timeout*1000;
 
-            if ( n < 1000 )
-                n = 5000; /* use 5s if backlight is always on or off */
+        if (n < 1000)
+            n = 5000; /* use 5s if backlight is always on or off */
 
-            if (((state->id3->elapsed < 1000) ||
-                 ((state->id3->length - state->id3->elapsed) < (unsigned)n)) &&
-                (state->paused == false))
-                remote_backlight_on();
-        }
-#endif
+        if (((id3->elapsed < 1000) ||
+             ((id3->length - id3->elapsed) < (unsigned) n)) &&
+            !wps_state.paused)
+            remote_backlight_on();
     }
-#else
-    (void) state;
+#endif
 #endif /* def HAVE_BACKLIGHT || def HAVE_REMOTE_LCD */
 }
 
@@ -617,22 +610,34 @@ long gui_wps_show(void)
     bool update = false;
     bool theme_enabled = true;
     long last_left = 0, last_right = 0;
-    struct wps_state *state = get_wps_state();
 
     ab_reset_markers();
 
-    wps_state_init();
+    wps_state.paused = false;
+    if(audio_status() & AUDIO_STATUS_PLAY)
+    {
+        wps_state.id3 = audio_current_track();
+        wps_state.nid3 = audio_next_track();
+    }
+    else
+    {
+        wps_state.id3 = NULL;
+        wps_state.nid3 = NULL;
+    }
+
     while ( 1 )
     {
         bool hotkey = false;
-        bool audio_paused = (audio_status() & AUDIO_STATUS_PAUSE)?true:false;
+        bool audio_paused = audio_status() & AUDIO_STATUS_PAUSE;
         /* did someone else (i.e power thread) change audio pause mode? */
-        if (state->paused != audio_paused) {
-            state->paused = audio_paused;
+        if (wps_state.paused != audio_paused)
+        {
+            wps_state.paused = audio_paused;
 
             /* if another thread paused audio, we are probably in car mode,
                about to shut down. lets save the settings. */
-            if (state->paused) {
+            if (wps_state.paused)
+            {
                 settings_save();
 #if !defined(HAVE_SW_POWEROFF)
                 call_storage_idle_notifys(true);
@@ -656,7 +661,7 @@ long gui_wps_show(void)
         }
         else
         {
-            gwps_caption_backlight(state);
+            caption_backlight();
 
             FOR_NB_SCREENS(i)
             {
@@ -713,7 +718,7 @@ long gui_wps_show(void)
                     /* leave WPS without re-enabling theme */
                     theme_enabled = false;
                     gwps_leave_wps(theme_enabled);
-                    onplay(state->id3->path,
+                    onplay(wps_state.id3->path,
                            FILE_ATTR_AUDIO, CONTEXT_WPS, hotkey, ONPLAY_NO_CUSTOMACTION);
                     if (!audio_status())
                     {
@@ -730,7 +735,7 @@ long gui_wps_show(void)
             case ACTION_WPS_CONTEXT:
             {
                 gwps_leave_wps(true);
-                int retval = onplay(state->id3->path,
+                int retval = onplay(wps_state.id3->path,
                        FILE_ATTR_AUDIO, CONTEXT_WPS, hotkey, ONPLAY_NO_CUSTOMACTION);
                 /* if music is stopped in the context menu we want to exit the wps */
                 if (retval == ONPLAY_MAINMENU
@@ -780,7 +785,7 @@ long gui_wps_show(void)
             case ACTION_WPS_SEEKFWD:
                 if (current_tick -last_right < HZ)
                 {
-                    if (state->id3->cuesheet && playlist_check(1))
+                    if (wps_state.id3->cuesheet && playlist_check(1))
                     {
                         audio_next();
                     }
@@ -798,7 +803,7 @@ long gui_wps_show(void)
             case ACTION_WPS_SEEKBACK:
                 if (current_tick - last_left < HZ)
                 {
-                    if (state->id3->cuesheet && playlist_check(-1))
+                    if (wps_state.id3->cuesheet && playlist_check(-1))
                     {
                         audio_prev();
                     }
@@ -807,7 +812,7 @@ long gui_wps_show(void)
                         change_dir(-1);
                     }
                 } else if (global_settings.rewind_across_tracks
-                           && get_wps_state()->id3->elapsed < DEFAULT_SKIP_THRESH
+                           && wps_state.id3->elapsed < DEFAULT_SKIP_THRESH
                            && playlist_check(-1))
                 {
                     if (!audio_paused)
@@ -840,7 +845,7 @@ long gui_wps_show(void)
             case ACTION_WPS_ABSETB_NEXTDIR:
                 if (ab_repeat_mode_enabled())
                 {
-                    ab_set_B_marker(state->id3->elapsed);
+                    ab_set_B_marker(wps_state.id3->elapsed);
                     ab_jump_to_A_marker();
                 }
                 else
@@ -850,7 +855,7 @@ long gui_wps_show(void)
                 break;
             case ACTION_WPS_ABSETA_PREVDIR:
                 if (ab_repeat_mode_enabled())
-                    ab_set_A_marker(state->id3->elapsed);
+                    ab_set_A_marker(wps_state.id3->elapsed);
                 else
                 {
                     change_dir(-1);
@@ -986,43 +991,27 @@ struct wps_state *get_wps_state(void)
 /* this is called from the playback thread so NO DRAWING! */
 static void track_info_callback(unsigned short id, void *param)
 {
-    struct wps_state *state = get_wps_state();
-
     if (id == PLAYBACK_EVENT_TRACK_CHANGE || id == PLAYBACK_EVENT_CUR_TRACK_READY)
     {
-        state->id3 = ((struct track_event *)param)->id3;
-        if (state->id3->cuesheet)
+        wps_state.id3 = ((struct track_event *)param)->id3;
+        if (wps_state.id3->cuesheet)
         {
-            cue_find_current_track(state->id3->cuesheet, state->id3->elapsed);
+            cue_find_current_track(wps_state.id3->cuesheet, wps_state.id3->elapsed);
         }
     }
 #ifdef AUDIO_FAST_SKIP_PREVIEW
     else if (id == PLAYBACK_EVENT_TRACK_SKIP)
     {
-        state->id3 = audio_current_track();
+        wps_state.id3 = audio_current_track();
     }
 #endif
     if (id == PLAYBACK_EVENT_NEXTTRACKID3_AVAILABLE)
-        state->nid3 = audio_next_track();
+        wps_state.nid3 = audio_next_track();
     skin_request_full_update(WPS);
 }
 
-static void wps_state_init(void)
+void wps_state_init(void)
 {
-    struct wps_state *state = get_wps_state();
-    state->paused = false;
-    if(audio_status() & AUDIO_STATUS_PLAY)
-    {
-        state->id3 = audio_current_track();
-        state->nid3 = audio_next_track();
-    }
-    else
-    {
-        state->id3 = NULL;
-        state->nid3 = NULL;
-    }
-    /* We'll be updating due to restore initialized with true */
-    skin_request_full_update(WPS);
     /* add the WPS track event callbacks */
     add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_info_callback);
     add_event(PLAYBACK_EVENT_NEXTTRACKID3_AVAILABLE, track_info_callback);

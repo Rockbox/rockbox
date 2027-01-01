@@ -432,6 +432,7 @@ static void init(void)
     tree_mem_init();
     filetype_init();
     playlist_init();
+    wps_state_init();
     shortcuts_init();
     audio_init();
     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
@@ -745,6 +746,7 @@ static void init(void)
     playlist_init();
     tree_mem_init();
     filetype_init();
+    wps_state_init();
 
     shortcuts_init();
 
