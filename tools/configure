@@ -681,6 +681,37 @@ sonynwzcc () {
  app_type="sonynwz"
 }
 
+armcortexa7linuxhfcc () {
+ GCCOPTS="$CCOPTS -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
+ GCCOPTS="$GCCOPTS -fno-builtin -g -Wno-unused-result -fstack-protector"
+ GCCOPTS="$GCCOPTS -D_GNU_SOURCE=1 -U_FORTIFY_SOURCE -D_REENTRANT"
+ GCCOPTS=`echo $GCCOPTS | sed -e s/\ -ffreestanding// -e s/\ -nostdlib//`
+
+ GCCOPTIMIZE="-fomit-frame-pointer"
+
+ LDOPTS="-lSDL -lpthread -lm -ldl $LDOPTS"
+ GLOBAL_LDOPTS="$GLOBAL_LDOPTS -Wl,-z,defs"
+ SHARED_LDFLAGS="-shared"
+ SHARED_CFLAGS="-fPIC -fvisibility=hidden"
+ endian="little"
+
+ # Set up compiler
+ gccchoice="9.5.0"
+ prefixtools "arm-rockbox-linux-gnueabihf-"
+}
+
+miyooarmhfcc () {
+ armcortexa7linuxhfcc
+
+ # SDL
+ thread_support="HAVE_SDL_THREADS"
+ sroot=$($CPP -print-sysroot)
+ GCCOPTS="$GCCOPTS -I$sroot/usr/include/SDL"
+ sdl="$sroot/usr/bin/sdl-config"
+
+ rbdir="/mnt/SDCARD/App/Rockbox"
+}
+
 androidcc () {
     if [ -z "$ANDROID_SDK_PATH" ]; then
         echo "ERROR: You need the Android SDK installed and have the ANDROID_SDK_PATH"
@@ -1783,24 +1814,24 @@ cat <<EOF
  221) NWZ-E360 series      ==Application==       231) 770
  222) NWZ-E450 series      200) SDL (Generic)    232) 770C
  223) NWZ-E460 series      201) Android (ARM)    233) 800
- 224) NWZ-E470 series      209) Anbernic RG Nano 234) 960
- 225) NWZ-E580 series
- 226) NWZ-A10 series       ==AGPTek==            ==AIGO==
- 227) NW-A20 series        239) Rocker (native)  245) Eros Q / K (hosted)
- 228) NWZ-A860 series      240) Rocker (hosted)  247) Eros Q / K (native)
- 229) NWZ-S750 series
- 303) PSP (WIP)            ==iBasso==            ==Echo project==
-                           250) DX50             270) Echo R1 (WIP)
- ==FiiO==                  251) DX90
- 246) M3K                                        ==HiBy==
-                           ==xDuoo==             300) R3 Pro II
- ==QEMU==                  241) X3               301) R1 (hosted)
- 305) RBVP MIPS            242) X3II             304) R1 (native)
- 306) RBVP ARM             243) X20
- 307) RBVP ColdFire                              ==Hidizs==
-                           ==Surfans==           302) AP80 Pro Max (WIP)
- ==Shanling==              280) F28 (WIP)
- 260) Q1                                         ==Nintendo==
+ 224) NWZ-E470 series      208) Miyoo Mini       234) 960
+ 225) NWZ-E580 series      209) Anbernic RG Nano
+ 226) NWZ-A10 series                             ==AIGO==
+ 227) NW-A20 series        ==AGPTek==            245) Eros Q / K (hosted)
+ 228) NWZ-A860 series      239) Rocker (native)  247) Eros Q / K (native)
+ 229) NWZ-S750 series      240) Rocker (hosted)
+ 303) PSP (WIP)                                  ==Echo project==
+                           ==iBasso==            270) Echo R1 (WIP)
+ ==FiiO==                  250) DX50
+ 246) M3K                  251) DX90             ==HiBy==
+                                                 300) R3 Pro II
+ ==QEMU==                  ==xDuoo==             301) R1 (hosted)
+ 305) RBVP MIPS            241) X3               304) R1 (native)
+ 306) RBVP ARM             242) X3II
+ 307) RBVP ColdFire        243) X20              ==Hidizs==
+                                                 302) AP80 Pro Max (WIP)
+ ==Shanling==              ==Surfans==
+ 260) Q1                   280) F28 (WIP)        ==Nintendo==
                                                  290) 3DS (WIP)
 EOF
 
@@ -3437,6 +3468,28 @@ fi
     t_cpu="hosted"
     t_manufacturer="samsungypr"
     t_model="ypr1"
+    ;;
+
+   208|miyoomini)
+    target_id=130
+    application="yes"
+    modelname="miyoomini"
+    app_type="sdl-app-tgt"
+    target="MIYOO_MINI"
+    memory=64 # 128 total
+    uname=`uname`
+    miyooarmhfcc
+    tool="cp "
+    boottool="cp "
+    bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+    bmp2rb_native="$rootdir/tools/bmp2rb -f 10"
+    output="rockbox"
+    bootoutput="rockbox"
+    appextra=""
+    plugins="yes"
+    t_cpu="hosted"
+    t_manufacturer="miyoo"
+    t_model="mini"
     ;;
 
    209|rgnano)

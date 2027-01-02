@@ -499,7 +499,7 @@
 #define  GBN_BUTTON_MENU            BUTTON_MENU
 #define  GBN_BUTTON_PLAY            BUTTON_PLAY
 
-#elif CONFIG_KEYPAD == RG_NANO_PAD
+#elif CONFIG_KEYPAD == RG_NANO_PAD || CONFIG_KEYPAD == MIYOO_MINI_PAD
 #define GBN_BUTTON_UP               BUTTON_UP
 #define GBN_BUTTON_DOWN             BUTTON_DOWN
 #define GBN_BUTTON_LEFT             BUTTON_LEFT

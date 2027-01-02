@@ -1,0 +1,10 @@
+{
+  "label": "Rockbox",
+  "icon": "rockbox.png",
+  "launch": "launch.sh",
+  "description": "Open source jukebox firmware",
+  "devices": [
+    "MIYOO_MINI_FAMILY"
+  ],
+  "hideInSimpleMode": false
+}

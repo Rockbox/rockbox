@@ -25,7 +25,8 @@ target/hosted/rtc.c
 
 #if (CONFIG_PLATFORM & PLATFORM_ANDROID) == 0 && \
     !defined(DX50) && !defined(DX90) && \
-    (defined(DEBUG) || defined(SIMULATOR) || defined(N3DS) || defined(SONY_PSP)) /* sim should define DEBUG instead */
+    (defined(DEBUG) || defined(SIMULATOR) || \
+    defined(N3DS) || defined(SONY_PSP) || defined(MIYOO_MINI)) /* sim should define DEBUG instead */
 target/hosted/debug-hosted.c
 #endif
 
@@ -74,14 +75,16 @@ common/devicedata.c
 #endif
 
 #ifdef HAVE_SDL
+#if !defined(MIYOO_MINI) || defined(SIMULATOR)
 target/hosted/sdl/button-sdl.c
+#endif
 target/hosted/sdl/kernel-sdl.c
 target/hosted/sdl/lcd-bitmap.c
 #ifdef HAVE_REMOTE_LCD
 target/hosted/sdl/lcd-remote-bitmap.c
 #endif
 target/hosted/sdl/lcd-sdl.c
-#if !defined(RG_NANO) || defined(SIMULATOR)
+#if !(defined(RG_NANO) || defined(MIYOO_MINI)) || defined(SIMULATOR)
 target/hosted/sdl/window-sdl.c
 #endif
 target/hosted/sdl/system-sdl.c
@@ -95,7 +98,7 @@ target/hosted/sdl/key_to_touch-sdl.c
 #endif
 #ifdef APPLICATION
 target/hosted/sdl/app/load_code-sdl-app.c
-#ifndef RG_NANO
+#if !(defined(RG_NANO) || defined(MIYOO_MINI))
 target/hosted/sdl/app/button-application.c
 #endif
 #ifdef WIN32
@@ -285,6 +288,15 @@ target/hosted/anbernic/instant_play.c
 target/hosted/anbernic/button-rgnano.c
 target/hosted/anbernic/powermgmt-rgnano.c
 #endif /* RG_NANO */
+
+#if defined(MIYOO_MINI) && !defined(SIMULATOR)
+target/hosted/sysfs.c
+target/hosted/button-devinput.c
+target/hosted/miyoo/backlight-mmini.c
+target/hosted/miyoo/button-mmini.c
+target/hosted/miyoo/powermgmt-mmini.c
+target/hosted/miyoo/miyoo-utils.c
+#endif /* MIYOO_MINI */
 
 /* Common */
 #ifndef BOOTLOADER

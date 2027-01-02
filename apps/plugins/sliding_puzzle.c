@@ -368,7 +368,7 @@ CONFIG_KEYPAD == MROBE500_PAD
 #define PUZZLE_SHUFFLE  BUTTON_MENU
 #define PUZZLE_PICTURE  BUTTON_PLAY
 
-#elif CONFIG_KEYPAD == RG_NANO_PAD
+#elif CONFIG_KEYPAD == RG_NANO_PAD || CONFIG_KEYPAD == MIYOO_MINI_PAD
 #define PUZZLE_QUIT     BUTTON_START
 #define PUZZLE_LEFT     BUTTON_LEFT
 #define PUZZLE_RIGHT    BUTTON_RIGHT
@@ -926,7 +926,7 @@ enum plugin_status plugin_start(
         rb->lcd_putsxy(0, 18, "[REC] to stop");
         rb->lcd_putsxy(0, 28, "[MODE] shuffle");
         rb->lcd_putsxy(0, 38, "[MENU] change pic");
-#elif CONFIG_KEYPAD == RG_NANO_PAD
+#elif CONFIG_KEYPAD == RG_NANO_PAD || CONFIG_KEYPAD == MIYOO_MINI_PAD
         rb->lcd_putsxy(0, 18, "[Start] to stop");
         rb->lcd_putsxy(0, 28, "[B] shuffle");
         rb->lcd_putsxy(0, 38, "[A] change pic");

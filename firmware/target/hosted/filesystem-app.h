@@ -48,11 +48,11 @@ const char * handle_special_dirs(const char *dir, unsigned flags,
 #endif /* _FILESYSTEM_APP_H_ */
 
 #ifdef HAVE_SDL
-#ifdef RG_NANO
+#if (defined(RG_NANO) || defined(MIYOO_MINI))
 #include "../sdl/filesystem-sdl.h"
 #else
 #include "filesystem-sdl.h"
-#endif /* RG_NANO */
+#endif /* RG_NANO || MIYOO_MINI */
 #endif /* HAVE_SDL */
 #ifdef WIN32
 #include "filesystem-win32.h"

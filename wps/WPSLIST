@@ -88,6 +88,7 @@ wps.480x720x(16|24|32):  cabbiev2.480x720x16.touch.wps
 
 # override implicit .wps filename
 wps.800x480x(16|24|32):  cabbiev2.800x480x16.wps
+wps.640x480x(16|24|32):  cabbiev2.640x480x16.wps
 wps.480x800x(16|24|32):  cabbiev2.480x800x16.wps
 wps.480x272x(16|24|32):  cabbiev2.480x272x16.wps
 wps.400x240x(16|24|32):  cabbiev2.400x240x16.wps
@@ -155,7 +156,7 @@ wrs.128x64x1:     cabbiev2-128x64x1.wrs
 
 # Preferred font (including .fnt extension - leave blank for player):
 Font.480x720x(16|24|32): 35-Adobe-Helvetica.fnt
-
+Font.640x480x(16|24|32): 27-Adobe-Helvetica.fnt
 Font.800x480x(16|24|32): 35-Adobe-Helvetica.fnt
 Font.480x800x(16|24|32): 35-Adobe-Helvetica.fnt
 Font.480x272x(16|24|32): 18-Adobe-Helvetica.fnt
@@ -194,7 +195,7 @@ filetype colours: -
 
 #backdrop - remember this is the source file name in your SVN folder, not dest name!
 backdrop.480x720x(16|24|32): backdrops/cabbiev2.480x720x16.bmp
-
+backdrop.640x480x(16|24|32): backdrops/cabbiev2.640x480x16.bmp
 backdrop.800x480x(16|24|32): backdrops/cabbiev2.800x480x16.bmp
 backdrop.480x800x(16|24|32): backdrops/cabbiev2.480x800x16.bmp
 backdrop.480x272x(16|24|32): backdrops/cabbiev2.480x272x16.bmp
@@ -226,7 +227,7 @@ selector type..+x(16|24|32): bar (gradient)
 
 #icons
 iconset.480x720x(16|24|32):  icons/tango_icons.32x32.bmp
-
+iconset.640x480x(16|24|32):  icons/tango_icons.24x24.bmp
 iconset.800x480x(16|24|32):  icons/tango_icons.32x32.bmp
 iconset.480x800x(16|24|32):  icons/tango_icons.32x32.bmp
 iconset.480x272x(16|24|32):  icons/tango_icons.18x18.bmp
@@ -251,7 +252,7 @@ iconset..+x2:             icons/tango_small_mono.bmp
 
 #viewer icons
 viewers iconset.480x720x(16|24|32):  icons/tango_icons_viewers.32x32.bmp
-
+viewers iconset.640x480x(16|24|32):  icons/tango_icons_viewers.24x24.bmp
 viewers iconset.800x480x(16|24|32):  icons/tango_icons_viewers.32x32.bmp
 viewers iconset.480x800x(16|24|32):  icons/tango_icons_viewers.32x32.bmp
 viewers iconset.480x272x(16|24|32):  icons/tango_icons_viewers.18x18.bmp

@@ -1,7 +1,10 @@
 /* 2048 */
 
 #define MIN(x,y) ((x<y)?x:y)
-#if MIN(LCD_WIDTH, LCD_HEIGHT)>=240
+#if MIN(LCD_WIDTH, LCD_HEIGHT)>=480
+_2048_tiles.96x96x24.bmp
+_2048_background.448x448x24.bmp
+#elif MIN(LCD_WIDTH, LCD_HEIGHT)>=240
 _2048_tiles.48x48x24.bmp
 _2048_background.224x224x24.bmp
 #elif MIN(LCD_WIDTH, LCD_HEIGHT)>=176

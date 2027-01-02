@@ -473,14 +473,19 @@ static void setoptions (void)
         options.SELECT  = (BUTTON_PLAY|BUTTON_MENU);
         options.MENU    = BUTTON_MENU;
 
-#elif CONFIG_KEYPAD == RG_NANO_PAD
+#elif CONFIG_KEYPAD == RG_NANO_PAD || CONFIG_KEYPAD == MIYOO_MINI_PAD
         options.UP      = BUTTON_UP;
         options.DOWN    = BUTTON_DOWN;
         options.A       = BUTTON_A;
         options.B       = BUTTON_B;
         options.START   = BUTTON_START;
-        options.SELECT  = BUTTON_FN;
         options.MENU    = BUTTON_X;
+
+#if CONFIG_KEYPAD == RG_NANO_PAD
+        options.SELECT  = BUTTON_FN;
+#else
+        options.SELECT  = BUTTON_SELECT;
+#endif
 
 #elif CONFIG_KEYPAD == N3DS_PAD
         options.UP     = BUTTON_UP;

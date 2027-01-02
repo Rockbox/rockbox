@@ -252,7 +252,7 @@ struct battery_tables_t {
 #define BATTERY_ON_TXT  "Play"
 #define BATTERY_OFF_TXT "Back"
 
-#elif CONFIG_KEYPAD == RG_NANO_PAD
+#elif CONFIG_KEYPAD == RG_NANO_PAD || CONFIG_KEYPAD == MIYOO_MINI_PAD
 #define BATTERY_ON  BUTTON_A
 #define BATTERY_OFF BUTTON_X
 #define BATTERY_ON_TXT  "A"

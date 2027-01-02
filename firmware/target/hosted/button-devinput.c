@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/types.h>
+#include <sys/ioctl.h>
 #include <linux/input.h>
 #include <fcntl.h>
 #include <string.h>
@@ -33,6 +34,7 @@
 #include "sysfs.h"
 #include "button.h"
 #include "panic.h"
+#include "debug.h"
 
 #ifdef HAVE_SCROLLWHEEL
 #include "powermgmt.h"
@@ -64,6 +66,17 @@ void button_add_input_device(int i)
     char path[32];
     snprintf(path, sizeof(path), "/dev/input/event%d", i);
     fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+#ifdef MIYOO_MINI
+    /* Grab the input device so we can block system volume */
+    /* changes and power button handling */
+    if (fd >= 0)
+    {
+        if (ioctl(fd, EVIOCGRAB, (void *) 1) != 0)
+        {
+            DEBUGF("grab_input: EVIOCGRAB failed: %s\n", strerror(errno));
+        }
+    }
+#endif
     poll_fds[i].fd = fd >= 0 ? fd : -1;
     if(fd >= 0)
     {

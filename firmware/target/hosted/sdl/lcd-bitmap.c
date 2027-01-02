@@ -113,7 +113,7 @@ static unsigned long get_lcd_pixel(int x, int y)
 #endif
 }
 
-#ifdef HAVE_LCD_FLIP
+#if defined(HAVE_LCD_FLIP) || defined(HAVE_LCD_FLIP_NO_INPUT)
 /* The simulator has no real LCD controller, so flip_display is done in software
    here: when set, the framebuffer is mirrored as it is copied to the surface.
    (On the device the controller flips itself; see lcd-clipzip.c.) */
@@ -132,7 +132,7 @@ void lcd_update(void)
 
 void lcd_update_rect(int x_start, int y_start, int width, int height)
 {
-#ifdef HAVE_LCD_FLIP
+#if defined(HAVE_LCD_FLIP) || defined(HAVE_LCD_FLIP_NO_INPUT)
     if (sim_lcd_flipped)
     {
         /* redraw the whole panel mirrored in both axes (sim software flip) */

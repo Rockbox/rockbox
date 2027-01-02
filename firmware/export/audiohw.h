@@ -229,7 +229,7 @@ struct sound_settings_info
 #include "atj213x-codec.h"
 #elif (CONFIG_PLATFORM & PLATFORM_ANDROID)
 #include "android_codec.h"
-#elif ((CONFIG_PLATFORM & PLATFORM_SDL) | defined(RG_NANO))
+#elif ((CONFIG_PLATFORM & PLATFORM_SDL) | defined(RG_NANO) | defined(MIYOO_MINI))
 #include "sdl_codec.h"
 #elif defined(DX50)
 #include "codec-dx50.h"

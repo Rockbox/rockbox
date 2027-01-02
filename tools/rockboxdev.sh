@@ -244,6 +244,11 @@ gettool() {
             ext="tar.gz"
             ;;
 
+        SDL)
+            url="https://libsdl.org/release"
+            ext="tar.gz"
+            ;;
+
         linux)
             # FIXME linux kernel server uses an overcomplicated architecture,
             # especially for longterm kernels, so we need to lookup several
@@ -782,6 +787,7 @@ if [ -z "$RBDEV_TARGET" ]; then
     echo "m   - m68k     (iriver h1x0/h3x0, iaudio m3/m5/x5 and mpio hd200)"
     echo "a   - arm      (ipods, iriver H10, Sansa, D2, Gigabeat, older Sony NWZ, etc)"
     echo "i   - mips     (Jz47xx/x1000 based players)"
+    echo "w   - arm-linuxhf  (Generic Linux ARM (hard float): Miyoo Mini)"
     echo "x   - arm-linux  (Generic Linux ARM: Samsung ypr0, Linux-based Sony NWZ)"
     echo "y   - mips-linux  (Generic Linux MIPS: eg the many HiBy-OS targets)"
     echo "separate multiple targets with spaces"
@@ -821,6 +827,37 @@ do
             esac
             build "binutils" "arm-elf-eabi" "2.38" "" "$binopts --disable-werror" "gmp isl"
             build "gcc" "arm-elf-eabi" "9.5.0" "rockbox-multilibs-noexceptions-arm-elf-eabi-gcc-9.5.0.diff" "$gccopts MAKEINFO=missing" "gmp mpfr mpc isl"
+            ;;
+        [Ww])
+            gccopts="--with-float=hard"
+            glibcopts="--enable-kernel=3.2 --enable-oldest-abi=2.16 --disable-werror"
+            build_linux_toolchain "arm-rockbox-linux-gnueabihf" "2.38" "" "binutils-c23.patch" "9.5.0" \
+                "$gccopts" "3.10.108" "linux-c23.patch" "2.27" "$glibcopts" "glibc-227-make44.patch glibc-227-texinfo.patch"
+
+            # build SDL 1.2.15
+            SDL_ver="1.2.15"
+            gettool "SDL" "$SDL_ver"
+            extract "SDL-$SDL_ver"
+
+            prefix="/usr" buildtool "SDL" "$SDL_ver" \
+            "--host=$target --with-sysroot=$prefix/$target/sysroot \
+                --enable-shared --disable-static \
+                --enable-video --disable-video-x11 --disable-video-dga \
+                --disable-video-directfb --disable-video-dummy --disable-video-opengl \
+                --disable-video-photon --disable-video-cocoa --disable-video-svga \
+                --disable-video-vgl --disable-video-wscons --disable-video-ggi \
+                --disable-video-aalib --disable-video-caca --disable-video-qtopia \
+                --disable-video-picogui --disable-video-ps2gs --disable-video-ps3 \
+                --disable-video-nanox --disable-video-xbios --disable-video-gem \
+                --enable-video-fbcon \
+                --enable-audio --enable-oss --disable-alsa --disable-esd \
+                --disable-pulseaudio --disable-arts --disable-nas \
+                --disable-diskaudio --disable-dummyaudio --disable-mintaudio \
+                --enable-events --enable-timers --enable-threads --enable-pthreads \
+                --enable-pthread-sem --enable-loadso \
+                --disable-joystick --disable-cdrom --disable-file --disable-input-tslib \
+                --disable-clock_gettime --disable-rpath" \
+               "" "install DESTDIR=$prefix/$target/sysroot"
             ;;
         [Xx])
             # IMPORTANT NOTE

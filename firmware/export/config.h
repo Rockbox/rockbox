@@ -212,6 +212,7 @@
 #define HIDIZS_AP80MAX_PAD 80
 #define PSP_PAD            81
 #define IRIVER_E150_PAD    82
+#define MIYOO_MINI_PAD     83
 
 /* CONFIG_REMOTE_KEYPAD */
 #define H100_REMOTE   1
@@ -670,6 +671,8 @@ Lyre prototype 1 */
 #include "config/surfansf28.h"
 #elif defined(RG_NANO)
 #include "config/rgnano.h"
+#elif defined(MIYOO_MINI)
+#include "config/miyoomini.h"
 #elif defined(N3DS)
 #include "config/3ds.h"
 #elif defined(HIBY_R3PROII)

@@ -305,6 +305,8 @@ keymaps/keymap-echor1.c
 keymaps/keymap-surfansf28.c
 #elif CONFIG_KEYPAD == RG_NANO_PAD
 keymaps/keymap-rgnano.c
+#elif CONFIG_KEYPAD == MIYOO_MINI_PAD
+keymaps/keymap-miyoomini.c
 #elif CONFIG_KEYPAD == N3DS_PAD
 keymaps/keymap-3ds.c
 #elif CONFIG_KEYPAD == HIBY_R3PROII_PAD

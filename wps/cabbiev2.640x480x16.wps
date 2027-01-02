@@ -1,0 +1,88 @@
+# Cabbie v2.0
+# (C) 2007-2012 The Authors (see /rockbox/wps/AUTHORS)
+# Derived from "cabbie" (C) Yohann Misquitta
+#
+# Disable Status Bar
+%wd
+#
+# Load Backdrop
+%X(backdrop-640x480x16.bmp)
+#
+# Preload Images
+%xl(A,lock-640x480x16.bmp,0,0,2)
+%xl(B,battery-640x480x16.bmp,0,0,10)
+%xl(C,volume-640x480x16.bmp,0,0,10)
+%xl(D,shuffle-640x480x16.bmp,4,0)
+%xl(E,repeat-640x480x16.bmp,0,0,4)
+%xl(shuffleoff,shuffleoff-640x480x16.bmp,0,0)
+%xl(repeatoff,repeatoff-640x480x16.bmp,0,0)
+%xl(F,playmode-640x480x16.bmp,0,0,5)
+#
+# Album Art/Info Viewport Conditional
+%?C<%Vd(a)|%Vd(b)>
+#
+# Progress Bar
+%V(25,323,590,33,-)
+%pb(0,0,590,33,pb-640x480x16.bmp)
+#
+# Hold
+%V(182,414,60,46,-)
+%?mh<%xd(Aa)|%xd(Ab)>
+#
+# Battery
+%V(254,422,89,39,-)
+%?bp<%?bc<%xd(Ba)|%xd(Bb)>|%?bl<|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)>>
+#
+# Volume
+%V(354,414,68,47,-)
+%?pv<%xd(Ca)|%xd(Cb)|%xd(Cc)|%xd(Cd)|%xd(Ce)|%xd(Cf)|%xd(Cg)|%xd(Ch)|%xd(Ci)|%xd(Cj)>
+#
+# Shuffle
+%V(434,422,75,35,-)
+%?ps<%xd(D)|%xd(shuffleoff)>
+#
+# Repeat
+%V(522,414,36,47,-)
+%?mm<%xd(repeatoff)|%xd(Ea)|%xd(Eb)|%xd(Ec)|%xd(Ed)>
+#
+# Playmode
+%V(572,414,48,48,-)
+%?mp<%xd(Fa)|%xd(Fb)|%xd(Fc)|%xd(Fd)|%xd(Fe)>
+#
+# Time Elapsed/Remaining
+%V(25,360,590,40,1)
+%al%pc%ac%?Sr<%pe %Sx(of) %pp|%pp %Sx(of) %pe>%ar%pr
+#
+# Album Art
+%ax%Vl(a,32,64,240,240,-)
+%Cl(0,0,240,240,c,c)
+%Cd
+#
+# Track Info - Album Art
+%ax%Vl(a,306,79,-,260,1)
+%s%al%?id<%id|%?d(1)<%d(1)|%(root%)>>
+%s%al%?it<%it|%fn>
+%s%al%?ia<%ia|%?iA<%iA|%?d(2)<%d(2)|%(root%)>>>
+%s%al%?iy<%iy>
+
+%s%al%Sx(Next Track:)
+%s%al%?It<%It|%Fn>
+%s%al%?Ia<%Ia|%?IA<%IA>>
+#
+# Track Info - No Album Art
+%ax%Vl(b,0,79,-,260,1)
+%s%ac%?id<%id|%?d(1)<%d(1)|%(root%)>>
+%s%ac%?it<%it|%fn>
+%s%ac%?ia<%ia|%?iA<%iA|%?d(2)<%d(2)|%(root%)>>>
+%s%ac%?iy<%iy>
+
+%ac%Sx(Next Track:)
+%s%ac%?It<%It|%Fn>
+%s%ac%?Ia<%Ia|%?IA<%IA>>
+#
+# Header font
+%Fl(2,27-Adobe-Helvetica-Bold.fnt)
+#
+# Header
+%V(20,30,600,24,2)%Vf(0F0B00)
+%acNOW PLAYING

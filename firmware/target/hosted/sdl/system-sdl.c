@@ -48,6 +48,10 @@
 #include "instant_play.h"
 #endif
 
+#if defined(MIYOO_MINI) && !defined(SIMULATOR)
+#include "miyoo-utils.h"
+#endif
+
 #define SIMULATOR_DEFAULT_ROOT "simdisk"
 
 #if SDL_MAJOR_VERSION == 1
@@ -206,7 +210,16 @@ void sim_do_exit()
     SDL_DestroyMutex(window_mutex);
 #endif
 
+#ifdef MIYOO_MINI
+    /* Reset volume to the value before launching rockbox */
+    reset_system_volume();
+
+    /* Workaround for a framebuffer kernel bug, SDL_Quit() sometimes
+       takes down /dev/fb0 with it, only quit the audio subsystem */
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+#else
     SDL_Quit();
+#endif
     exit(EXIT_SUCCESS);
 }
 
@@ -226,6 +239,13 @@ void system_init(void)
     struct sigaction ip_sa;
     ip_sa.sa_handler = ip_handle_sigusr1;
     sigaction(SIGUSR1, &ip_sa, NULL);
+#endif
+
+#if defined(MIYOO_MINI) && !defined(SIMULATOR)
+    miyoo_init();
+
+    /* Device display is installed upside down */
+    lcd_set_flip(true);
 #endif
 
     if (SDL_InitSubSystem(SDL_INIT_TIMER))
