@@ -204,6 +204,10 @@ $releasenotes="/wiki/ReleaseNotes400";
         name => 'iriver H320/340',
         status => 3,
     },
+    'miyoomini' => {
+        name => 'Miyoo Mini',
+        status => 2,
+    },
     'mrobe100' => {
         name => 'Olympus M-Robe 100',
         status => 3,
